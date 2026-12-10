@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 const CARD_ID='AYN-'+'A1B2C3D4E5F60718293A';
 const ADDRESS='G'+'A'.repeat(55);
-const ROW={public_id:CARD_ID,wallet_address:ADDRESS,network:'testnet',issued_at:'2026-12-10T18:00:00Z'};
+const ROW={public_id:CARD_ID,wallet_address:ADDRESS,network:'testnet',issued_at:'2026-12-10T18:00:00Z',theme:'original'};
 
 function fixture() {
   let issued=null;
@@ -25,7 +25,7 @@ function fixture() {
         select(){return {eq(){return {maybeSingle:async()=>({data:issued,error:null})};}};},
         insert(values){
           issueCount++;
-          assert.deepEqual(values,{user_id:'account-virtual-card',wallet_address:ADDRESS});
+          assert.deepEqual(values,{user_id:'account-virtual-card',wallet_address:ADDRESS,theme:'original'});
           issued=ROW;
           return {select(){return {single:async()=>({data:ROW,error:null})};}};
         }
