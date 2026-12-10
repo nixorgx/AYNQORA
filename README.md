@@ -28,7 +28,7 @@ AYNQORA combines wallet connection, signed Stellar transactions, SEP-7 payment r
 | Explore without signing in | `#/explore/overview` | Public Testnet tools; account/address/invoice preferences remain in current browser only |
 | Inspect an active Mainnet account | `#/app/wallet` or `#/explore/wallet` | **Read-only:** actual Mainnet account data from public Horizon, no signing or sending |
 
-A watch-only address is not proof of its owner's identity. The blockchain is the source of truth for confirmed transfers. Privately stored requests are verified through the Supabase Edge Function before marked paid.
+A watch-only address is not proof of its owner's identity; authenticated payment requests and Friendbot funding require a wallet verified by signing a SEP-53 challenge (**Verificar propiedad** in `#/app/wallet`). The blockchain is the source of truth for confirmed transfers. Privately stored requests are verified through the Supabase Edge Function before marked paid.
 
 **Network clarification:** Transfers supported by the current release use Stellar Testnet, whose assets have **no monetary value**. Friendbot is a one-time activation faucet for **new** accounts on Testnet; it does not top up existing accounts or provide money. Actual Mainnet funds can be **viewed**, not transferred. This release does not provide fiat deposits/withdrawals, bank QR integration, custody, card processing or Mainnet settlement. Do not mistake the public exploration workspace for an authenticated bank account.
 
@@ -44,9 +44,10 @@ A watch-only address is not proof of its owner's identity. The blockchain is the
 | Blockchain | Stellar Testnet Horizon; Mainnet Horizon only for read-only lookup |
 | QR | SEP-7; QR generator; native BarcodeDetector or jsQR with local canvas fallback |
 | Hosting | Vercel, GitHub `main` production deployments |
-| Testnet activation API | Vercel Function `POST /api/fund-testnet`; only for authenticated users and wallets associated with their profile; checks Horizon before calling official Friendbot |
+| Testnet activation API | Vercel Function `POST /api/fund-testnet`; only for authenticated users and wallets whose ownership was verified; checks Horizon before calling official Friendbot |
+| Wallet ownership API | Vercel Functions `POST /api/wallet-challenge` and `POST /api/verify-wallet`; SEP-53 signed challenge (single use, 5 min) sets `ayn_wallets.verified_at` server-side. See [docs/SECURITY.md](./docs/SECURITY.md) |
 
-The application uses only public `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in Vercel. Never commit the service-role key, database credentials, wallet secret keys or recovery phrases. Google OAuth Client Secret belongs only in Supabase dashboard, never in the website.
+The browser uses only public `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. The wallet ownership functions additionally need `SUPABASE_SERVICE_ROLE_KEY` (server-only, set exclusively in Vercel → Settings → Environment Variables, never in `.env.local` for the frontend build) and optionally `AYNQORA_APP_DOMAIN` (e.g. `aynqora.vercel.app`) to pin the domain inside ownership challenges. Never commit the service-role key, database credentials, wallet secret keys or recovery phrases. Google OAuth Client Secret belongs only in Supabase dashboard, never in the website.
 
 ## Google sign-in configuration
 
