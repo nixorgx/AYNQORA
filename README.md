@@ -40,7 +40,7 @@ A watch-only address is not proof of its owner's identity. The blockchain is the
 | Identity | Supabase Auth: email/password; Google OAuth code with provider configuration pending |
 | Database | Supabase Free project `miekgftdsorknihtrnoa`; 7 PostgreSQL tables, explicit RLS and grants |
 | Confirmation API | `verify-payment` Edge Function (JWT authenticated), validates Testnet tx, memo, amount, destination, network and ledger status |
-| Wallet | Varial (former Freighter); user reviews/signs without disclosing secret key |
+| Wallet | Stellar Wallets Kit selector: Varial (former Freighter), xBull, Albedo, LOBSTR and optional WalletConnect (mobile; needs public `WALLETCONNECT_PROJECT_ID`); user reviews/signs without disclosing secret key |
 | Blockchain | Stellar Testnet Horizon; Mainnet Horizon only for read-only lookup |
 | QR | SEP-7; QR generator; native BarcodeDetector or jsQR with local canvas fallback |
 | Hosting | Vercel, GitHub `main` production deployments |
