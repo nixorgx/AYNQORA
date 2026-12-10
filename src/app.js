@@ -25,7 +25,7 @@ import { applyKey, clampDecimals, keyFromEvent, normalizeAmount, posDecimals } f
 import { posEntry, posWaiting, posPaid } from './pos-view.js';
 import {
   isPublicKey, isTransactionHash, cleanAmount, formatAmount, formatDate,
-  shorten, escapeHtml as e, makePaymentUri, uniqueRequestId, makeMemo,
+  shorten, escapeHtml as e, makePaymentUri, uniqueRequestId,
   explorerAccount, explorerTx, describeExpiry, getUsdcIssuer, USDC_CODE, assertSupportedAsset,
 } from './utils.js';
 
