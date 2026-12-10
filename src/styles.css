@@ -635,3 +635,5 @@ html, body, #app { max-width:100%; }
 @media(max-width:940px){.ayn-card-grid{grid-template-columns:minmax(0,1fr)}.ayn-card-visual{max-width:650px}.ayn-card-display{width:100%}}
 @media(max-width:610px){.ayn-card-grid{gap:16px}.ayn-card-panel,.ayn-pay-panel{padding:21px 17px;gap:15px}.ayn-card-visual{min-height:218px;padding:22px;border-radius:19px;gap:30px}.ayn-card-visual-mid strong{font-size:clamp(.88rem,3.2vw,1.16rem);letter-spacing:0}.ayn-card-visual-bottom strong{font-size:.7rem}.ayn-qr-panel{grid-template-columns:minmax(0,1fr);justify-items:center;text-align:center;padding:18px}.ayn-card-actions{display:grid;grid-template-columns:minmax(0,1fr)}.ayn-card-actions .btn{width:100%}.ayn-card-lookup-row{flex-direction:column;align-items:stretch}.ayn-pay-panel form .btn{width:100%;justify-self:stretch}}
 @media(max-width:355px){.ayn-card-wordmark{font-size:.96rem}.ayn-card-visual{padding:17px;min-height:205px}.ayn-card-visual-mid strong{font-size:.84rem}.ayn-card-visual-bottom strong{font-size:.63rem}}
+
+@media(min-width:761px) and (max-width:1060px){.account-hero .actions-stack>.action-tile:last-child{grid-column:1/-1;min-height:100px}}
