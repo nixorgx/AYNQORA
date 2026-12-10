@@ -10,7 +10,8 @@ import { connectTestnetWalletWithSelector, sendTestnetPayment, enableUsdcTrustli
 import { createEscrowController } from './escrow-controller.js';
 import { takeReturnHash } from './escrow.js';
 import { requestTestnetFunding, waitForTestnetAccount } from './funding.js';
-import { proveWalletOwnership } from './ownership.js';
+import { proveWalletOwnership, signMessageProblem } from './ownership.js';
+import { getActiveWalletApi, setActiveWalletApi } from './wallet-kit.js';
 import { parseTestnetPaymentUri } from './qr.js';
 import { createPaymentWatcher } from './payment-watcher.js';
 import {
@@ -292,7 +293,7 @@ function refreshOnboardingView() {
 }
 const onboardingContext=()=>({
   demo:state.demo,account:state.account,refreshing:state.isLoading,
-  ownershipBusy:state.ownershipBusy,ownershipMessage:tr(state.ownershipMessage),ownershipError:tr(state.ownershipError),
+  ownershipBusy:state.ownershipBusy,ownershipMessage:tr(state.ownershipMessage),ownershipError:tr(state.ownershipError),ownershipBlocked:tr(signMessageProblem(getActiveWalletApi())),
   fundingBusy:state.fundingBusy,fundingMessage:tr(state.fundingMessage),fundingError:tr(state.fundingError),
   trustlineBusy:state.trustlineBusy,trustlineMessage:tr(state.trustlineMessage),trustlineError:tr(state.trustlineError),
 });
@@ -434,10 +435,13 @@ function fundingPanel() {
 }
 function ownershipPanel() {
   if (state.demo || !state.user || !state.account) return '';
+  const walletProblem=state.walletVerified?'':signMessageProblem(getActiveWalletApi());
   return `<section class="card panel ownership-panel" aria-label="Propiedad de la billetera">
     <div class="card-head"><div><span class="kicker">Seguridad</span><h3>Propiedad de la billetera</h3></div>${state.walletVerified?`<span class="tag confirmed">${icon('check',15)} Verificada</span>`:`<span class="tag pending">Sin verificar</span>`}</div>
     ${state.walletVerified
       ? `<p class="tiny">Demostraste que controlas esta dirección. Ya puedes crear solicitudes de cobro y solicitar fondos de prueba.</p>`
+      : walletProblem
+      ? `<div class="notice warning" role="alert">${icon('info',18)} <span>${e(walletProblem)}</span></div>`
       : `<p class="tiny">Firma un mensaje con tu billetera para demostrar que esta dirección es tuya. La firma no autoriza pagos ni mueve fondos.</p>
         <dl class="ownership-summary">
           <div><dt>Cuenta que autorizas</dt><dd>${e(state.user.email||state.user.id)}</dd></div>
@@ -867,7 +871,12 @@ async function verifyWalletOwnership() {
   state.ownershipBusy=true;state.ownershipMessage='';state.ownershipError='';render();
   try {
     const token=await currentAccessToken();
-    await proveWalletOwnership({address,token,expectedDomain:globalThis.location?.host||''});
+    // No wallet session in this tab: open the selector first, then refuse early if that wallet cannot sign messages.
+    if(!getActiveWalletApi())await connectTestnetWalletWithSelector();
+    const api=getActiveWalletApi();
+    const problem=signMessageProblem(api);
+    if(problem)throw new Error(problem);
+    await proveWalletOwnership({address,token,api,expectedDomain:globalThis.location?.host||''});
     if(state.account!==address || state.user?.id!==userId) return;
     state.walletVerified=true;
     state.ownershipMessage='Propiedad verificada. Esta billetera ya puede recibir cobros.';

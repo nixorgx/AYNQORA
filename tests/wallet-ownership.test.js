@@ -9,7 +9,9 @@ import {
 import { serverConfig, serviceHeaders, expectedDomain, DOMAIN_MISSING_MESSAGE } from '../api/_lib/server.js';
 import challengeHandler from '../api/wallet-challenge.js';
 import verifyHandler from '../api/verify-wallet.js';
-import { normalizeSignature, proveWalletOwnership, signOwnershipChallenge, challengeSummary } from '../src/ownership.js';
+import { normalizeSignature, proveWalletOwnership, signOwnershipChallenge, challengeSummary, signMessageProblem } from '../src/ownership.js';
+import { createKitWalletApi, getActiveWalletApi, setActiveWalletApi } from '../src/wallet-kit.js';
+import { i18n } from '../src/locale.js';
 
 const USER = '12345678-1234-4234-8234-123456789012';
 const OTHER_USER = '87654321-4321-4321-8321-210987654321';
@@ -485,4 +487,94 @@ test('browser flow refuses when the wallet account differs or cannot sign messag
   await assert.rejects(signOwnershipChallenge('m', wallet.address, fakeWalletApi(wallet, {
     async signMessage() { return { error: { message: 'User declined' } }; },
   })), /declined/);
+});
+
+// ---------- Wallet Kit adapter (the active wallet, not globalThis.freighterApi) ----------
+
+function kitFor(wallet, { productId = 'varial', productName = 'Varial', signMessage } = {}) {
+  const calls = [];
+  const kit = {
+    selectedModule: { productId, productName },
+    authModal: async () => ({ address: wallet.address }),
+    fetchAddress: async () => ({ address: wallet.address }),
+    getNetwork: async () => ({ network: 'TESTNET', networkPassphrase: PASSPHRASE }),
+    signMessage: signMessage || (async (message, opts) => { calls.push(opts); return { signedMessage: wallet.sign(message), signerAddress: wallet.address }; }),
+  };
+  return { kit, calls };
+}
+
+test('ownership is proven with the active Wallet Kit wallet through its signMessage adapter', async () => {
+  const wallet = makeWallet();
+  const { kit, calls } = kitFor(wallet);
+  const api = createKitWalletApi(kit);
+  await api.connect();
+  assert.equal(api.supportsSignMessage, true);
+  assert.equal(signMessageProblem(api), '');
+  const c = createChallenge({ domain: DOMAIN, userId: USER, address: wallet.address, now: NOW });
+  const posted = [];
+  const fetcher = async (url, init) => {
+    posted.push([url, JSON.parse(init.body)]);
+    return url === '/api/wallet-challenge' ? response(201, { status: 'challenge', challengeId: 'id-1', message: c.message }) : response(200, { status: 'verified' });
+  };
+  const globalBefore = globalThis.freighterApi;
+  globalThis.freighterApi = undefined; // proves the extension global is not what signs
+  setActiveWalletApi(api);
+  try {
+    const result = await proveWalletOwnership({ address: wallet.address, token: TOKEN, fetcher, expectedDomain: DOMAIN });
+    assert.equal(result.status, 'verified');
+  } finally { setActiveWalletApi(null); globalThis.freighterApi = globalBefore; }
+  assert.deepEqual(calls, [{ networkPassphrase: PASSPHRASE, address: wallet.address }]);
+  assert.equal(verifySep53Signature(wallet.address, posted[1][1].message, posted[1][1].signature), true);
+});
+
+test('the kit adapter accepts the plain string signature that LOBSTR returns', async () => {
+  const wallet = makeWallet();
+  const { kit } = kitFor(wallet, { productId: 'lobstr', productName: 'LOBSTR', signMessage: async message => wallet.sign(message) });
+  const api = createKitWalletApi(kit);
+  await api.connect();
+  const signature = await signOwnershipChallenge('hello', wallet.address, api);
+  assert.equal(verifySep53Signature(wallet.address, 'hello', signature), true);
+});
+
+test('wallets that cannot sign messages are detected before offering the verification, with a clear message', async () => {
+  const wallet = makeWallet();
+  for (const [productId, productName] of [['albedo', 'Albedo'], ['xbull', 'xBull']]) {
+    const { kit } = kitFor(wallet, { productId, productName });
+    const api = createKitWalletApi(kit);
+    await api.connect();
+    assert.equal(api.supportsSignMessage, false);
+    assert.equal(api.walletName, productName);
+    const problem = signMessageProblem(api);
+    assert.match(problem, new RegExp(`La billetera ${productName} no permite firmar mensajes`));
+    assert.ok(!/Actualiza Varial/.test(problem), 'not the misleading "update Varial" message');
+    assert.notEqual(i18n(problem, 'en'), problem, 'translated');
+    await assert.rejects(signOwnershipChallenge('m', wallet.address, api), /no permite firmar mensajes/);
+  }
+  assert.equal(signMessageProblem(null), '', 'no wallet yet: the flow connects one first');
+  assert.match(signMessageProblem({ requestAccess() {} }), /Actualiza Varial/, 'legacy extension without signMessage keeps its own hint');
+});
+
+test('a wallet whose module rejects signMessage at call time (code -3, WalletConnect peers) gets the same clear message', async () => {
+  const wallet = makeWallet();
+  const { kit } = kitFor(wallet, { productId: 'wallet_connect', productName: 'WalletConnect', signMessage: async () => { throw { code: -3, message: 'Method not supported' }; } });
+  const api = createKitWalletApi(kit);
+  await api.connect();
+  assert.equal(api.supportsSignMessage, true);
+  await assert.rejects(signOwnershipChallenge('m', wallet.address, api), /La billetera WalletConnect no permite firmar mensajes/);
+  const declined = kitFor(wallet, { signMessage: async () => { throw { message: 'User declined' }; } });
+  const declinedApi = createKitWalletApi(declined.kit);
+  await declinedApi.connect();
+  await assert.rejects(signOwnershipChallenge('m', wallet.address, declinedApi), /User declined/);
+});
+
+test('the active wallet api falls back to the extension only when no kit wallet is active', () => {
+  setActiveWalletApi(null);
+  const before = globalThis.freighterApi;
+  globalThis.freighterApi = { legacy: true };
+  try {
+    assert.deepEqual(getActiveWalletApi(), { legacy: true });
+    const kitApi = { kind: 'wallet-kit' };
+    setActiveWalletApi(kitApi);
+    assert.equal(getActiveWalletApi(), kitApi);
+  } finally { setActiveWalletApi(null); globalThis.freighterApi = before; }
 });
