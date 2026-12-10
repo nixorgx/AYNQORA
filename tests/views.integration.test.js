@@ -74,6 +74,8 @@ test('demo opens without Supabase, exposes tools and does not unlock private pag
   assert.doesNotMatch(app.innerHTML,/El acceso aún no está habilitado/);
   globalThis.location.hash='#/demo/requests';listeners.hashchange();
   assert.match(app.innerHTML,/Nueva solicitud/);
+  assert.match(app.innerHTML,/id="request-currency"[\s\S]*value="USD"[\s\S]*value="BOB"/);
+  assert.doesNotMatch(app.innerHTML,/value="USD" disabled/);
   globalThis.location.hash='#/app/requests';listeners.hashchange();
   assert.match(app.innerHTML,/Bienvenido de nuevo/);
   assert.doesNotMatch(app.innerHTML,/Nueva solicitud/);
