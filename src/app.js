@@ -80,15 +80,18 @@ function notify(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastNode.classList.remove('show'), 3600);
 }
+// Each load (private or guest) takes a ticket; a result is applied only while its ticket is still the latest.
+let dataLoadSeq=0;
 async function loadUserData() {
   const currentUser=state.user;
-  if (!currentUser) return;
+  if (!currentUser||state.demo) return;
+  const seq=++dataLoadSeq;
   state.dataLoading=true;render();
   try {
     const [wallet, requests, business] = await Promise.all([
       database.getWalletStatus(currentUser.id),database.getRequests(currentUser.id),database.getBusiness(currentUser.id),
     ]);
-    if(state.user?.id!==currentUser.id)return;
+    if(seq!==dataLoadSeq||state.user?.id!==currentUser.id||state.demo)return;
     state.account = isPublicKey(wallet.address) ? wallet.address : '';
     state.walletVerified = Boolean(state.account && wallet.verifiedAt);
     state.requests = requests;
@@ -96,10 +99,11 @@ async function loadUserData() {
     if(state.account) void refreshAccount(state.account);
     void escrow.loadMerchant();
   } catch(err) {
-    if(state.user?.id===currentUser.id){state.error=`${i18n('No se pudo cargar la información privada:',state.locale)} ${i18n(err.message||'Error de base de datos',state.locale)}`;}
-  } finally {state.dataLoading=false;render();}
+    if(seq===dataLoadSeq&&state.user?.id===currentUser.id&&!state.demo){state.error=`${i18n('No se pudo cargar la información privada:',state.locale)} ${i18n(err.message||'Error de base de datos',state.locale)}`;}
+  } finally {if(seq===dataLoadSeq){state.dataLoading=false;render();}}
 }
 function forgetUserData() {
+  dataLoadSeq++;state.dataLoading=false;
   paymentWatcher.stop();
   escrow.reset();
   state.paymentReceived = null;
@@ -122,6 +126,8 @@ async function linkWallet(address) {
 const needsVerifiedWallet=()=>!state.demo && Boolean(state.user) && !state.walletVerified;
 function assignUser(user) {
   if (user && state.user?.id === user.id) { state.authStatus='authenticated'; return; }
+  // Explore mode shows only guest data: just remember the user; hashchange loads the private data on leaving explore.
+  if (state.demo) { state.user = user || null; state.authStatus = user ? 'authenticated' : 'anonymous'; return; }
   forgetUserData();
   state.user = user || null;
   state.authStatus = user ? 'authenticated' : 'anonymous';
@@ -807,14 +813,15 @@ function render({discardInput=false}={}) {
 }
 async function loadGuestData() {
   if(!state.demo)return;
+  const seq=++dataLoadSeq;
   state.dataLoading=true;render();
   try {
     const [address,requests,business]=await Promise.all([guestStore.getWallet(),guestStore.getRequests(),guestStore.getBusiness()]);
-    if(!state.demo)return;
+    if(!state.demo||seq!==dataLoadSeq)return;
     state.account=address;state.requests=requests;state.business=business;state.snapshot=null;
     if(address)await refreshAccount(address);
-  }catch(err){state.error=err.message||'No se pudo cargar el espacio público.';}
-  finally{state.dataLoading=false;render();}
+  }catch(err){if(state.demo&&seq===dataLoadSeq)state.error=err.message||'No se pudo cargar el espacio público.';}
+  finally{if(seq===dataLoadSeq){state.dataLoading=false;render();}}
 }
 async function synchronizeIdentity() {
   if (!auth.available) return;
