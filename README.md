@@ -16,7 +16,7 @@ AYNQORA combines wallet connection, signed Stellar transactions, SEP-7 payment r
 | --- | --- | --- |
 | Public website | `#/` | Marketing and onboarding, no authentication needed |
 | Register / sign in / reset | `#/register`, `#/login`, `#/forgot` | Supabase Auth, verified server-side identity |
-| Google sign-in | `#/login`, `#/register` | OAuth code implemented; **Google Provider needs OAuth credentials** in Supabase, see below |
+| Google sign-in | `#/login`, `#/register` | Supabase OAuth; login correctly completed according to project owner's browser verification |
 | Private account | `#/app/overview` | Authenticated session and PostgreSQL RLS |
 | Linked wallet | `#/app/wallet` | Public address stored under user identity (watch-only), optional Varial extension authorization |
 | Send XLM | `#/app/send` | Stellar **Testnet** only; Varial signs on user device; network success required |
@@ -48,7 +48,7 @@ The application uses only public `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` i
 
 ## Google sign-in configuration
 
-**The Google button is wired in the frontend, but Google sign-in requires one-time provider setup before it can be used.** Full instructions: [docs/GOOGLE_OAUTH.md](./docs/GOOGLE_OAUTH.md).
+**Google sign-in is configured in Supabase; the project owner confirmed successful Google sign-in in the deployed site on December 9, 2026.** The following steps document configuration for maintainers: [docs/GOOGLE_OAUTH.md](./docs/GOOGLE_OAUTH.md).
 
 Create a Google Cloud OAuth 2.0 web client and allow:
 
@@ -78,9 +78,10 @@ Open http://127.0.0.1:5173. Vercel builds `dist/` using `vercel.json` and Git in
 - `verify-payment` Edge Function is deployed with JWT checking; confirm-only RPC is restricted to `service_role`.
 - The Vercel project `aynqora` builds with a Supabase URL and browser-safe publishable key; secrets are never bundled.
 - Automated frontend tests check route isolation, permissions, QR parsing/scanning, validation, signed transfer success/failure behavior, Mainnet read-only lookup, internationalization and OAuth request construction.
-- **Not yet verified end-to-end:** real Google login after provider setup, signed funded-wallet transaction in a browser, receipts between two registered users and cross-account isolation with live identities. No false claims of such tests should be made in an application or hackathon submission.
+- **Owner-verified (not independently reproduced by CI):** Google login succeeded in the live site, as confirmed by the project owner on December 9, 2026.
+- **Not yet verified end-to-end:** signed funded-wallet transaction in a browser, receipts between two registered users, account persistence after sign-in, and cross-account isolation with live identities. Do not claim those tests passed without evidence.
 
-Security considerations: [docs/SECURITY.md](./docs/SECURITY.md). Public workspace scope: [docs/TESTNET-DEMO.md](./docs/TESTNET-DEMO.md). Hackathon material: [docs/HACKATHON.md](./docs/HACKATHON.md).
+**Team handoff and outstanding work:** [docs/HANDOFF_EQUIPO.md](./docs/HANDOFF_EQUIPO.md). Security considerations: [docs/SECURITY.md](./docs/SECURITY.md). Public workspace scope: [docs/TESTNET-DEMO.md](./docs/TESTNET-DEMO.md). Hackathon material: [docs/HACKATHON.md](./docs/HACKATHON.md).
 
 ## License and branding
 

@@ -1,6 +1,6 @@
 # Google sign-in for AYNQORA
 
-AYNQORA uses `supabase.auth.signInWithOAuth({ provider: 'google' })`. The browser integration is implemented; you must enable Google's provider in **the AYNQORA Supabase project** to complete the authentication handshake.
+AYNQORA uses `supabase.auth.signInWithOAuth({ provider: 'google' })`. Google is enabled in the AYNQORA Supabase Auth project; the owner confirmed a successful login from the deployed application on December 9, 2026. These steps are retained for team onboarding, future rotation of OAuth credentials, and troubleshooting.
 
 1. Open the [Google Cloud Console](https://console.cloud.google.com/apis/credentials) with an account controlling AYNQORA. If necessary, create a project and set up the OAuth consent/branding screen for your app. For external testing, add authorized testers when Google's OAuth publication status requires it.
 2. Create a **Web application** OAuth 2.0 client. Authorized JavaScript origins: `https://aynqora.vercel.app`. Authorized redirect URI: **`https://miekgftdsorknihtrnoa.supabase.co/auth/v1/callback`**. Do **not** point the provider's redirect URI directly to a hash route.

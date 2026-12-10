@@ -17,7 +17,7 @@ Network model: **Testnet** for noncustodial transfers and settlement receipts; *
 ## Limitations requiring further work
 
 - No real browser E2E payment between funded accounts has been verified. Most automated tests use mocks and fixtures.
-- Google sign-in requires the OAuth provider to be enabled with an authorized Google OAuth web client ID and secret; no client secret belongs in the code.
+- Google OAuth is configured and the owner reported a successful login. Multi-user login, signout, fresh-browser callback and account isolation still need independent validation. No client secret belongs in the code.
 - Additional live two-user RLS authorization tests and password reset/confirmation flow tests are required before production financial deployment.
 - Backend verification has a bounded Horizon operation page and rate limit but requires ongoing review of operational failure modes, retention and concurrency. A multi-part native payment with multiple operations should be checked more deeply before financial production use.
 - QR/Wallet CDN scripts are pinned but not locally bundled or secured with SRI, and CSP currently allows inline styles. A fully independently audited build should bundle dependencies and restrict CSP further.
