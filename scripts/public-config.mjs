@@ -10,9 +10,12 @@ export function loadPublicConfig(root) {
   if (key.startsWith('sb_secret_') || process.env.SUPABASE_SERVICE_ROLE_KEY === key && key !== '') {
     throw new Error('Nunca uses una clave secreta o service_role en el frontend.');
   }
+  // El projectId de WalletConnect es público; se ignora si no tiene el formato de Reown (32 hex).
+  const wcId = (process.env.WALLETCONNECT_PROJECT_ID || '').trim();
   const config = {
     supabaseUrl: process.env.SUPABASE_URL || '',
     supabasePublishableKey: key,
+    walletConnectProjectId: /^[a-f0-9]{32}$/i.test(wcId) ? wcId : '',
   };
   // Optional public overrides for pricing (contract ids and a manual rate are not secrets).
   if (process.env.REFLECTOR_CONTRACT) config.reflectorContract = process.env.REFLECTOR_CONTRACT;
