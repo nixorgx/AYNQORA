@@ -1,0 +1,1 @@
+AYNQORA application code and generated visual assets are provided as a project prototype for the owner. No open-source code license is granted by default (UNLICENSED). The Stellar network protocol and externally hosted QR JavaScript library are independent projects under their respective licenses. Commercial trademark rights are not established by this package.
