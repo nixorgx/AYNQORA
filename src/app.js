@@ -15,6 +15,10 @@ import {
   createPublicClient, loadPublicRequest, effectiveStatus, renderPayView, drawPayQr, createPayWatcher, payLinkFor,
 } from './pay.js';
 import { createPricing, formatScaled, ORACLE_FAILURE_CODES, PRICING_MESSAGES } from './pricing.js';
+import { onboardingScope, loadOnboarding, saveOnboarding, deriveOnboarding, planOnboarding } from './onboarding.js';
+import { onboardingPanel, onboardingReopenButton } from './onboarding-view.js';
+import { applyKey, clampDecimals, keyFromEvent, normalizeAmount, posDecimals } from './pos.js';
+import { posEntry, posWaiting, posPaid } from './pos-view.js';
 import {
   isPublicKey, isTransactionHash, cleanAmount, formatAmount, formatDate,
   shorten, escapeHtml as e, makePaymentUri, uniqueRequestId, makeMemo,
@@ -34,6 +38,7 @@ const getWorkspacePath = () => state.demo ? 'explore' : 'app';
 const workspaceUrl = (page='overview') => `#/${getWorkspacePath()}/${page}`;
 const NAV = [
   ['overview','Resumen','home'],
+  ['charge','Cobrar','keypad'],
   ['requests','Solicitudes de cobro','request'],
   ['send','Enviar pago','send'],
   ['scan','Escanear QR','scan'],
@@ -44,6 +49,8 @@ const NAV = [
 function freshPayState() {
   return {id:'',phase:'loading',request:null,detected:null,busy:false,error:'',watchError:false};
 }
+const freshPos=()=>({assetKey:'XLM:',currency:'',amount:'',requestId:'',busy:false,quote:null,message:'',helpOpen:false,hashDraft:''});
+const freshOnboarding=()=>({scope:'',stored:{dismissed:false,completed:false},seenIncomplete:false,review:false,shown:false});
 const state = {
   route:'', demo:false, menu:false, activeRequest:null, account:'',
   snapshot:null, isLoading:false, error:'', isVerifying:'', requests:[],
@@ -56,8 +63,9 @@ const state = {
   walletVerified:false, ownershipBusy:false, ownershipMessage:'', ownershipError:'',
   paymentReceived:null,
   payId:'', pay:freshPayState(),
+  pos:freshPos(), onboarding:freshOnboarding(),
 };
-const WATCH_ROUTES=['overview','requests'];
+const WATCH_ROUTES=['overview','requests','charge'];
 let toastTimer;
 let lastFocused = null;
 
@@ -91,6 +99,7 @@ function forgetUserData() {
   state.account = ''; state.requests = []; state.snapshot = null;
   state.error = ''; state.sendUri = ''; state.activeRequest = null; state.business=null; state.sendConfirmed=null; state.trustlineMessage=''; state.trustlineError='';
   state.fundingBusy=false;state.fundingMessage='';state.fundingError='';
+  state.pos=freshPos();state.onboarding=freshOnboarding();
   resetOwnership();
 }
 function resetOwnership(verified=false) {
@@ -121,6 +130,10 @@ function route() {
   return resolved.page;
 }
 function viewUrl(page) {return page === 'landing' ? '#/' : ['login','register','forgot','reset'].includes(page) ? `#/${page}` : workspaceUrl(page);}
+const TESTNET_NOTICE='Estás en Stellar Testnet: los activos no tienen valor monetario.';
+function testnetBadge() {
+  return `<span class="testnet-badge"><span class="live-dot" aria-hidden="true"></span><span class="testnet-label" aria-hidden="true">TESTNET</span><span class="testnet-note" aria-hidden="true">Red de pruebas</span><span class="sr-only">${TESTNET_NOTICE}</span></span>`;
+}
 function header() {
   return `<header class="site-header">
     <div class="header-inner">
@@ -129,8 +142,8 @@ function header() {
       <a class="logo-link" href="#/" aria-label="AYNQORA, inicio">${logo()}</a>
       <div class="header-spacer"></div>
       <label class="lang-control" aria-label="Idioma"><span class="lang-icon">${icon('globe',16)}</span><select id="language-select" name="language" aria-label="Idioma">${localeOptions(state.locale)}</select></label>
-      ${state.demo ? `<span class="network-pill"><span class="live-dot"></span> Stellar Testnet</span><div class="header-actions"><a class="btn btn-outline btn-small" href="#/">Volver al sitio</a><a class="btn btn-primary btn-small" href="#/explore/wallet">Abrir billetera</a></div>` : state.user ? `<span class="network-pill"><span class="live-dot"></span> Stellar Testnet</span>
-        <div class="user-summary"><span class="user-avatar" aria-hidden="true">${e((state.user.email||'U')[0].toUpperCase())}</span><span class="user-email">${e(state.user.email||'Cuenta')}</span></div>
+      ${testnetBadge()}
+      ${state.demo ? `<div class="header-actions"><a class="btn btn-outline btn-small" href="#/">Volver al sitio</a><a class="btn btn-primary btn-small" href="#/explore/wallet">Abrir billetera</a></div>` : state.user ? `<div class="user-summary"><span class="user-avatar" aria-hidden="true">${e((state.user.email||'U')[0].toUpperCase())}</span><span class="user-email">${e(state.user.email||'Cuenta')}</span></div>
         <div class="header-actions"><a class="btn btn-outline btn-small" href="#/app/overview">Mi panel</a><button type="button" class="btn btn-ghost btn-small" data-action="signout">Salir ${icon('back',16)}</button></div>` : `<div class="header-actions"><a class="btn btn-outline btn-small" href="#/login">Iniciar sesión</a><a class="btn btn-primary btn-small" href="#/explore/overview">Explorar plataforma ${icon('arrow',16)}</a></div>`}
     </div>
   </header>`;
@@ -236,18 +249,53 @@ function txRows(limit=6) {
     return `<a class="transaction-row" href="${explorerTx(p.hash)}" target="_blank" rel="noopener noreferrer" title="Ver transaccion en Stellar Expert"><span class="transaction-icon ${isIn?'':'sent'}">${icon(isIn?'arrow':'send',19)}</span><span class="transaction-info"><strong>${isIn?'Pago recibido':'Pago enviado'}</strong><span>${e(shorten(p.other))} &middot; ${e(formatDate(p.timestamp,state.locale))}</span></span><span class="transaction-amount"><strong class="${isIn?'positive':''}">${isIn?'+':'-'}${e(formatAmount(p.amount,2,7,state.locale))} ${e(p.asset)}</strong><span>Ver en Explorer ${icon('external',11)}</span></span></a>`;
   }).join('')}</div>`;
 }
+// First-run guide: step state is derived from real account state; only skip/close choices are stored.
+let onboardingView={visible:false,loading:true,mode:'steps',derived:deriveOnboarding()};
+const hasUsdcTrustline=()=>{const issuer=usdcIssuerOrEmpty();return Boolean(issuer&&(state.snapshot?.balances||[]).some(b=>b.code===USDC_CODE&&b.issuer===issuer));};
+function onboardingStore() {
+  const scope=onboardingScope({demo:state.demo,userId:state.user?.id});
+  if(state.onboarding.scope!==scope)state.onboarding={...freshOnboarding(),scope,stored:loadOnboarding(scope)};
+  return state.onboarding;
+}
+function updateOnboarding(patch) {
+  const current=onboardingStore();
+  state.onboarding={...current,...(patch.review===undefined?{}:{review:patch.review}),stored:saveOnboarding(current.scope,patch)};
+}
+function refreshOnboardingView() {
+  if(!canUseTools()){onboardingView={visible:false,loading:true,mode:'steps',derived:deriveOnboarding()};return;}
+  const current=onboardingStore();
+  const derived=deriveOnboarding({
+    demo:state.demo,account:state.account,walletVerified:state.walletVerified,accountActive:Boolean(state.snapshot),
+    usdcAvailable:Boolean(usdcIssuerOrEmpty()),usdcEnabled:hasUsdcTrustline(),
+    hasCharge:state.requests.some(r=>r.address===state.account),
+  });
+  const loading=state.dataLoading||state.authStatus==='checking'||(state.isLoading&&!current.shown);
+  const plan=planOnboarding({stored:current.stored,derived,loading,seenIncomplete:current.seenIncomplete,review:current.review});
+  if(plan.persist)updateOnboarding(plan.persist);
+  state.onboarding={...state.onboarding,shown:plan.visible,seenIncomplete:state.onboarding.seenIncomplete||(!loading&&!derived.complete)};
+  onboardingView={visible:plan.visible,loading,mode:plan.mode,derived};
+}
+const onboardingContext=()=>({
+  demo:state.demo,account:state.account,refreshing:state.isLoading,
+  ownershipBusy:state.ownershipBusy,ownershipMessage:tr(state.ownershipMessage),ownershipError:tr(state.ownershipError),
+  fundingBusy:state.fundingBusy,fundingMessage:tr(state.fundingMessage),fundingError:tr(state.fundingError),
+  trustlineBusy:state.trustlineBusy,trustlineMessage:tr(state.trustlineMessage),trustlineError:tr(state.trustlineError),
+});
 function overview() {
   const balances = state.snapshot?.balances || [];
   const first=balances.find(b=>b.code==='XLM') || balances[0];
   const shown=first ? `${formatAmount(first.amount,2,7,state.locale)} ${first.code}`:'--';
   const count=state.snapshot?.payments?.length || 0;
-  return `${pageHeader('Tu espacio financiero',`Hola, ${userLabel()}`,'Consulta tus saldos, cobros y movimientos en Stellar Testnet.',`<button class="btn btn-outline btn-small" data-action="refresh" ${state.isLoading||!state.account?'disabled':''}>${state.isLoading?'<span class="loader"></span>':icon('refresh',17)} Actualizar</button>`)}
+  const guide=onboardingView;
+  const headerActions=`<div class="page-actions">${!guide.visible&&!guide.loading?onboardingReopenButton():''}<button class="btn btn-outline btn-small" data-action="refresh" ${state.isLoading||!state.account?'disabled':''}>${state.isLoading?'<span class="loader"></span>':icon('refresh',17)} Actualizar</button></div>`;
+  return `${pageHeader('Tu espacio financiero',`Hola, ${userLabel()}`,'Consulta tus saldos, cobros y movimientos en Stellar Testnet.',headerActions)}
   ${statusNote()}
+  ${guide.visible?onboardingPanel({derived:guide.derived,mode:guide.mode,...onboardingContext()}):''}
   ${paymentBanner()}
   ${state.error ? `<div class="notice error status-banner">${icon('info')} ${e(state.error)}</div>`:''}
   <section class="account-hero">
     <div class="balance-hero"><p>${state.account?'Saldo de la cuenta':'Sin billetera vinculada'}</p><h2>${e(state.isLoading?'Consultando...':shown)}</h2><p style="margin-top:8px;position:relative;z-index:1">${state.account ? `Cuenta: ${e(shorten(state.account,9,7))}`:'Vincula una direcci&oacute;n p&uacute;blica para ver tus datos.'}</p><div class="hero-bottom"><a href="#/app/wallet" class="btn btn-primary btn-small">${icon('wallet',16)} ${state.account?'Administrar billetera':'Vincular billetera'}</a>${state.account?`<button class="btn btn-outline btn-small" data-action="copy" data-copy="${e(state.account)}">${icon('copy',14)} Copiar</button>`:''}</div></div>
-    <div class="actions-stack"><a href="#/app/requests" class="action-tile teal"><div class="action-copy"><span class="square">${icon('request',27)}</span><div><h3>Cobrar</h3><p>Crear solicitud de pago</p></div></div>${icon('arrow',21)}</a><a href="#/app/send" class="action-tile"><div class="action-copy"><span class="square">${icon('send',25)}</span><div><h3>Enviar</h3><p>Transferir con firma de tu billetera</p></div></div>${icon('arrow',20)}</a></div>
+    <div class="actions-stack"><a href="#/app/charge" class="action-tile teal"><div class="action-copy"><span class="square">${icon('request',27)}</span><div><h3>Cobrar</h3><p>Crear solicitud de pago</p></div></div>${icon('arrow',21)}</a><a href="#/app/send" class="action-tile"><div class="action-copy"><span class="square">${icon('send',25)}</span><div><h3>Enviar</h3><p>Transferir con firma de tu billetera</p></div></div>${icon('arrow',20)}</a></div>
   </section>
   <div class="summary-grid">
     <article class="card metric"><span class="metric-icon">${icon('wallet',24)}</span><div><p>Activos en cuenta</p><strong>${state.snapshot ? balances.length : '--'}</strong></div></article>
@@ -452,9 +500,9 @@ function modal() {
       <p class="tiny" style="margin-top:15px">${state.demo?'QR SEP-7 para Stellar Testnet. El estado verificado se conserva únicamente en este navegador.':'QR SEP-7 en Stellar Testnet. Comprueba la recepción con Verificar; el servidor valida la operación antes de confirmarla.'}</p>
     </section></div>`;
 }
-function drawQr() {
-  const r = state.requests.find(x=>x.id===state.activeRequest);
-  const element=document.querySelector('#request-qr');
+function drawQr(selector='#request-qr',request=state.requests.find(x=>x.id===state.activeRequest),size=205) {
+  const r = request;
+  const element=document.querySelector(selector);
   if (!r || !element) return;
   try {
     if (typeof window.QRCode !== 'function') {
@@ -462,7 +510,7 @@ function drawQr() {
       return;
     }
     element.replaceChildren();
-    new window.QRCode(element,{text:makePaymentUri({address:r.address,amount:r.amount,memo:r.memo,assetCode:r.assetCode,assetIssuer:r.assetIssuer}),width:205,height:205,colorDark:'#0b1f3e',colorLight:'#ffffff',correctLevel:window.QRCode.CorrectLevel?.M});
+    new window.QRCode(element,{text:makePaymentUri({address:r.address,amount:r.amount,memo:r.memo,assetCode:r.assetCode,assetIssuer:r.assetIssuer}),width:size,height:size,colorDark:'#0b1f3e',colorLight:'#ffffff',correctLevel:window.QRCode.CorrectLevel?.M});
   } catch {
     element.innerHTML='<p class="tiny">El QR no pudo generarse. Copia el enlace SEP-7.</p>';
   }
@@ -554,10 +602,162 @@ async function shareRequestLink(id) {
   }
   await copy(url);
 }
+// "Cobrar" point of sale. The in-progress charge is a real request; its state (waiting/paid) is read from it.
+let lastPosPhase='entry',posPreviewTimer,posPreviewSeq=0;
+const posAssetCode=()=>state.pos.assetKey.split(':')[0];
+const posUnit=()=>state.pos.currency||posAssetCode();
+const posBlocked=()=>!state.account?'wallet':needsVerifiedWallet()?'verify':'';
+const posAmountValue=()=>cleanAmount(normalizeAmount(state.pos.amount));
+const posCanGenerate=()=>!posBlocked()&&posAmountValue()!==null&&!state.pos.busy;
+function posRequest() {
+  const request=state.requests.find(x=>x.id===state.pos.requestId);
+  return request&&request.address===state.account?request:null;
+}
+function posPhase() {
+  const request=posRequest();
+  return !request?'entry':request.status==='paid'?'paid':'waiting';
+}
+function posAssetChoices() {
+  const choices=[{key:'XLM:',code:'XLM'}];
+  const issuer=usdcIssuerOrEmpty();
+  if(issuer)choices.push({key:`${USDC_CODE}:${issuer}`,code:USDC_CODE});
+  return choices;
+}
+function posEquivalentText() {
+  const {quote,message}=state.pos;
+  if(quote)return tr(`Equivale a ≈ ${quote.amount} ${quote.asset}`);
+  return message?tr(message):'';
+}
+function chargePage() {
+  const pos=state.pos;
+  const choices=posAssetChoices();
+  return posEntry({
+    blocked:posBlocked(),inactive:Boolean(state.account)&&!state.snapshot&&!state.isLoading&&!state.dataLoading,
+    amount:pos.amount,unitLabel:posUnit(),assetKey:choices.some(c=>c.key===pos.assetKey)?pos.assetKey:'XLM:',assetOptions:choices,
+    currency:pos.currency,pricingDown:pricingDown(),pricingMessage:tr(state.pricingMessage),equivalent:posEquivalentText(),
+    canGenerate:posCanGenerate(),busy:pos.busy,
+  });
+}
+function posOverlay() {
+  const request=state.route==='charge'?posRequest():null;
+  if(!request)return '';
+  const amountText=formatAmount(request.amount,2,7,state.locale);
+  if(request.status==='paid') {
+    return posPaid({amountText,assetCode:request.assetCode,explorerHref:request.hash?explorerTx(request.hash):'',hashLabel:request.hash?shorten(request.hash,8,6):''});
+  }
+  return posWaiting({
+    amountText,assetCode:request.assetCode,memo:request.memo,requestId:request.id,checking:state.isVerifying===request.id,
+    uri:makePaymentUri({address:request.address,amount:request.amount,memo:request.memo,assetCode:request.assetCode,assetIssuer:request.assetIssuer}),
+    helpOpen:state.pos.helpOpen,hashDraft:state.pos.hashDraft,
+  });
+}
+// Keypad presses update the display in place: a full render would drop the focus of keyboard users.
+function syncPosControls() {
+  const setText=(selector,text)=>{const node=document.querySelector(selector);if(node&&node.textContent!==text)node.textContent=text;};
+  setText('#pos-amount',state.pos.amount||'0');
+  setText('#pos-unit',posUnit());
+  setText('[data-pos-unit-label]',posAssetCode());
+  setText('#pos-equivalent',posEquivalentText());
+  const generate=document.querySelector('[data-action="pos-generate"]');
+  if(generate)generate.disabled=!posCanGenerate();
+}
+function pressPosKey(key) {
+  if(posPhase()!=='entry'||state.pos.busy)return;
+  state.pos={...state.pos,amount:applyKey(state.pos.amount,key,{maxDecimals:posDecimals(state.pos.currency)}),quote:null,message:''};
+  syncPosControls();schedulePosPreview();
+}
+function markPosOracleDown(message) {
+  state.pricingDownUntil=Date.now()+PRICING_DOWN_MS;state.pricingMessage=message;
+  state.pos={...state.pos,currency:'',quote:null,message:''};
+  render();notify(message);
+  setTimeout(()=>{if(state.route==='charge'&&posPhase()==='entry'&&!pricingDown())render();},PRICING_DOWN_MS+50);
+}
+function schedulePosPreview() {
+  clearTimeout(posPreviewTimer);
+  const seq=++posPreviewSeq;
+  const {currency}=state.pos;
+  const amount=posAmountValue();
+  if(!currency||!amount||pricingDown())return;
+  posPreviewTimer=setTimeout(async()=>{
+    try {
+      const result=await pricing.quote({amount,currency,asset:posAssetCode()});
+      if(seq!==posPreviewSeq)return;
+      state.pos={...state.pos,quote:{amount:result.amount,asset:result.asset},message:''};
+    } catch(err) {
+      if(seq!==posPreviewSeq)return;
+      if(ORACLE_FAILURE_CODES.includes(err?.code)){markPosOracleDown(err.message);return;}
+      state.pos={...state.pos,quote:null,message:err?.message||'No se pudo calcular el equivalente.'};
+    }
+    syncPosControls();
+  },350);
+}
+async function generatePosCharge() {
+  const pos=state.pos;
+  if(pos.busy||!canUseTools()||posPhase()!=='entry')return;
+  const blocked=posBlocked();
+  if(blocked) {notify(blocked==='wallet'?'Vincula una direccion publica antes de cobrar.':'Verifica la propiedad de tu billetera antes de cobrar.');return;}
+  let amount=posAmountValue();
+  if(!amount) {notify('Ingresa un monto positivo con hasta siete decimales.');return;}
+  const [assetCode,assetIssuer='']=pos.assetKey.split(':');
+  try {assertSupportedAsset(assetCode,assetIssuer);} catch(err) {notify(err.message);return;}
+  if(pos.currency&&pricingDown()) {notify(state.pricingMessage);return;}
+  const address=state.account;
+  state.pos={...pos,busy:true};render();
+  try {
+    if(pos.currency)amount=(await pricing.quote({amount,currency:pos.currency,asset:assetCode})).amount;
+    const item=await activeStore().createRequest(activeUserId(),{id:uniqueRequestId(),address,amount,assetCode,assetIssuer,concept:''});
+    if(state.account===address)state.pos={...state.pos,requestId:item.id,helpOpen:false,hashDraft:'',quote:null,message:''};
+    state.requests=[item,...state.requests];
+  } catch(err) {
+    if(ORACLE_FAILURE_CODES.includes(err?.code))markPosOracleDown(err.message);
+    else notify(err?.message||'No se pudo crear la solicitud.');
+  } finally {state.pos={...state.pos,busy:false};render();}
+}
+// Starts a new entry keeping the asset and currency the merchant had picked.
+function resetPosEntry() {
+  state.pos={...freshPos(),assetKey:state.pos.assetKey,currency:state.pos.currency};
+  render();
+}
+function posQrSize() {
+  const width=Number(window.innerWidth)||360,height=Number(window.innerHeight)||640;
+  return Math.max(180,Math.min(420,Math.floor(Math.min(width-96,height*0.44))));
+}
+function afterPosRender() {
+  if(state.route!=='charge'){lastPosPhase='entry';return;}
+  const phase=posPhase();
+  if(phase==='waiting')drawQr('#pos-qr',posRequest(),posQrSize());
+  if(phase!==lastPosPhase) {
+    lastPosPhase=phase;
+    (phase==='entry'?document.querySelector('.pos-key'):document.querySelector('#pos-overlay'))?.focus();
+  }
+}
+function handlePosKeydown(event) {
+  if(state.route!=='charge'||event.ctrlKey||event.metaKey||event.altKey||state.menu||state.activeRequest)return;
+  const phase=posPhase();
+  if(event.key==='Escape') {
+    if(phase==='waiting'||phase==='paid'){event.preventDefault();phase==='paid'?newPosCharge():resetPosEntry();}
+    return;
+  }
+  if(phase!=='entry')return;
+  const tag=event.target?.tagName;
+  if(['INPUT','SELECT','TEXTAREA'].includes(tag)&&event.target.type!=='radio')return;
+  const key=keyFromEvent(event);
+  if(!key)return;
+  if(key==='enter') {
+    if(tag==='BUTTON'||tag==='A')return;
+    event.preventDefault();void generatePosCharge();return;
+  }
+  event.preventDefault();pressPosKey(key);
+}
+function newPosCharge() {
+  state.paymentReceived=null;
+  resetPosEntry();
+}
 function render() {
   state.route=route();
   syncPayRoute();
-  const views={landing,overview,requests,send:sendPage,scan:scanPage,transactions,wallet:walletPage,business:businessPage,
+  refreshOnboardingView();
+  const views={landing,overview,charge:chargePage,requests,send:sendPage,scan:scanPage,transactions,wallet:walletPage,business:businessPage,
     login:()=>authPage('login'),register:()=>authPage('register'),forgot:()=>authPage('forgot'),reset:()=>authPage('reset'),
     'auth-loading':authLoading,pay:payPage};
   const currentPage=(views[state.route]||landing)();
@@ -566,11 +766,12 @@ function render() {
   const isPublic=state.route==='landing';
   const isAuth=['login','register','forgot','reset','auth-loading'].includes(state.route);
   const isPay=state.route==='pay';
-  app.innerHTML=header()+drawer()+(isPublic?page:isAuth?`<main class="main auth-main"><div class="container">${page}</div></main>`:isPay?`<main class="main pay-main"><div class="container">${page}</div></main>`:`<main class="main app-main"><div class="container">${page}</div></main>`)+(isPublic||isAuth||isPay?'':modal());
-  document.body.classList.toggle('no-scroll',state.menu || !!state.activeRequest);
+  app.innerHTML=header()+drawer()+(isPublic?page:isAuth?`<main class="main auth-main"><div class="container">${page}</div></main>`:isPay?`<main class="main pay-main"><div class="container">${page}</div></main>`:`<main class="main app-main"><div class="container">${page}</div></main>`)+(isPublic||isAuth||isPay?'':modal()+posOverlay());
+  document.body.classList.toggle('no-scroll',state.menu || !!state.activeRequest || (state.route==='charge'&&posPhase()!=='entry'));
   if (isPay && state.pay.request) drawPayQr(document.querySelector('#pay-qr'),state.pay.request);
   if (state.activeRequest && !isAuth && !isPublic && !isPay) {drawQr();document.querySelector('#request-modal')?.focus();}
   if (state.menu) document.querySelector('.drawer .nav-link')?.focus();
+  afterPosRender();
   applyLanguage(app,state.locale);
   if(state.paymentReceived?.fresh)state.paymentReceived={...state.paymentReceived,fresh:false};
   syncPaymentWatcher();
@@ -840,6 +1041,7 @@ async function refreshPricePreview() {
   }
 }
 document.addEventListener('input',event=>{
+  if(event.target?.id==='pos-hash'){state.pos={...state.pos,hashDraft:event.target.value};return;}
   if(event.target?.id!=='request-amount'||!document.querySelector('#request-currency')?.value)return;
   clearTimeout(priceTimer);priceTimer=setTimeout(refreshPricePreview,300);
 });
@@ -848,7 +1050,19 @@ document.addEventListener('change',event=>{
     state.locale=setLanguage(event.target.value);render();
   }
   if (event.target?.id==='request-currency'||event.target?.id==='request-asset') refreshPricePreview();
+  if (event.target?.name==='pos-asset') {
+    state.pos={...state.pos,assetKey:event.target.value,quote:null,message:''};
+    syncPosControls();schedulePosPreview();
+  }
+  if (event.target?.name==='pos-currency') {
+    const currency=event.target.value;
+    state.pos={...state.pos,currency,amount:clampDecimals(state.pos.amount,posDecimals(currency)),quote:null,message:''};
+    syncPosControls();schedulePosPreview();
+  }
 });
+document.addEventListener('toggle',event=>{
+  if(event.target?.id==='pos-help')state.pos={...state.pos,helpOpen:Boolean(event.target.open)};
+},true);
 document.addEventListener('click',async event => {
   const nav=event.target.closest('a[data-nav]');
   if (nav) {state.menu=false;render();return;}
@@ -893,6 +1107,14 @@ document.addEventListener('click',async event => {
   if (action==='enable-usdc') {await enableUsdc();return;}
   if (action==='verify-ownership') {await verifyWalletOwnership();return;}
   if (action==='verify') {await checkRequest(button.dataset.id);return;}
+  if (action==='pos-key') {pressPosKey(button.dataset.key);return;}
+  if (action==='pos-clear') {pressPosKey('clear');return;}
+  if (action==='pos-generate') {await generatePosCharge();return;}
+  if (action==='pos-cancel') {resetPosEntry();return;}
+  if (action==='pos-new') {newPosCharge();return;}
+  if (action==='onboarding-dismiss') {updateOnboarding({dismissed:true,review:false});render();notify('Guía omitida. Puedes volver a abrirla desde Guía de inicio.');return;}
+  if (action==='onboarding-open') {updateOnboarding({dismissed:false,review:true});render();return;}
+  if (action==='onboarding-close') {updateOnboarding({completed:true,review:false});render();return;}
   if (action==='dismiss-payment') {state.paymentReceived=null;render();return;}
   if (action==='share') {await shareRequestLink(button.dataset.id||'');return;}
   if (action==='pay-wallet') {await payWithWallet();return;}
@@ -915,10 +1137,13 @@ document.addEventListener('click',async event => {
   }
 });
 document.addEventListener('keydown',event => {
+  handlePosKeydown(event);
   if (event.key==='Escape') {if(state.activeRequest){state.activeRequest=null;render();}else if(state.menu){state.menu=false;render();document.querySelector('#menu-trigger')?.focus();}}
-  if (event.key==='Tab' && (state.menu||state.activeRequest)) {
-    const container=document.querySelector(state.activeRequest?'.modal':'.drawer');
-    const focusables=[...container.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled])')];
+  const posOverlayOpen=state.route==='charge'&&posPhase()!=='entry';
+  if (event.key==='Tab' && (state.menu||state.activeRequest||posOverlayOpen)) {
+    const container=document.querySelector(state.activeRequest?'.modal':state.menu?'.drawer':'.pos-fullscreen');
+    if (!container) return;
+    const focusables=[...container.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),summary')].filter(el=>el.getClientRects().length>0);
     if (!focusables.length) return;
     const first=focusables[0],last=focusables[focusables.length-1];
     if(event.shiftKey && document.activeElement===first){event.preventDefault();last.focus();}
@@ -927,7 +1152,7 @@ document.addEventListener('keydown',event => {
 });
 document.addEventListener('submit',async event => {
   const form=event.target;
-  const privateForms=['address-form','create-form','send-form','business-form','qr-import-form','mainnet-lookup-form'];
+  const privateForms=['address-form','create-form','send-form','business-form','qr-import-form','mainnet-lookup-form','pos-hash-form'];
   const authForms=['login-form','register-form','forgot-form','reset-form'];
   if (![...privateForms,...authForms].includes(form.id)) return;
   event.preventDefault();
@@ -969,6 +1194,12 @@ document.addEventListener('submit',async event => {
     return;
   }
   if (!canUseTools()) {state.returnTo='overview';location.hash='#/login';notify('Inicia sesión o utiliza el espacio público.');return;}
+  if(form.id==='pos-hash-form') {
+    const hash=String(data.get('hash')||'').trim();
+    if(!isTransactionHash(hash)) {notify('Hash de transacción inválido.');return;}
+    if(posPhase()==='waiting')await checkRequest(state.pos.requestId,hash.toLowerCase());
+    return;
+  }
   if(form.id==='mainnet-lookup-form') {
     const addr=String(data.get('address')||'').trim().toUpperCase();
     state.publicLoading=true;state.publicLookup=addr;state.publicError='';state.publicSnapshot=null;render();
