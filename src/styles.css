@@ -571,3 +571,21 @@ html, body, #app { max-width:100%; }
   .header-spacer {flex:1;}
   .lang-control {margin-left:auto;}
 }
+
+
+.funding-panel { margin-top:18px;display:grid;gap:13px;border:1px solid #cfe7e1;background:linear-gradient(130deg,#ffffff 0%,#f8fdfc 100%); }
+.funding-panel .card-head {margin-bottom:2px;}
+.funding-intro {max-width:720px;line-height:1.7;}
+.funding-actions {display:flex;gap:12px;align-items:center;flex-wrap:wrap;}
+.funding-actions .btn {min-height:46px;}
+.funding-feedback {display:flex;gap:9px;align-items:flex-start;border-radius:12px;background:#e5faf4;color:#116355;padding:13px 15px;font-size:.86rem;line-height:1.6;}
+.funding-feedback svg {flex-shrink:0;}
+.funding-error {background:#fff3ee;color:#a43a36;}
+.funding-footnote {color:var(--muted);font-size:.78rem;line-height:1.65;}
+.funding-signin {justify-self:start;}
+@media (max-width:610px) {
+  .funding-panel {margin-top:14px;gap:11px;}
+  .funding-actions {display:grid;grid-template-columns:minmax(0,1fr);}
+  .funding-actions .btn {width:100%;white-space:normal;}
+  .funding-actions .tag {justify-content:center;}
+}
