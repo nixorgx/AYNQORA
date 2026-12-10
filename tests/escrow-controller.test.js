@@ -344,3 +344,14 @@ test('the page poll does not run or re-render while the dispute or confirm panel
   await h.click('escrow-confirm-open');
   assert.equal(h.livePollTimers().length, 0);
 });
+
+test('moving to an escrow route with an invalid id stops the previous page poll and clears its state', async () => {
+  const h = harness({ row: { status: 'funded', contract_id: CONTRACT, payer_address: PAYER } });
+  await h.open();
+  assert.equal(h.livePollTimers().length, 1);
+  h.st.escrowId = '';
+  h.controller.syncRoute();
+  assert.equal(h.livePollTimers().length, 0);
+  assert.equal(h.page().id, '');
+  assert.equal(h.page().escrow, null);
+});

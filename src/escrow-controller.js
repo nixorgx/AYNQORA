@@ -211,9 +211,10 @@ export function createEscrowController(deps) {
   // Runs inside render(): must not call render() synchronously.
   function syncRoute() {
     const s = state();
-    if (s.route !== 'escrow') {
+    if (s.route !== 'escrow' || !s.escrowId) {
+      // Also covers an invalid id on the escrow route: the previous page must stop polling.
       if (page.id) { clearTimer(pageTimer); pageTimer = null; page = freshPage(); }
-    } else if (s.escrowId && page.id !== s.escrowId) {
+    } else if (page.id !== s.escrowId) {
       clearTimer(pageTimer);
       page = freshPage(s.escrowId);
       if (!deps.publicClient()) page.phase = 'unconfigured';

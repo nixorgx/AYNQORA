@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { resolvePage } from '../src/routes.js';
 import {
@@ -501,6 +501,31 @@ test('leaving the pay page stops polling', async () => {
     assert.equal(stub.urls.length, seen);
     assert.match(env.app.innerHTML, /Tus pagos,/);
   } finally {
+    stub.restore();
+  }
+});
+
+test('navigating from a valid pay link to an invalid one stops polling Horizon', async () => {
+  mock.timers.enable({ apis: ['setInterval'] });
+  const stub = stubFetch(async () => horizon([])());
+  const env = createEnv({ hash: `#/pay/${ID}` });
+  try {
+    await import(`../src/app.js?pay-invalid=${Date.now()}`);
+    await wait(40);
+    const started = stub.urls.length;
+    assert.ok(started > 0, 'polling started for the valid link');
+    mock.timers.tick(5000);
+    await wait(20);
+    assert.ok(stub.urls.length > started, 'control: the interval keeps polling while the link is valid');
+    env.navigate('#/pay/not-a-valid-id');
+    assert.match(env.app.innerHTML, /El enlace de pago no es válido/);
+    const seen = stub.urls.length;
+    mock.timers.tick(20000);
+    await wait(20);
+    assert.equal(stub.urls.length, seen, 'no more Horizon requests');
+  } finally {
+    mock.timers.reset();
+    env.navigate('#/');
     stub.restore();
   }
 });

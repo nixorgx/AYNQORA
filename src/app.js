@@ -561,7 +561,9 @@ function syncPayRoute() {
     if(state.pay.id||payWatcher){stopPayWatcher();state.pay=freshPayState();}
     return;
   }
-  if(!state.payId||state.pay.id===state.payId) return;
+  // Same route with an invalid id (renders "invalid link"): nothing may keep polling for the previous request.
+  if(!state.payId){if(state.pay.id||payWatcher){stopPayWatcher();state.pay=freshPayState();}return;}
+  if(state.pay.id===state.payId) return;
   stopPayWatcher();
   state.pay={...freshPayState(),id:state.payId};
   if(!payClient()){state.pay.phase='unconfigured';return;}
