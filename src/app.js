@@ -7,7 +7,7 @@ import { getLanguage, setLanguage, applyLanguage, localeOptions, i18n } from './
 import { createDataService } from './data.js';
 import { createGuestStore } from './demo-store.js';
 import { connectTestnetWallet, sendTestnetPayment } from './wallet.js';
-import { createVirtualCardService, isVirtualCardId, formatVirtualCardId, virtualCardPayUrl } from './virtual-card.js';
+import { createVirtualCardService, isVirtualCardId, formatVirtualCardId, virtualCardPayUrl, parseVirtualCardQr } from './virtual-card.js';
 import { requestTestnetFunding, waitForTestnetAccount } from './funding.js';
 import { parseTestnetPaymentUri } from './qr.js';
 import {
@@ -334,14 +334,14 @@ function sendPage() {
   </div>`;
 }
 function scanPage() {
-  return `${pageHeader('Códigos QR','Escanear un pago','Importa una imagen, usa la cámara o pega una solicitud SEP-7; revisa los datos antes de enviarla.')}
+  return `${pageHeader('Códigos QR','Escanear un pago','Lee un QR SEP-7 o una tarjeta AYNQORA mediante cámara, imagen o enlace; revisa los datos antes de pagar.')}
   ${statusNote()}<div class="card form-panel narrow">
   <div class="card-head"><h3>Leer solicitud Stellar</h3><span class="tag">Solo Testnet</span></div>
   <p class="tiny" style="margin-bottom:20px">La cámara se activa únicamente al pulsar el botón; no se envían imágenes a ningún servidor.</p>
   <div class="form-buttons" style="margin:0 0 20px"><button class="btn btn-outline" data-action="start-camera">${icon('scan',18)} Activar cámara</button><button class="btn btn-soft" data-action="stop-camera">Detener cámara</button></div>
   <video id="qr-video" autoplay muted playsinline style="display:${state.scanning?'block':'none'};width:min(100%,440px);border-radius:16px;margin-bottom:20px"></video>
   <form id="qr-import-form" class="auth-form"><div class="field"><label for="qr-file">Importar imagen QR</label><input type="file" name="image" id="qr-file" accept="image/png,image/jpeg,image/webp" /></div>
-  <div class="field"><label for="qr-text">O pegar el enlace SEP-7</label><textarea name="uri" id="qr-text" rows="3" placeholder="web+stellar:pay?..." maxlength="2048"></textarea></div>
+  <div class="field"><label for="qr-text">O pegar el enlace SEP-7 o de la tarjeta</label><textarea name="uri" id="qr-text" rows="3" placeholder="web+stellar:pay?... o https://aynqora.vercel.app/#/pay/..." maxlength="2048"></textarea></div>
   <button class="btn btn-primary" type="submit">${icon('scan',18)} Revisar solicitud</button></form>
   </div>`;
 }
@@ -616,6 +616,13 @@ async function stopCamera() {
   state.scanning=false;
 }
 async function processQrContent(content) {
+  const cardId=parseVirtualCardQr(content,location.origin);
+  if(cardId) {
+    await stopCamera();
+    location.hash='#/pay/'+cardId;
+    notify('Tarjeta AYNQORA detectada. Revisa el destinatario e introduce el importe.');
+    return;
+  }
   const p=parseTestnetPaymentUri(content);
   await stopCamera();state.sendDestination=p.destination;state.sendAmount=p.amount;
   state.sendMemo=p.memo;state.sendUri=makePaymentUri({address:p.destination,amount:p.amount,memo:p.memo});
