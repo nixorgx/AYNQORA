@@ -1,4 +1,5 @@
 import { isPublicKey } from './utils.js';
+import { isCardTheme } from './card-themes.js';
 
 const CARD_PATTERN = /^AYN-[0-9A-F]{20}$/;
 
@@ -39,16 +40,17 @@ export function createVirtualCardService(auth) {
   async function getCard(userId) {
     if (!userId) throw new Error('No se pudo verificar el usuario.');
     const { data, error } = await requireClient().from('ayn_virtual_cards')
-      .select('public_id,wallet_address,network,issued_at')
+      .select('public_id,wallet_address,network,issued_at,theme')
       .eq('user_id', userId).maybeSingle();
     if (error) throw new Error(error.message || 'No se pudo consultar tu tarjeta.');
     return data || null;
   }
-  async function issueCard(userId, address) {
+  async function issueCard(userId, address, theme = 'original') {
     if (!userId || !isPublicKey(address)) throw new Error('Vincula una dirección pública Stellar válida.');
+    if (!isCardTheme(theme)) throw new Error('Selecciona un diseño de tarjeta válido.');
     const { data, error } = await requireClient().from('ayn_virtual_cards')
-      .insert({ user_id: userId, wallet_address: address })
-      .select('public_id,wallet_address,network,issued_at').single();
+      .insert({ user_id: userId, wallet_address: address, theme })
+      .select('public_id,wallet_address,network,issued_at,theme').single();
     if (error?.code === '23505') {
       const existing = await getCard(userId);
       if (existing) return existing;
@@ -57,6 +59,19 @@ export function createVirtualCardService(auth) {
     if (error) throw new Error(error.message || 'No se pudo emitir tu tarjeta.');
     if (!isVirtualCardId(data?.public_id) || data.wallet_address !== address) {
       throw new Error('La tarjeta emitida no superó la comprobación.');
+    }
+    return data;
+  }
+  async function updateCardTheme(userId, theme) {
+    if (!userId) throw new Error('Inicia sesión para personalizar tu tarjeta.');
+    if (!isCardTheme(theme)) throw new Error('El diseño de tarjeta seleccionado no es válido.');
+    const { data, error } = await requireClient().from('ayn_virtual_cards')
+      .update({ theme })
+      .eq('user_id', userId)
+      .select('public_id,wallet_address,network,issued_at,theme').single();
+    if (error) throw new Error(error.message || 'No se pudo guardar tu diseño.');
+    if (!isVirtualCardId(data?.public_id) || data.theme !== theme) {
+      throw new Error('No se pudo confirmar el nuevo diseño.');
     }
     return data;
   }
@@ -71,5 +86,5 @@ export function createVirtualCardService(auth) {
     }
     return row;
   }
-  return { getCard, issueCard, resolveCard };
+  return { getCard, issueCard, updateCardTheme, resolveCard };
 }
