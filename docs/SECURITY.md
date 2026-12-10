@@ -81,6 +81,48 @@ Migration `20261211020000_public_pay_page.sql` (apply manually) adds `public.ayn
 - The browser uses a separate Supabase client with no persisted session. Live detection polls Horizon every 5 s for a successful text-memo transaction to the destination; it only shows "payment detected". `paid` always comes from the server status.
 - The function has no rate limit of its own; add Supabase/Vercel edge limits if abuse appears. No CSP change is needed (Supabase and Horizon are already in `connect-src`).
 
+## Escrow ("Cobro con garantia", Trustless Work)
+
+Backend only for now (the UI is pending). Design and decisions: `docs/TRUSTLESS_WORK_PLAN.md`. Testnet only, USDC only, platform fee 0 %, single-release with one milestone, Trustless Work API **v2 beta** (`https://beta.api.trustlesswork.com`).
+
+Server-only environment variables (Vercel → Settings → Environment Variables, Production and Preview separately):
+
+| Variable | Secret | Purpose |
+| --- | --- | --- |
+| `TRUSTLESS_WORK_API_KEY` | **yes** | v2 API key (`x-api-key`). Feature flag: unset → `/api/escrow-*` answer 503 `escrow_disabled`. |
+| `TRUSTLESS_WORK_API_URL` | no | Optional; only `https://beta.api.trustlesswork.com` is accepted (allowlist; v1 hosts and Mainnet are refused). |
+| `AYNQORA_ESCROW_PLATFORM_ADDRESS` | no | `roles.platform` (receives the 0 % fee). |
+| `AYNQORA_ESCROW_ADMIN_ADDRESS` | no | `roles.admin`: can rewrite escrow properties with `update`. Cold wallet, never used in normal flows. |
+| `AYNQORA_ESCROW_RESOLVER_ADDRESS` | no | `roles.disputeResolvers[0]`: can redistribute the balance of a disputed escrow. |
+| `USDC_ISSUER` | no | Optional override of Circle's Testnet USDC issuer (must also match `public.ayn_escrow_usdc_issuer()`). |
+
+The three AYNQORA addresses must be valid and distinct, otherwise the endpoints fail closed (503). No private key of AYNQORA is stored in Vercel or Supabase. `scripts/public-config.mjs` aborts the build if the TW key would end up in `window.AYNQORA_CONFIG`.
+
+Controls:
+- **Authentication:** every endpoint requires a Supabase session (Bearer, validated against `/auth/v1/user`), same origin and a bounded body. The payer therefore needs an AYNQORA account (change from the plan, which proposed anonymous payers).
+- **Server-built payloads:** `/api/escrow-action` builds the Trustless Work body from the database row and the environment. The client only chooses the action, its signer address and, for `dispute`/`deliver`, a reason/evidence (1–500 chars, control and bidi characters rejected). Roles, amount, asset, receiver and contract id never come from the client.
+- **Roles:** `deploy` = any authenticated user who is not the merchant (signer ≠ merchant and ≠ AYNQORA wallets); the payer user and address are bound to the escrow only when the deployed contract is validated on-chain. `fund` and `approve_release` = that same payer user **and** address. `deliver` = the merchant owner with the request's wallet. `dispute` = payer or merchant. The merchant wallet must have `ayn_wallets.verified_at` for every action. No resolve/withdraw endpoints: arbitration is manual from the Trustless Work backoffice (MVP decision).
+- **Untrusted TW responses:** each unsigned XDR is decoded without new dependencies (`api/_lib/stellar-xdr.js`): it must be a v1 envelope with zero signatures, its source account must be the expected signer and `sha256(networkId(Testnet) || envelope)` must equal the `txHash` TW returned. Otherwise the wallet never sees it (502).
+- **Single-use intents:** 10-minute intents in `ayn_escrow_intents` (service_role only). `/api/escrow-submit` requires the same user, checks that the signed XDR has byte-for-byte the intent's transaction body (same hash) plus only a signature block containing a valid ed25519 signature by the intent signer (verified with `node:crypto`), consumes the intent atomically (`submitted_at is.null`) and then sends it with `POST /stellar/send-transaction`. The returned `txHash` must equal the intent hash.
+- **State decided by the server only:** `/api/escrow-sync` (and the end of each submit) reads the contract (`GET /escrow/single-release/v2/{contractId}`), re-validates engagementId, USDC issuer, amount, fee 0, all roles, no observers and one milestone on every sync (mismatch → `tampered`, actions blocked), reads the on-chain balance (`GET /escrow/single-release/v2/escrow-balances`) and, for `funded`, also requires a fund transaction of this escrow confirmed `successful` on Horizon Testnet with the payer as source. The transition is applied by `ayn_escrow_apply_sync` (service_role only), which re-checks the state machine atomically. Syncs are throttled to one upstream read per escrow every 5 s.
+- **Errors:** TW Problem Details are mapped to generic Spanish messages; only TW's `traceId` (a correlation id) is echoed. Every upstream call uses a timeout and `redirect: 'error'`.
+
+Database (migration `20261211030000_escrow.sql`, **not applied**):
+- `ayn_escrow_requests`: RLS; `authenticated` can `select` its own rows and `insert` only `(id, user_id, merchant_address, amount, asset_code, asset_issuer, concept, network)` for a **verified** wallet; status is forced to `draft`. No client `update`/`delete`. Constraints: valid statuses, `0 < amount <= 1,000,000`, USDC of `ayn_escrow_usdc_issuer()`, fee 0, testnet, unique `contract_id`, payer ≠ merchant, linked contract required after `draft`. Max 20 open drafts per merchant (trigger with advisory lock).
+- `ayn_escrow_intents` / `ayn_escrow_events`: RLS on, no client grants (service_role only). Intent trigger locks the escrow row, refuses closed escrows and limits 10 intents per user and 20 per escrow every 5 minutes (→ HTTP 429).
+- `ayn_escrow_cancel(p_id)`: SECURITY DEFINER, owner only, `draft` only and only if no deploy intent is live or submitted.
+- `ayn_public_escrow(p_id)`: SECURITY DEFINER, `search_path = ''`, exact-id lookup for the future public page; returns `business_name, amount, asset_code, asset_issuer, concept, status, expires_at, merchant_address, wallet_verified, contract_id, payer_address, network`. Never `user_id`, `payer_user_id`, email, snapshot or dispute reason.
+- `ayn_notifications.kind` gains `escrow_funded|delivered|released|disputed|resolved|tampered`.
+
+Manual steps for the team (none of this was done by the agent):
+1. Generate a **v2** API key at https://backoffice.trustlesswork.com (API Keys → Generate; shown once). Confirm it works against `beta.api` (v1 and v2 keys are not interchangeable).
+2. Create three Testnet wallets (platform, admin, resolver) held by different people; fund them with Friendbot and add a USDC trustline to the resolver if it may ever receive funds. Keep admin/resolver seeds offline: the resolver can redirect a disputed balance and the admin can rewrite escrow properties.
+3. Apply `supabase/migrations/20261211030000_escrow.sql` in a test project first (after the previous migrations), then production.
+4. Set the variables above in Vercel (Preview first), redeploy, and check that `/api/escrow-sync` returns 401 without a session and 503 when the key is removed.
+5. Optional: Vercel Firewall rate limit on `/api/escrow-*` by IP; pg_cron purge of expired, unsubmitted intents.
+
+Residual risks: the resolver and admin wallets hold real power over escrowed funds (see the plan, §5 and §11); a payer who funds a contract outside AYNQORA's intents is not detected as `funded` (conservative); two users may each deploy a contract for the same draft; only one is linked, and the other contract stays outside AYNQORA (it holds funds only if its payer funds it directly, and then must dispute to recover them); sync is open to any authenticated user who knows the escrow id (returns only public fields); Trustless Work v2 is a beta without SLA; nothing has been tested against the real Trustless Work API.
+
 ## Secrets
 
 Never collect or reveal wallet recovery phrases, seed phrases, secret signing keys, Google OAuth Client Secret, Supabase service role key, or database credentials. Only the **Supabase publishable key** may be exposed publicly; this is intended and remains subject to RLS enforcement.

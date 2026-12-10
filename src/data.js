@@ -1,5 +1,39 @@
 
-import { isPublicKey, cleanAmount, makePaymentUri, makeMemo, assertSupportedAsset } from './utils.js';
+import { isPublicKey, cleanAmount, makePaymentUri, makeMemo, assertSupportedAsset, getUsdcIssuer, USDC_CODE } from './utils.js';
+
+// ---- Escrow ("cobro con garantia", Trustless Work) ----
+// The browser can only create a draft (RLS: verified wallet, status forced to 'draft') and cancel a draft via RPC.
+// Every other status change is decided by /api/escrow-sync on the server.
+export const ESCROW_COLUMNS='id,merchant_address,amount_text:amount::text,asset_code,asset_issuer,concept,status,contract_id,payer_address,funded_amount_text:funded_amount::text,expires_at,created_at,last_synced_at';
+export const ESCROW_ACTIONS=Object.freeze(['deploy','fund','deliver','approve_release','dispute']);
+const ESCROW_TIMEOUT_MS=20000;
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function fromEscrowRow(row) {
+  return {
+    id:row.id,address:row.merchant_address,amount:amountFromRow(row),assetCode:row.asset_code,assetIssuer:row.asset_issuer,
+    concept:row.concept||'',status:row.status,contractId:row.contract_id||'',payerAddress:row.payer_address||'',
+    fundedAmount:typeof row.funded_amount_text==='string'?trimDecimal(row.funded_amount_text):'',
+    expiresAt:row.expires_at,createdAt:row.created_at,lastSyncedAt:row.last_synced_at||'',
+  };
+}
+/** POSTs to an /api/escrow-* endpoint with the Supabase access token. Throws Error(message) on failure. */
+export async function callEscrowApi(path,token,body,fetcher=globalThis.fetch) {
+  if(!['/api/escrow-action','/api/escrow-submit','/api/escrow-sync'].includes(path)) throw new Error('Ruta de escrow no válida.');
+  if(!token) throw new Error('Inicia sesión para continuar.');
+  let response;
+  try {
+    response=await fetcher(path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+      body:JSON.stringify(body),signal:AbortSignal.timeout(ESCROW_TIMEOUT_MS)});
+  } catch { throw new Error('No se pudo conectar con el servidor. Intenta nuevamente.'); }
+  let data={};
+  try { data=await response.json(); } catch { data={}; }
+  if(!response.ok) {
+    const error=new Error(typeof data?.message==='string'?data.message:'El servidor no pudo completar la operación.');
+    error.status=response.status;error.code=typeof data?.code==='string'?data.code:'';
+    throw error;
+  }
+  return {...data,httpStatus:response.status};
+}
 
 // PostgREST returns numeric(20,7) as a JSON number (float, may print as "1e-7").
 // Request the exact decimal text with a cast and normalize it for display/URIs.
@@ -77,6 +111,49 @@ export function createDataService(auth) {
       if(error) throw new Error(data?.message || error.message || 'El servidor no pudo verificar el pago.');
       if(!data?.confirmed) throw new Error('La red no confirmó este pago.');
       return data;
+    },
+    async getEscrowRequests(userId) {
+      const c=requireClient();
+      const rows=check(await c.from('ayn_escrow_requests').select(ESCROW_COLUMNS).eq('user_id',userId).order('created_at',{ascending:false}).limit(200));
+      return rows.map(fromEscrowRow);
+    },
+    async createEscrowRequest(userId,{id,address,amount,concept=''}) {
+      const clean=cleanAmount(amount);
+      if(!UUID.test(String(id||''))||!isPublicKey(address)||!clean) throw new Error('Dirección o monto inválidos.');
+      if(Number(clean)>1000000) throw new Error('El monto máximo de un cobro con garantía es 1.000.000 USDC.');
+      const issuer=getUsdcIssuer();
+      assertSupportedAsset(USDC_CODE,issuer);
+      const c=requireClient();
+      // Only these columns are granted to clients; status/contract/payer keep their server-side defaults.
+      const row=check(await c.from('ayn_escrow_requests').insert({
+        id,user_id:userId,merchant_address:address,amount:clean,asset_code:USDC_CODE,asset_issuer:issuer,
+        concept:String(concept).slice(0,90),network:'testnet',
+      }).select(ESCROW_COLUMNS).single());
+      return fromEscrowRow(row);
+    },
+    async cancelEscrowRequest(id) {
+      if(!UUID.test(String(id||''))) throw new Error('Identificador no válido.');
+      const c=requireClient();
+      const cancelled=check(await c.rpc('ayn_escrow_cancel',{p_id:id}));
+      if(cancelled!==true) throw new Error('Este cobro ya no se puede cancelar.');
+      return true;
+    },
+    /** Server builds the unsigned XDR: returns { intentId, unsignedXdr, txHash, expiresAt, contractId? }. */
+    async requestEscrowAction(token,{escrowId,action,signer,reason,evidence},fetcher) {
+      if(!ESCROW_ACTIONS.includes(action)) throw new Error('Acción no válida.');
+      if(!UUID.test(String(escrowId||''))||!isPublicKey(signer)) throw new Error('Datos de la acción no válidos.');
+      const body={escrowId,action,signer};
+      if(action==='dispute') body.reason=String(reason||'').trim().slice(0,500);
+      if(action==='deliver'&&evidence) body.evidence=String(evidence).trim().slice(0,500);
+      return callEscrowApi('/api/escrow-action',token,body,fetcher);
+    },
+    async submitEscrowIntent(token,{intentId,signedXdr},fetcher) {
+      if(!UUID.test(String(intentId||''))||typeof signedXdr!=='string'||!signedXdr) throw new Error('Transacción firmada no válida.');
+      return callEscrowApi('/api/escrow-submit',token,{intentId,signedXdr},fetcher);
+    },
+    async syncEscrow(token,escrowId,fetcher) {
+      if(!UUID.test(String(escrowId||''))) throw new Error('Identificador no válido.');
+      return callEscrowApi('/api/escrow-sync',token,{escrowId},fetcher);
     },
     async getBusiness(userId) {
       const c=requireClient();const rows=check(await c.from('ayn_businesses').select('business_name,description').eq('user_id',userId).limit(1));

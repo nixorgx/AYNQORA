@@ -1,10 +1,39 @@
 # AYNQORA × Trustless Work — Plan de "Cobro con garantía" (escrow)
 
-**Estado:** propuesta de diseño, sin implementar. Requiere aprobación humana antes de escribir código.
+**Estado:** plan **aprobado**. Backend y datos implementados en la rama `feat/escrow-backend` (migración sin aplicar); la UI está pendiente. Ver §0.
 **Fecha de la investigación:** 10 de diciembre de 2026 · **Rama base:** `integration/wave2` (incluye la página pública `#/pay/<uuid>`).
 **Plazo del hackatón:** entrega el 20 de diciembre de 2026 (ver `docs/HACKATHON.md`), así que el MVP tiene que caber en unos 3 o 4 días de trabajo.
 
 Leyenda: **[confirmado]** = lo dice la documentación oficial o se comprobó contra la API pública · **[observado]** = comprobado con una petición sin credenciales y no documentado · **[a confirmar]** = no se pudo verificar; no se debe dar por hecho.
+
+---
+
+## 0. Decisiones aprobadas e implementación del backend (11 de diciembre de 2026)
+
+**Decisiones del equipo** (respuestas a §14):
+1. API **v2 beta** (`https://beta.api.trustlesswork.com`). Es la única URL aceptada por el servidor (lista de permitidas).
+2. **El pagador despliega y fondea** (dos firmas).
+3. Arbitraje **manual desde el backoffice de Trustless Work**: no hay panel ni endpoints de `resolve-dispute`/`withdraw-remaining-funds` en AYNQORA.
+4. **Solo USDC de Testnet** (emisor de `src/utils.js`) y **comisión de plataforma 0 %** (constante en el servidor y `check` en la BD).
+
+**Cambios respecto a las secciones 7–9:**
+- **El pagador necesita sesión de AYNQORA.** Todos los endpoints exigen el Bearer de Supabase (no hay pagador anónimo). El pagador queda vinculado (`payer_user_id` + `payer_address`) cuando el servidor valida en cadena el contrato desplegado; `fund` y `approve_release` exigen ese mismo usuario **y** esa misma dirección.
+- Variable `TRUSTLESS_WORK_API_URL` (no `TRUSTLESS_WORK_BASE_URL`). Sin `AYNQORA_ARBITER_USER_IDS` ni `AYNQORA_ESCROW_PLATFORM_FEE_PCT` (no hay panel de arbitraje y la comisión es fija en 0).
+- **Verificación del XDR en el servidor sin dependencias** (antes era fase 2): `api/_lib/stellar-xdr.js` decodifica el sobre, comprueba que la cuenta de origen sea el firmante esperado y que `sha256(networkId || sobre)` sea el `txHash` de TW; al enviar, exige el mismo cuerpo byte a byte y una firma ed25519 válida del firmante.
+- **Saldo en cadena** con `GET /escrow/single-release/v2/escrow-balances` (documentado como lectura directa de la cadena) en lugar de `/escrows/financial` (modelo de lectura, eventualmente consistente). `funded` exige además una transacción de fondeo de este escrow confirmada `successful` en Horizon con el pagador como origen.
+- Sin `delete` del cliente: el comercio cancela un `draft` con la RPC `ayn_escrow_cancel`, que se niega si hay un despliegue en curso o enviado.
+- Si el contrato es válido pero la sincronización ve un retroceso (p. ej. saldo 0 estando `funded`) la transición no se aplica; solo avanza por la máquina de estados (`TRANSITIONS` en JS = `ayn_escrow_transition_allowed` en SQL, comprobado por un test).
+
+**Archivos:** `supabase/migrations/20261211030000_escrow.sql` (sin aplicar), `api/_lib/{trustless-work,escrow-rules,stellar-xdr,escrow-store,escrow-sync-core,escrow-http}.js`, `api/escrow-{action,submit,sync}.js`, métodos de escrow en `src/data.js`, pruebas `tests/{escrow-rules,trustless-work,escrow-api,escrow-data}.test.js`. Documentación operativa en `docs/SECURITY.md` («Escrow»).
+
+**Verificación de la API (10 de diciembre de 2026, sin API key):**
+- Rutas que responden `401 AUTH_CREDENTIAL_MISSING` (existen): `POST /escrow/single-release/v2/{deploy, fund, change-milestone-status, approve-milestones, approve-and-release-milestones, dispute, release-funds, resolve-dispute, withdraw-remaining-funds, extend-ttl}`, `PUT /escrow/single-release/v2/update`, `POST /stellar/send-transaction`, `GET /escrow/single-release/v2/{contractId}`, `GET /escrows/{contractId}`, `GET /escrows/financial`.
+- Rutas que responden `404` (no existen): `/v2/fund-escrow`, `/v2/dispute-escrow`, `POST /v2/update-escrow`, `/helper/send-transaction`, `/v2/fund` sin prefijo.
+- `GET /escrow/single-release/v2/escrow-balances` responde 401, **pero eso no prueba que exista**: también encaja con `GET …/v2/{contractId}` (una ruta inventada como `…/v2/escrow-balance` también da 401). Está en la documentación oficial; **[a confirmar con key]**.
+- Cuerpos y respuestas tomados del OpenAPI embebido en la documentación v2: `DeployEscrowV2Dto`, `FundEscrowV2Dto`, `ChangeMilestoneStatusV2Dto`, `ApproveAndReleaseMilestonesV2Dto`, `DisputeEscrowV2Dto`, `UnsignedTransactionResponse {unsignedXdr, txHash, contractId?}`, `SendTransactionResponse {txHash, ledger, code?, contractId?, escrow?}`, `SingleReleaseV2EscrowResponse`, `EscrowBalanceResponse {address, balance, decimals}`. **Ninguna respuesta real se ha observado**: las pruebas usan fixtures escritos a partir de la documentación.
+- Resuelto por el catálogo de errores: `ESCROW_ADMIN_ADDRESS_OVERLAPS_WITH_OTHER_ROLE` confirma que **admin no puede coincidir con platform**; `ESCROW_MILESTONE_APPROVED_CANT_CHANGE_PROPERTIES` sugiere que `update` se bloquea tras una aprobación, pero no con saldo sin aprobar **[a confirmar]**.
+
+**Pendiente de confirmar con una key real:** que `trustline.address` del escrow leído sea el emisor `G…` (el servidor lo exige); que la cuenta de origen del XDR de cada acción sea el firmante (el servidor lo exige y rechaza lo contrario); la forma real de `escrow-balances` y `decimals = 7`; que las firmas de las billeteras (Freighter/xBull/etc.) no re-preparen la transacción (cambiaría el hash y el envío se rechazaría).
 
 ---
 
@@ -498,7 +527,8 @@ Todo texto nuevo pasa por `i18n()` en es/en/pt/fr, y `tests/i18n-keys.test.js` d
 - Los límites de peticiones v2 no están documentados. Las cabeceras indican 60 por minuto por key y 600 por minuto por IP; v1 documenta 50 por minuto.
 - La comisión de protocolo en v2. El 0,3 % sale de la documentación v1, y no está claro si también se descuenta al resolver disputas.
 - Si `update` del admin está bloqueado cuando el escrow tiene saldo o está en disputa.
-- Contradicción sobre si `admin` y `platform` pueden ser la misma dirección.
+- ~~Contradicción sobre si `admin` y `platform` pueden ser la misma dirección.~~ Resuelto (§0): no pueden; el servidor exige tres direcciones distintas.
+- La existencia real de `GET /escrow/single-release/v2/escrow-balances` (401 ambiguo, ver §0).
 - La forma exacta de la respuesta de `GET /escrows/{contractId}` y `GET /escrows/financial`, que se necesitan para el saldo.
 - Si `fund` exige el importe exacto o admite depósitos parciales o excesivos.
 - Si `send-transaction` espera la confirmación del ledger antes de responder (devuelve `ledger`, pero no lo garantiza explícitamente).
