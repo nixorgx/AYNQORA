@@ -2,6 +2,8 @@
 export const LOCALES=Object.freeze(['es','en','pt','fr']);
 const labels={es:'Español',en:'English',pt:'Português',fr:'Français'};
 const entries=[
+['Lee un QR SEP-7 o una tarjeta AYNQORA mediante cámara, imagen o enlace; revisa los datos antes de pagar.','Scan a SEP-7 QR or AYNQORA card with your camera, an image, or a link; check the details before paying.','Leia um QR SEP-7 ou cartão AYNQORA pela câmera, imagem ou link; confira os dados antes de pagar.','Scannez un QR SEP-7 ou une carte AYNQORA avec la caméra, une image ou un lien ; vérifiez les détails avant de payer.'],
+['O pegar el enlace SEP-7 o de la tarjeta','Or paste a SEP-7 or card link','Ou cole o link SEP-7 ou do cartão','Ou collez le lien SEP-7 ou de la carte'],
 ['Tu identificador único para recibir pagos','Your unique ID to receive payments','Seu identificador único para receber pagamentos','Votre identifiant unique pour recevoir des paiements'],
 ['Tarjeta virtual','Virtual card','Cartão virtual','Carte virtuelle'],
 ['UNA TARJETA POR USUARIO','ONE CARD PER USER','UM CARTÃO POR USUÁRIO','UNE CARTE PAR UTILISATEUR'],
