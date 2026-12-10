@@ -1,5 +1,5 @@
 # AYNQORA — Traspaso para el equipo
-**Estado a 10 de diciembre de 2026 · versión 0.8 · rama main**
+**Estado a 10 de diciembre de 2026 · versión 0.9 · rama main**
 
 ## Accesos y fuentes de verdad
 - Repositorio: https://github.com/nixorgx/AYNQORA (rama principal: `main`).
@@ -17,11 +17,14 @@
 - Ocho tablas PostgreSQL con RLS, Edge Function `verify-payment` y RPC confirm-only con permisos de servicio.
 - Activación inicial de cuentas nuevas Stellar Testnet mediante Friendbot, con servidor que comprueba sesión Supabase, dirección vinculada y estado previo en Horizon. El servicio no recarga cuentas activas.
 - Nueva sección Tarjeta virtual: una única emisión por usuario verificada por clave primaria en Supabase; identificador AYNQORA aleatorio e inmutable, vinculado permanentemente a la dirección pública Testnet seleccionada.
+- Personalización de tarjeta: diseño Original más cinco estilos (Océano, Perla, Aurora, Ónix, Esmeralda), todos construidos con CSS y el logo oficial, sin chip ni CVV. La preferencia `theme` se almacena en Supabase por usuario y puede modificarse sin emitir una nueva tarjeta ni alterar el QR.
 - Cobro por tarjeta: número público y QR conducen a `#/pay/AYN-...`; un RPC limitado resuelve la dirección y permite preparar la transferencia firmada por Varial. También se admite introducir el ID en Enviar pago.
 - QR sin fricción: la nueva vista `#/app/receive` genera automáticamente un QR permanente a partir de la tarjeta existente o del monedero público y permite descargar PNG, copiar y compartir enlace. `#/app/scan` acepta cámara, imagen con lectura automática y código pegado. El flujo de cobro con monto crea la solicitud SEP-7 y su memo desde el mismo formulario.
 - Inspección de cuentas Stellar **Mainnet solo lectura**. No se admiten pagos de valor real, banca/fiat ni custodia.
 
 ## Lo que el equipo debe cerrar antes de la demostración
+- [ ] **Diseños de tarjeta:** comprobar los seis estilos y el logo oficial, lectura del ID en móvil, selección antes de emitir y cambio tras emitir. Cerrar e iniciar sesión desde otro dispositivo y verificar persistencia; confirmar que cambiar `theme` no afecta ID, red, dirección, QR o emisión única.
+- [ ] **Permisos de tarjeta:** probar que un usuario solo pueda cambiar su `theme`, no `user_id`, `public_id` o `wallet_address`, y que no pueda modificar la tarjeta de otra cuenta.
 - [ ] **QA QR real en móvil:** verificar generación al abrir Recibir, descarga PNG, compartir por Android/iOS, impresión y lectura de QR con y sin tarjeta. Usar cámara e importar imagen, validar ambos caminos y permisos.
 - [ ] **Cobro en un paso:** introducir monto y concepto en Recibir, generar solicitud SEP-7, comprobar memo exclusivo y luego estado pendiente hasta verificación real de Testnet.
 - [ ] **Identidad visual:** comprobar logo original dentro de la tarjeta, numeraciones decorativas eliminadas y responsive en 320–1024 px en navegadores reales.
@@ -56,6 +59,6 @@ Crea `.env.local` desde `.env.example` con solo `SUPABASE_URL` y `SUPABASE_PUBLI
 Invitar al equipo desde **GitHub → repositorio AYNQORA → Settings → Collaborators** con permisos de escritura según necesidad. El acceso a GitHub **no** otorga por sí solo acceso al panel de Supabase, Vercel o Google Cloud: conceder los permisos mínimos necesarios de forma independiente.
 
 ## Notas de alcance
-La versión 0.8 es un MVP no custodial. **Testnet** no mueve dinero de valor real. No afirmar que hay pagos Mainnet o integración con bancos; solo hay consultas Mainnet de lectura. El código y las verificaciones aún no constituyen una auditoría financiera independiente.
+La versión 0.9 es un MVP no custodial. **Testnet** no mueve dinero de valor real. No afirmar que hay pagos Mainnet o integración con bancos; solo hay consultas Mainnet de lectura. El código y las verificaciones aún no constituyen una auditoría financiera independiente.
 
 Consultar además `README.md`, `docs/SECURITY.md`, `docs/GOOGLE_OAUTH.md` y `docs/HACKATHON.md`.
