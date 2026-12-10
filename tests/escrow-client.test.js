@@ -6,7 +6,8 @@ import {
   EscrowFlowError, classifyEscrowError, runEscrowAction, runFundFlow, waitForEscrowStatus, probeEscrowAvailability,
   loadPublicEscrow, payerReadiness, rememberReturnHash, takeReturnHash, escrowLinkFor, viewerRole, fundSteps,
 } from '../src/escrow.js';
-import { callEscrowApi, createDataService } from '../src/data.js';
+import { callEscrowApi, createDataService, ESCROW_TIMEOUTS_MS, SUBMIT_TIMEOUT_MESSAGE } from '../src/data.js';
+import { i18n } from '../src/locale.js';
 import { PASS_PHRASE, USDC_TESTNET_ISSUER } from '../src/utils.js';
 
 const SIGNER = `G${'A'.repeat(55)}`;
@@ -233,6 +234,63 @@ test('API errors surface as EscrowFlowError with the same kind through the whole
 test('callEscrowApi keeps status and code from the server body', async () => {
   const fetcher = async () => ({ ok: false, status: 503, json: async () => ({ message: 'off', code: 'escrow_disabled' }) });
   await assert.rejects(() => callEscrowApi('/api/escrow-sync', 'tok', { escrowId: ESCROW_ID }, fetcher), error => error.status === 503 && error.code === 'escrow_disabled');
+});
+
+// ---------------------------------------------------------------- timeouts per route
+
+test('each escrow route has its own client timeout, with escrow-submit above 55 s and under its 60 s function limit', async () => {
+  const seen = [];
+  const original = AbortSignal.timeout;
+  AbortSignal.timeout = ms => { seen.push(ms); return original.call(AbortSignal, ms); };
+  try {
+    const fetcher = async () => ({ ok: true, status: 200, json: async () => ({}) });
+    for (const path of ['/api/escrow-action', '/api/escrow-submit', '/api/escrow-sync']) await callEscrowApi(path, 'tok', {}, fetcher);
+  } finally { AbortSignal.timeout = original; }
+  assert.deepEqual(seen, [ESCROW_TIMEOUTS_MS['/api/escrow-action'], ESCROW_TIMEOUTS_MS['/api/escrow-submit'], ESCROW_TIMEOUTS_MS['/api/escrow-sync']]);
+  assert.ok(ESCROW_TIMEOUTS_MS['/api/escrow-submit'] >= 55000 && ESCROW_TIMEOUTS_MS['/api/escrow-submit'] < 60000);
+  assert.ok(ESCROW_TIMEOUTS_MS['/api/escrow-action'] > 20000 && ESCROW_TIMEOUTS_MS['/api/escrow-action'] < 30000);
+  assert.ok(ESCROW_TIMEOUTS_MS['/api/escrow-sync'] > 20000 && ESCROW_TIMEOUTS_MS['/api/escrow-sync'] < 30000);
+});
+
+const timeoutFetcher = name => async () => { throw Object.assign(new Error('The operation timed out'), { name }); };
+
+test('a submit that times out is "sent, checking" (not a network error) and a plain failure stays a network error', async () => {
+  for (const name of ['TimeoutError', 'AbortError']) {
+    const error = await callEscrowApi('/api/escrow-submit', 'tok', {}, timeoutFetcher(name)).catch(e => e);
+    assert.equal(error.code, 'submit_timeout');
+    assert.equal(error.message, SUBMIT_TIMEOUT_MESSAGE);
+    assert.equal(classifyEscrowError(error).kind, 'submit_pending');
+    assert.notEqual(classifyEscrowError(error).kind, 'network');
+  }
+  const other = await callEscrowApi('/api/escrow-sync', 'tok', {}, timeoutFetcher('TimeoutError')).catch(e => e);
+  assert.equal(other.code, 'escrow_timeout');
+  assert.match(other.message, /tardó demasiado/);
+  const offline = await callEscrowApi('/api/escrow-submit', 'tok', {}, async () => { throw new TypeError('Failed to fetch'); }).catch(e => e);
+  assert.match(offline.message, /No se pudo conectar/);
+  assert.equal(classifyEscrowError(offline).kind, 'network');
+});
+
+test('the submit timeout message is translated in every language', () => {
+  for (const locale of ['en', 'pt', 'fr']) assert.notEqual(i18n(SUBMIT_TIMEOUT_MESSAGE, locale), SUBMIT_TIMEOUT_MESSAGE, locale);
+});
+
+test('after a submit timeout the flow keeps checking the state instead of failing', async () => {
+  const timeout = () => { throw Object.assign(new Error(SUBMIT_TIMEOUT_MESSAGE), { code: 'submit_timeout' }); };
+  const h = flowHarness({ submitResult: timeout, syncStatuses: ['awaiting_funding', 'awaiting_funding', 'funded'] });
+  const stages = [];
+  const result = await runEscrowAction({ ...h.deps, action: 'fund', status: 'awaiting_funding', onStage: s => stages.push(s) });
+  assert.deepEqual(result, { txHash: HASH, status: 'funded', settled: true });
+  assert.ok(stages.includes('confirming'));
+
+  const never = flowHarness({ submitResult: timeout, syncStatuses: ['awaiting_funding'] });
+  let clock = 0;
+  const pending = await runEscrowAction({ ...never.deps, action: 'fund', status: 'awaiting_funding', timeoutMs: 8000, now: () => clock, sleep: async ms => { clock += ms; } });
+  assert.equal(pending.settled, false, 'reported as still confirming, never as a network failure');
+});
+
+test('other submit errors still fail the flow', async () => {
+  const h = flowHarness({ submitResult: () => { throw apiError(410, 'La operacion expiro.'); } });
+  await assert.rejects(() => runEscrowAction({ ...h.deps, action: 'fund' }), error => error.kind === 'intent_expired');
 });
 
 // ---------------------------------------------------------------- polling
