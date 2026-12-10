@@ -32,6 +32,17 @@ export function createDataService(auth) {
       const rows=check(await c.from('ayn_wallets').select('public_key').eq('user_id',userId).order('created_at',{ascending:false}).limit(1));
       return rows?.[0]?.public_key || '';
     },
+    async getWalletStatus(userId) {
+      const c=requireClient();
+      const rows=check(await c.from('ayn_wallets').select('public_key,verified_at').eq('user_id',userId).order('created_at',{ascending:false}).limit(1));
+      return {address:rows?.[0]?.public_key || '',verifiedAt:rows?.[0]?.verified_at || ''};
+    },
+    async isWalletVerified(userId,address) {
+      if(!isPublicKey(address)) return false;
+      const c=requireClient();
+      const rows=check(await c.from('ayn_wallets').select('verified_at').eq('user_id',userId).eq('public_key',address).limit(1));
+      return Boolean(rows?.[0]?.verified_at);
+    },
     async saveWallet(userId,address) {
       if(!isPublicKey(address)) throw new Error('Dirección pública no válida.');
       const c=requireClient();

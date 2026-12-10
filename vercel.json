@@ -37,6 +37,12 @@
   "functions": {
     "api/fund-testnet.js": {
       "maxDuration": 30
+    },
+    "api/wallet-challenge.js": {
+      "maxDuration": 15
+    },
+    "api/verify-wallet.js": {
+      "maxDuration": 15
     }
   }
 }
