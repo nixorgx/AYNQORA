@@ -136,18 +136,22 @@ export function createEscrowController(deps) {
 
   async function cancel(id) {
     const item = panel.list.find(x => x.id === id);
-    if (!item || panel.busyId) return;
+    const userId = state().user?.id;
+    if (!item || !userId || panel.busyId) return;
     if (!deps.confirm('¿Cancelar este borrador? El enlace dejará de aceptar fondos.')) return;
+    const owned = panel;
     panel.busyId = id;
     deps.render();
     try {
       await api.cancelEscrowRequest(id);
       deps.notify('Borrador cancelado.');
-      panel.list = await api.getEscrowRequests(state().user.id);
+      const list = await api.getEscrowRequests(userId);
+      // The session may have ended (sign-out, user switch) during the awaits: never fill another user's panel.
+      if (state().user?.id === userId && panel === owned) panel.list = list;
     } catch (error) {
       deps.notify(error?.message || 'No se pudo cancelar el cobro.');
     }
-    panel.busyId = '';
+    if (panel === owned) panel.busyId = '';
     deps.render();
   }
 

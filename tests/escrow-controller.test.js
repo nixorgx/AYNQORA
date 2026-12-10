@@ -355,3 +355,21 @@ test('moving to an escrow route with an invalid id stops the previous page poll 
   assert.equal(h.page().id, '');
   assert.equal(h.page().escrow, null);
 });
+
+test('cancelling a draft while the session ends does not crash nor refill the panel of another session', async () => {
+  const owned = { id: ID, address: MERCHANT, status: 'draft' };
+  const h = harness({ state: { route: 'requests', escrowId: '' }, ownerList: [owned] });
+  await h.open();
+  assert.equal(h.controller.snapshot.panel.list.length, 1);
+  h.database.cancelEscrowRequest = async id => { h.log.push(['cancel', id]); h.st.user = null; h.controller.reset(); return true; };
+  h.database.getEscrowRequests = async () => [owned];
+  await h.click('escrow-cancel', { id: ID });
+  assert.deepEqual(h.controller.snapshot.panel.list, [], 'the fresh panel stays empty');
+  assert.ok(!h.notes.some(n => /Cannot read|undefined|No se pudo cancelar/.test(n)), `no error toast: ${h.notes}`);
+});
+
+test('cancel without a session does nothing', async () => {
+  const h = harness({ state: { route: 'requests', escrowId: '', user: null } });
+  await h.click('escrow-cancel', { id: ID });
+  assert.equal(h.log.filter(e => e[0] === 'cancel').length, 0);
+});
