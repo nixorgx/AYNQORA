@@ -2,6 +2,7 @@
 export const LOCALES=Object.freeze(['es','en','pt','fr']);
 const labels={es:'Español',en:'English',pt:'Português',fr:'Français'};
 const entries=[
+['Tu identificador único para recibir pagos','Your unique ID to receive payments','Seu identificador único para receber pagamentos','Votre identifiant unique pour recevoir des paiements'],
 ['Tarjeta virtual','Virtual card','Cartão virtual','Carte virtuelle'],
 ['UNA TARJETA POR USUARIO','ONE CARD PER USER','UM CARTÃO POR USUÁRIO','UNE CARTE PAR UTILISATEUR'],
 ['Una identidad. Una sola tarjeta.','One identity. One card.','Uma identidade. Um único cartão.','Une identité. Une seule carte.'],
