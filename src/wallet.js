@@ -1,4 +1,4 @@
-import { isPublicKey, cleanAmount, amountToUnits, PASS_PHRASE, HORIZON_ROOT } from './utils.js';
+import { isPublicKey, cleanAmount, amountToUnits, PASS_PHRASE, HORIZON_ROOT, USDC_CODE, getUsdcIssuer } from './utils.js';
 
 const SDK_BROWSER_URL='https://esm.sh/@stellar/stellar-sdk@16.4.1?bundle';
 const UNITS=10000000n,RESERVE_UNITS=UNITS/2n,MIN_CREATE_UNITS=UNITS;
@@ -61,8 +61,8 @@ export async function sendTestnetPayment(params,opts={}) {
   const Horizon=sdk.Horizon?.Server ? sdk.Horizon : {Server:sdk.Server};
   const server=opts.server || new Horizon.Server(HORIZON_ROOT);
   const account=await server.loadAccount(source);
-  let destExists=true;
-  try {await server.loadAccount(destination);}catch(err){if(!isNotFound(err)) throw new Error('No se pudo consultar la cuenta de destino. Intenta de nuevo.');destExists=false;}
+  let destExists=true,destAccount=null;
+  try {destAccount=await server.loadAccount(destination);}catch(err){if(!isNotFound(err)) throw new Error('No se pudo consultar la cuenta de destino. Intenta de nuevo.');destExists=false;}
   const fee=String(await server.fetchBaseFee());
   const code=params.assetCode||'XLM';
   const issuer=params.assetIssuer||'';
@@ -78,8 +78,10 @@ export async function sendTestnetPayment(params,opts={}) {
     if(units>available) throw new Error(`El saldo disponible es insuficiente. Puedes enviar hasta ${fromUnits(available)} XLM; el resto es la reserva mínima de la cuenta y la comisión de red.`);
   }else{
     if(available<0n) throw new Error('No tienes XLM libres suficientes para cubrir la comisión de red y la reserva de la cuenta.');
-    if(!balance || toUnits(balance.balance)<units) throw new Error('El saldo disponible es insuficiente.');
+    if(!balance) throw new Error(`Tu cuenta no tiene una línea de confianza con ${code}. Habilítala en Billetera antes de enviar.`);
+    if(toUnits(balance.balance)<units) throw new Error('El saldo disponible es insuficiente.');
   }
+  if(destExists&&code!=='XLM'&&!hasTrustline(destAccount,code,issuer)) throw new Error(`La cuenta de destino no tiene una línea de confianza con ${code}, por lo que no puede recibirlo. Debe habilitarla en su billetera antes del pago.`);
   if(!destExists){
     if(code!=='XLM') throw new Error('La cuenta de destino no está activa en Testnet. Solo puede crearse enviando XLM.');
     if(units<MIN_CREATE_UNITS) throw new Error('La cuenta de destino no está activa. Para crearla debes enviar al menos 1 XLM.');
@@ -89,6 +91,14 @@ export async function sendTestnetPayment(params,opts={}) {
     .addOperation(destExists?sdk.Operation.payment({destination,asset,amount}):sdk.Operation.createAccount({destination,startingBalance:amount}));
   if(memo)txBuilder.addMemo(sdk.Memo.text(memo));
   const unsigned=txBuilder.setTimeout(60).build();
+  const result=await signReviewedAndSubmit({sdk,api,server,unsigned,source});
+  return {hash:result.hash,ledger:result.ledger||null,confirmed:true,network:'testnet'};
+}
+
+const hasTrustline=(account,code,issuer)=>(account?.balances||[]).some(b=>b.asset_code===code&&b.asset_issuer===issuer);
+
+// Shared signing flow: the wallet signs exactly the reviewed transaction (hash must match) and Horizon must confirm it.
+async function signReviewedAndSubmit({sdk,api,server,unsigned,source}) {
   const unsignedHash=unsigned.hash().toString('hex');
   const response=await api.signTransaction(unsigned.toXDR(),{network:'TESTNET',address:source});
   if(response.error) throw new Error(response.error.message||'La firma fue rechazada.');
@@ -98,5 +108,33 @@ export async function sendTestnetPayment(params,opts={}) {
   let result;
   try {result=await server.submitTransaction(signed);}catch(err){throw new Error(describeHorizonError(err));}
   if(result?.successful!==true||!/^[a-f0-9]{64}$/i.test(result.hash||'')) throw new Error('La red no confirmó la transferencia.');
-  return {hash:result.hash,ledger:result.ledger||null,confirmed:true,network:'testnet'};
+  return result;
+}
+
+// Creates the USDC trustline (changeTrust) signed in the connected wallet. Same guarantees as payments:
+// Testnet only, wallet account == source, signed hash == reviewed hash.
+export async function enableUsdcTrustline(params,opts={}) {
+  const sdk=opts.sdk || await import(SDK_BROWSER_URL);
+  const api=opts.api || globalThis.freighterApi;
+  if(!api || typeof api.signTransaction!=='function') throw new Error('Se requiere una billetera Varial compatible para firmar.');
+  const source=String(params.source||'');
+  if(!checkAddress(sdk,source)) throw new Error('La dirección Stellar no es válida.');
+  const issuer=getUsdcIssuer(opts.config);
+  const walletAddress=await connectTestnetWallet(api);
+  if(walletAddress!==source) throw new Error('La cuenta de la billetera no coincide con la cuenta vinculada.');
+  const Horizon=sdk.Horizon?.Server ? sdk.Horizon : {Server:sdk.Server};
+  const server=opts.server || new Horizon.Server(HORIZON_ROOT);
+  let account;
+  try {account=await server.loadAccount(source);}
+  catch(err){throw new Error(isNotFound(err)?'Tu cuenta no está activa en Testnet. Solicita XLM de prueba antes de habilitar USDC.':'No se pudo consultar tu cuenta. Intenta de nuevo.');}
+  if(hasTrustline(account,USDC_CODE,issuer)) return {alreadyEnabled:true,network:'testnet'};
+  const fee=String(await server.fetchBaseFee());
+  const nativeBalance=(account.balances||[]).find(b=>b.asset_type==='native');
+  const free=toUnits(nativeBalance?.balance)-BigInt(3+Number(account.subentry_count||0))*RESERVE_UNITS-BigInt(fee);
+  if(free<0n) throw new Error('No tienes XLM libres suficientes: habilitar USDC añade una línea de confianza que reserva 0.5 XLM.');
+  const unsigned=new sdk.TransactionBuilder(account,{fee,networkPassphrase:sdk.Networks.TESTNET})
+    .addOperation(sdk.Operation.changeTrust({asset:new sdk.Asset(USDC_CODE,issuer)}))
+    .setTimeout(60).build();
+  const result=await signReviewedAndSubmit({sdk,api,server,unsigned,source});
+  return {hash:result.hash,ledger:result.ledger||null,alreadyEnabled:false,network:'testnet'};
 }
