@@ -1,7 +1,7 @@
 {
   "name": "aynqora",
   "private": true,
-  "version": "0.5.0",
+  "version": "0.6.0",
   "type": "module",
   "description": "AYNQORA Stellar Testnet merchant payments MVP with Supabase persistence and owner-signed transfers",
   "scripts": {
