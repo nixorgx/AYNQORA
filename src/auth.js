@@ -28,6 +28,7 @@ export function createAuthService(config = {}, sdk = globalThis.supabase) {
   return {
     configured: true,
     available: true,
+    client,
     async getUser() {
       // getUser contacts the server; getSession alone is untrusted local storage.
       const { data, error } = await client.auth.getUser();

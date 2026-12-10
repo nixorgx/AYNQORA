@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { parseTestnetPaymentUri } from '../src/qr.js';
+import {makePaymentUri,PASS_PHRASE} from '../src/utils.js';
+import {sendTestnetPayment,connectTestnetWallet} from '../src/wallet.js';
+import {fromRequestRow,createDataService} from '../src/data.js';
+const A='G'+'A'.repeat(55),B='G'+'B'.repeat(55);
+const api={isConnected:async()=>({isConnected:true}),requestAccess:async()=>({address:A}),getNetworkDetails:async()=>({network:'TESTNET',networkPassphrase:PASS_PHRASE}),signTransaction:async()=>({signedTxXdr:'signed'})};
+
+test('SEP-7 QR parsing accepts Testnet and rejects wrong networks and mixed assets',()=>{
+  const uri=makePaymentUri({address:B,amount:'0.1000000',memo:'ORDER001'});
+  assert.deepEqual(parseTestnetPaymentUri(uri),{destination:B,amount:'0.1000000',memo:'ORDER001',assetCode:'XLM',assetIssuer:''});
+  const wrong=new URL(uri);wrong.searchParams.set('network_passphrase','Public Global Stellar Network ; September 2015');
+  assert.throws(()=>parseTestnetPaymentUri(wrong.toString()));
+  assert.throws(()=>parseTestnetPaymentUri('https://evil.example/pay?'+uri));
+  assert.throws(()=>parseTestnetPaymentUri(uri+'&destination='+B));
+});
+
+test('Varial wallet must be on Testnet',async()=>{
+  assert.equal(await connectTestnetWallet(api),A);
+  await assert.rejects(()=>connectTestnetWallet({...api,getNetworkDetails:async()=>({network:'PUBLIC',networkPassphrase:'Public'})}),/Testnet/);
+});
+
+test('send validates source, destination, amount before any network or signature',async()=>{
+  const sdk={StrKey:{isValidEd25519PublicKey:a=>a===A||a===B}};
+  await assert.rejects(()=>sendTestnetPayment({source:A,destination:A,amount:'1'}, {sdk,api}),/misma cuenta/);
+  await assert.rejects(()=>sendTestnetPayment({source:A,destination:B,amount:'1.12345678'}, {sdk,api}),/monto/);
+  await assert.rejects(()=>sendTestnetPayment({source:A,destination:B,amount:'1',memo:'🚀'.repeat(30)}, {sdk,api}),/28 bytes/);
+});
+
+test('signed transaction hash must match reviewed transaction and status must be confirmed',async()=>{
+  let submits=0;
+  const tx={hash:()=>Buffer.from('a'.repeat(64),'hex'),toXDR:()=> 'unsigned'};
+  const signed={hash:()=>Buffer.from('b'.repeat(64),'hex')};
+  function mk(){return {addOperation(){return this},addMemo(){return this},setTimeout(){return this},build(){return tx}};}
+  const sdk={StrKey:{isValidEd25519PublicKey:()=>true},Horizon:{Server:class{}},Asset:{native:()=>({})},Networks:{TESTNET:'passphrase'},TransactionBuilder:Object.assign(mk,{fromXDR:()=>signed}),Operation:{payment:()=>({})},Memo:{text:()=>({})}};
+  const server={loadAccount:async()=>({balances:[{asset_type:'native',balance:'50'}]}),fetchBaseFee:async()=>100,submitTransaction:async()=>{submits++;return {successful:true,hash:'a'.repeat(64)}}};
+  await assert.rejects(()=>sendTestnetPayment({source:A,destination:B,amount:'2'},{sdk,api,server}),/diferente/);
+  assert.equal(submits,0);
+});
+
+test('RLS client creates pending payment requests only and never accepts client-confirmed status',async()=>{
+  const calls=[];
+  const row={id:'one',wallet_address:A,amount:'7.0000000',asset_code:'XLM',asset_issuer:'',memo:'AQ1234567890123',concept:'Pedido',created_at:'2026-12-09',status:'pending'};
+  const table={insert(x){calls.push(x);return {select(){return {async single(){return {data:row,error:null}}}}}}};
+  const db=createDataService({client:{from:()=>table}});
+  const result=await db.createRequest('account',{id:'e23e4567-e89b-12d3-a456-426614174000',address:A,amount:'7',assetCode:'XLM',concept:'Pedido'});
+  assert.equal(result.status,'pending');
+  assert.equal(calls[0].status,'pending');
+  assert.ok(!('transaction_hash' in calls[0]));
+  assert.equal(fromRequestRow(row).address,A);
+});

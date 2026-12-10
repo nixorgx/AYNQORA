@@ -13,6 +13,7 @@ http.createServer(async (req,res)=>{
     let name = decodeURIComponent(url.pathname);
     if (name === '/config.js') { res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}); res.end(toConfigJavaScript(config)); return; }
     if (name === '/') name = '/index.html';
+    if (!(/^\/src\/[A-Za-z0-9_./-]+\.(js|css)$/.test(name) || /^\/assets\/[A-Za-z0-9_.-]+\.(png|jpe?g|webp)$/.test(name) || name==='/index.html')) {res.writeHead(404);res.end('Not found');return;}
     const target=path.resolve(root,'.'+name);
     if (!target.startsWith(root+path.sep)) { res.writeHead(403);res.end();return; }
     if (!(await stat(target)).isFile()) throw new Error('not file');

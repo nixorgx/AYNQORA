@@ -354,3 +354,21 @@ small,.small {font-size:.8rem;}
 @media(max-width:450px) {
   .header-actions > .btn-outline {display:none;}
 }
+
+/* v0.3 — deliberate depth and payment-first UI */
+:root { --shadow:0 24px 60px rgba(11,31,62,.13),0 7px 20px rgba(11,31,62,.08);--shadow-strong:0 40px 90px rgba(11,31,62,.19),0 14px 30px rgba(11,31,62,.13); }
+.site-header {box-shadow:0 12px 36px rgba(11,31,62,.12)!important;}
+.app-main .card,.app-main .action-tile {box-shadow:var(--shadow);}
+.app-main .card:hover {box-shadow:var(--shadow-strong);transition:box-shadow .2s ease-out;}
+.app-main .card:focus-within {box-shadow:0 0 0 1px #00a99c,var(--shadow);}
+.app-main .page-header {border-bottom:1px solid #dce8ec;padding-bottom:25px;}
+.transfer-review {margin-top:25px;padding:22px;border-radius:17px;border:1px solid #c4e8e3;background:linear-gradient(165deg,#f3fdfb,#fff);display:grid;gap:13px;box-shadow:0 12px 26px rgba(11,31,62,.08);}
+.transfer-review h3 {font-size:1.6rem;}
+.transfer-review p {font-size:.88rem;line-height:1.6;overflow-wrap:anywhere;color:#40586d;}
+.transfer-review strong {color:#0b1f3e;}
+.transfer-confirm {margin-top:20px;display:grid;gap:8px;}
+.transfer-confirm a {color:#008f87;font-size:.84rem;text-decoration:underline;overflow-wrap:anywhere;}
+#qr-video {box-shadow:0 17px 37px rgba(11,31,62,.16);}
+#qr-file {background:#fff;border:1px dashed #bed2d9;padding:12px;border-radius:12px;width:100%;}
+@media(max-width:760px){.transfer-review .form-buttons{display:grid;grid-template-columns:1fr;}.dashboard-bottom{grid-template-columns:1fr!important;}}
+@media(prefers-reduced-motion:reduce){.drawer,.btn,.card,.feature,.request-preview {transition:none!important;animation:none!important;}html{scroll-behavior:auto;}}

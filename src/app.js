@@ -1,7 +1,10 @@
 import { icon } from './icons.js';
 import { createAuthService } from './auth.js';
 import { resolvePage } from './routes.js';
-import { fetchAccountSnapshot, verifyRequest } from './stellar.js';
+import { fetchAccountSnapshot } from './stellar.js';
+import { createDataService } from './data.js';
+import { connectTestnetWallet, sendTestnetPayment } from './wallet.js';
+import { parseTestnetPaymentUri } from './qr.js';
 import {
   isPublicKey, isTransactionHash, cleanAmount, formatAmount, formatDate,
   shorten, escapeHtml as e, makePaymentUri, uniqueRequestId, makeMemo,
@@ -10,23 +13,21 @@ import {
 
 const app = document.querySelector('#app');
 const toastNode = document.querySelector('#toast');
-const KEY_ADDRESS = 'aynqora_private_address_v2_';
-const KEY_REQUESTS = 'aynqora_private_requests_v2_';
 const auth = createAuthService(window.AYNQORA_CONFIG || {}, window.supabase);
+const database = createDataService(auth);
 const NAV = [
   ['overview','Resumen','home'],
   ['requests','Solicitudes de cobro','request'],
   ['send','Enviar pago','send'],
+  ['scan','Escanear QR','scan'],
   ['transactions','Movimientos','activity'],
   ['wallet','Billetera','wallet'],
+  ['business','Comercio','store'],
 ];
-const readStored = (key, fallback) => {
-  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
-};
 const state = {
   route:'', menu:false, activeRequest:null, account:'',
   snapshot:null, isLoading:false, error:'', isVerifying:'', requests:[],
-  sendUri:'', sendDestination:'', sendAmount:'',
+  sendUri:'', sendDestination:'', sendAmount:'', sendMemo:'', sendConfirmed:null, sending:false, business:null, dataLoading:false, scanning:false,
   user:null, authStatus:auth.available?'checking':(auth.configured?'unavailable':'unconfigured'),
   authBusy:false, authError:'', authInfo:'', returnTo:'overview', recovering:false,
 };
@@ -39,29 +40,33 @@ function notify(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastNode.classList.remove('show'), 3600);
 }
-function userKey(prefix) { return state.user ? prefix + state.user.id : ''; }
-function saveRequests() {
-  if (state.user) localStorage.setItem(userKey(KEY_REQUESTS), JSON.stringify(state.requests.slice(0,200)));
-}
-function loadUserData() {
-  if (!state.user) return;
-  const value = readStored(userKey(KEY_ADDRESS), '');
-  state.account = isPublicKey(value) ? value : '';
-  const data = readStored(userKey(KEY_REQUESTS), []);
-  state.requests = Array.isArray(data) ? data.filter(item => item && isPublicKey(item.address) && typeof item.id === 'string').slice(0,200) : [];
-  state.snapshot = null;
-  state.error = '';
+async function loadUserData() {
+  const currentUser=state.user;
+  if (!currentUser) return;
+  state.dataLoading=true;render();
+  try {
+    const [wallet, requests, business] = await Promise.all([
+      database.getWallet(currentUser.id),database.getRequests(currentUser.id),database.getBusiness(currentUser.id),
+    ]);
+    if(state.user?.id!==currentUser.id)return;
+    state.account = isPublicKey(wallet) ? wallet : '';
+    state.requests = requests;
+    state.business = business;
+    if(state.account) void refreshAccount(state.account);
+  } catch(err) {
+    if(state.user?.id===currentUser.id){state.error='No se pudo cargar la información privada: '+(err.message||'Error de base de datos');}
+  } finally {state.dataLoading=false;render();}
 }
 function forgetUserData() {
   state.account = ''; state.requests = []; state.snapshot = null;
-  state.error = ''; state.sendUri = ''; state.activeRequest = null;
+  state.error = ''; state.sendUri = ''; state.activeRequest = null; state.business=null; state.sendConfirmed=null;
 }
 function assignUser(user) {
   if (user && state.user?.id === user.id) { state.authStatus='authenticated'; return; }
   forgetUserData();
   state.user = user || null;
   state.authStatus = user ? 'authenticated' : 'anonymous';
-  if (user) loadUserData();
+  if (user) void loadUserData();
 }
 function userLabel() { return e((state.user?.email || 'Mi cuenta').split('@')[0].slice(0,32)); }
 
@@ -193,7 +198,7 @@ function overview() {
   ${state.error ? `<div class="notice error status-banner">${icon('info')} ${e(state.error)}</div>`:''}
   <section class="account-hero">
     <div class="balance-hero"><p>${state.account?'Saldo de la cuenta':'Sin billetera vinculada'}</p><h2>${e(state.isLoading?'Consultando...':shown)}</h2><p style="margin-top:8px;position:relative;z-index:1">${state.account ? `Cuenta: ${e(shorten(state.account,9,7))}`:'Vincula una direcci&oacute;n p&uacute;blica para ver tus datos.'}</p><div class="hero-bottom"><a href="#/app/wallet" class="btn btn-primary btn-small">${icon('wallet',16)} ${state.account?'Administrar billetera':'Vincular billetera'}</a>${state.account?`<button class="btn btn-outline btn-small" data-action="copy" data-copy="${e(state.account)}">${icon('copy',14)} Copiar</button>`:''}</div></div>
-    <div class="actions-stack"><a href="#/app/requests" class="action-tile teal"><div class="action-copy"><span class="square">${icon('request',27)}</span><div><h3>Cobrar</h3><p>Crear solicitud de pago</p></div></div>${icon('arrow',21)}</a><a href="#/app/send" class="action-tile"><div class="action-copy"><span class="square">${icon('send',25)}</span><div><h3>Enviar</h3><p>Preparar pago con una billetera</p></div></div>${icon('arrow',20)}</a></div>
+    <div class="actions-stack"><a href="#/app/requests" class="action-tile teal"><div class="action-copy"><span class="square">${icon('request',27)}</span><div><h3>Cobrar</h3><p>Crear solicitud de pago</p></div></div>${icon('arrow',21)}</a><a href="#/app/send" class="action-tile"><div class="action-copy"><span class="square">${icon('send',25)}</span><div><h3>Enviar</h3><p>Transferir con firma de tu billetera</p></div></div>${icon('arrow',20)}</a></div>
   </section>
   <div class="summary-grid">
     <article class="card metric"><span class="metric-icon">${icon('wallet',24)}</span><div><p>Activos en cuenta</p><strong>${state.snapshot ? balances.length : '--'}</strong></div></article>
@@ -204,7 +209,7 @@ function overview() {
     <article class="card panel"><div class="card-head"><h3>Movimientos recientes</h3><a class="text-link" href="#/app/transactions">Ver todos ${icon('arrow',15)}</a></div>${txRows(5)}</article>
     <article class="card panel stellar-card"><div class="card-head"><h3>Mis solicitudes</h3><a class="text-link" href="#/app/requests">Ver todas ${icon('arrow',15)}</a></div>
       ${state.requests.filter(r=>r.address===state.account).length ? `<div class="request-preview-list">${state.requests.filter(r=>r.address===state.account).slice(0,3).map(r=>`<button type="button" class="request-preview" data-action="details" data-id="${e(r.id)}"><span><strong>${e(formatAmount(r.amount))} ${e(r.assetCode)}</strong><small>${e(r.concept||'Solicitud de cobro')}</small></span><span class="tag ${r.status==='paid'?'confirmed':'pending'}">${r.status==='paid'?'Verificado':'Pendiente'}</span></button>`).join('')}</div>`:empty('Aquí aparecerán tus solicitudes de cobro de esta cuenta.','Sin solicitudes guardadas')}
-      <p class="tiny" style="margin-top:16px">Datos locales de este usuario y navegador. Los pagos se verifican en Stellar Testnet.</p>
+      <p class="tiny" style="margin-top:16px">Solicitudes asociadas a tu cuenta; la verificación exige confirmación en blockchain y en el servidor.</p>
     </article>
   </div>`;
 }
@@ -223,26 +228,47 @@ function requests() {
       <form id="create-form">
         <div class="field"><label for="receive-address">Direcci&oacute;n de destino</label><input id="receive-address" name="address" value="${e(state.account)}" readonly placeholder="Vincula una direccion primero" required /></div>
         <div class="form-grid"><div class="field"><label for="request-amount">Monto</label><input id="request-amount" name="amount" inputmode="decimal" placeholder="Ej. 25.50" required maxlength="20" /></div><div class="field"><label for="request-asset">Activo</label><select id="request-asset" name="asset">${assetOptions()}</select></div></div>
-        <div class="field"><label for="request-concept">Concepto (solo visible en tu navegador)</label><input id="request-concept" name="concept" maxlength="90" placeholder="Ej. Pago de pedido" /><small>La referencia de conciliaci&oacute;n se generar&aacute; autom&aacute;ticamente.</small></div>
+        <div class="field"><label for="request-concept">Concepto</label><input id="request-concept" name="concept" maxlength="90" placeholder="Ej. Pago de pedido" /><small>La referencia de conciliaci&oacute;n se generar&aacute; autom&aacute;ticamente.</small></div>
         <button class="btn btn-primary full" type="submit" ${!state.account?'disabled':''}>${icon('plus',18)} Crear solicitud de cobro</button>
       </form>
     </div>
-    <div class="card panel"><div class="card-head"><h3>Solicitudes guardadas</h3><span class="tag gray">${list.length} en este navegador</span></div>
-      ${list.length?`<div class="request-list">${list.slice(0,15).map(r=>`<article class="request-item" style="border:1px solid var(--line);border-radius:16px"><div><span class="tag ${r.status==='paid'?'confirmed':'pending'}">${r.status==='paid'?'Pago verificado':'Pendiente'}</span><h3>${e(formatAmount(r.amount))} ${e(r.assetCode)}</h3><p>${e(r.concept||'Solicitud de pago')}<br>${e(formatDate(r.createdAt))}</p></div><div class="request-actions"><button class="btn btn-outline btn-small" data-action="details" data-id="${e(r.id)}">${icon('external',14)} Ver</button><button class="btn btn-soft btn-small" data-action="verify" data-id="${e(r.id)}" ${state.isVerifying===r.id?'disabled':''}>${state.isVerifying===r.id?'<span class="loader"></span>':icon('refresh',14)} Verificar</button></div></article>`).join('')}</div>`:empty('Crea tu primera solicitud. Quedar&aacute; almacenada localmente hasta que limpies los datos del navegador.','Sin solicitudes todav\u00eda')}
+    <div class="card panel"><div class="card-head"><h3>Mis solicitudes</h3><span class="tag gray">${list.length} registradas</span></div>
+      ${list.length?`<div class="request-list">${list.slice(0,15).map(r=>`<article class="request-item" style="border:1px solid var(--line);border-radius:16px"><div><span class="tag ${r.status==='paid'?'confirmed':'pending'}">${r.status==='paid'?'Pago verificado':'Pendiente'}</span><h3>${e(formatAmount(r.amount))} ${e(r.assetCode)}</h3><p>${e(r.concept||'Solicitud de pago')}<br>${e(formatDate(r.createdAt))}</p></div><div class="request-actions"><button class="btn btn-outline btn-small" data-action="details" data-id="${e(r.id)}">${icon('external',14)} Ver</button><button class="btn btn-soft btn-small" data-action="verify" data-id="${e(r.id)}" ${state.isVerifying===r.id?'disabled':''}>${state.isVerifying===r.id?'<span class="loader"></span>':icon('refresh',14)} Verificar</button></div></article>`).join('')}</div>`:empty('Crea una solicitud y quedará guardada de forma privada en tu cuenta.','Sin solicitudes todav\u00eda')}
     </div>
   </div>`;
 }
 function sendPage() {
-  return `${pageHeader('Transferencias','Enviar un pago','Prepara un enlace SEP-7 para abrir el pago en una billetera Stellar compatible.')}
+  return `${pageHeader('Transferencias','Enviar un pago','Elige el destinatario, revisa la operación y autorízala en tu billetera Varial conectada.')}
   ${statusNote()}
-  <div class="card form-panel narrow"><div class="card-head"><h3>Datos del pago</h3><span class="tag gold">Stellar Testnet</span></div>
-    <div class="notice warning" style="margin-bottom:23px">${icon('info',20)} AYNQORA no firma ni env&iacute;a fondos autom&aacute;ticamente. Tu billetera compatible mostrar&aacute; el pago para que lo revises y autorices.</div>
+  <div class="card form-panel narrow"><div class="card-head"><h3>Datos de la transferencia</h3><span class="tag gold">Stellar Testnet</span></div>
+    <p class="tiny" style="margin-bottom:18px">Billetera remitente: ${state.account?e(shorten(state.account,14,12)):'no vinculada'}. Solo se permiten cuentas de destino activas en Testnet.</p>
     <form id="send-form">
-      <div class="field"><label for="send-dest">Direcci&oacute;n p&uacute;blica de destino</label><input id="send-dest" name="destination" placeholder="G..." maxlength="56" required spellcheck="false" autocomplete="off" /></div>
-      <div class="form-grid"><div class="field"><label for="send-amount">Monto en XLM</label><input id="send-amount" name="amount" inputmode="decimal" placeholder="Ej. 10.00" required maxlength="20" /></div><div class="field"><label for="send-memo">Referencia opcional</label><input id="send-memo" name="memo" maxlength="28" placeholder="Ej. Orden 1042" /></div></div>
-      <button class="btn btn-primary" type="submit">${icon('send',18)} Preparar pago</button>
+      <div class="field"><label for="send-dest">Destinatario (G...)</label><input id="send-dest" name="destination" value="${e(state.sendDestination||'')}" placeholder="G..." maxlength="56" required autocomplete="off" /></div>
+      <div class="form-grid"><div class="field"><label for="send-amount">Monto en XLM de prueba</label><input id="send-amount" name="amount" value="${e(state.sendAmount||'')}" inputmode="decimal" placeholder="1.00" required /></div><div class="field"><label for="send-memo">Memo opcional</label><input id="send-memo" name="memo" value="${e(state.sendMemo||'')}" maxlength="28" /></div></div>
+      <button class="btn btn-primary" type="submit" ${!state.account||state.sending?'disabled':''}>${icon('check',18)} Revisar transferencia</button>
     </form>
-    ${state.sendUri?`<div style="border-top:1px solid var(--line);margin-top:25px;padding-top:25px;display:grid;gap:14px"><span class="tag confirmed">Solicitud lista para revisar</span><p class="tiny">Destino: ${e(shorten(state.sendDestination,12,11))} &middot; ${e(state.sendAmount)} XLM</p><div class="form-buttons" style="margin-top:0"><a class="btn btn-primary" href="${e(state.sendUri)}">Abrir en billetera ${icon('external',16)}</a><button class="btn btn-outline" data-action="copy" data-copy="${e(state.sendUri)}">${icon('copy',16)} Copiar enlace</button></div><p class="tiny">Solo una billetera compatible con SEP-7 puede procesar esta solicitud. El pago no se considerar&aacute; enviado hasta que confirmes la transacci&oacute;n en la red.</p></div>`:''}
+    ${state.sendUri?`<div class="transfer-review" role="region" aria-label="Revisión de la transferencia">
+      <span class="tag gold">Revisa antes de firmar</span><h3>${e(state.sendAmount)} XLM (Testnet)</h3>
+      <p>Desde: <strong>${e(shorten(state.account,14,12))}</strong></p>
+      <p>Hacia: <strong>${e(shorten(state.sendDestination,14,12))}</strong></p>
+      <p>Memo: <strong>${e(state.sendMemo||'Ninguno')}</strong></p>
+      <p>Comisión: determinada por Stellar; consulta el detalle final en la billetera.</p>
+      <div class="form-buttons"><button type="button" class="btn btn-primary" data-action="sign-transfer" ${state.sending?'disabled':''}>${state.sending?'<span class="loader"></span>':icon('shield',17)} Firmar y enviar con Varial</button>
+      <a class="btn btn-outline" href="${e(state.sendUri)}">Abrir SEP-7</a></div>
+    </div>`:''}
+    ${state.sendConfirmed?`<div class="notice confirmed transfer-confirm"><strong>Transacción confirmada en Stellar Testnet.</strong><a href="${explorerTx(state.sendConfirmed.hash)}" target="_blank" rel="noopener noreferrer">Ver comprobante: ${e(shorten(state.sendConfirmed.hash,12,12))} ${icon('external',15)}</a></div>`:''}
+  </div>`;
+}
+function scanPage() {
+  return `${pageHeader('Códigos QR','Escanear un pago','Importa una imagen, usa la cámara o pega una solicitud SEP-7; revisa los datos antes de enviarla.')}
+  ${statusNote()}<div class="card form-panel narrow">
+  <div class="card-head"><h3>Leer solicitud Stellar</h3><span class="tag">Solo Testnet</span></div>
+  <p class="tiny" style="margin-bottom:20px">La cámara se activa únicamente al pulsar el botón; no se envían imágenes a ningún servidor.</p>
+  <div class="form-buttons" style="margin:0 0 20px"><button class="btn btn-outline" data-action="start-camera">${icon('scan',18)} Activar cámara</button><button class="btn btn-soft" data-action="stop-camera">Detener cámara</button></div>
+  <video id="qr-video" autoplay muted playsinline style="display:${state.scanning?'block':'none'};width:min(100%,440px);border-radius:16px;margin-bottom:20px"></video>
+  <form id="qr-import-form" class="auth-form"><div class="field"><label for="qr-file">Importar imagen QR</label><input type="file" name="image" id="qr-file" accept="image/png,image/jpeg,image/webp" /></div>
+  <div class="field"><label for="qr-text">O pegar el enlace SEP-7</label><textarea name="uri" id="qr-text" rows="3" placeholder="web+stellar:pay?..." maxlength="2048"></textarea></div>
+  <button class="btn btn-primary" type="submit">${icon('scan',18)} Revisar solicitud</button></form>
   </div>`;
 }
 function transactions() {
@@ -267,6 +293,19 @@ function walletPage() {
       </div>
     </div>`;
 }
+function businessPage() {
+  const name=state.business?.business_name||'';
+  const invoices=state.requests.filter(x=>x.status==='paid');
+  return `${pageHeader('Comercios','Mi negocio','Configura tu negocio y revisa tus cobros verificados.')}
+    ${statusNote()}<div class="dashboard-bottom" style="grid-template-columns:1fr 1fr;align-items:start">
+    <article class="card form-panel"><div class="card-head"><h3>Perfil comercial</h3></div>
+    <form id="business-form"><div class="field"><label for="business-name">Nombre del negocio</label><input id="business-name" name="name" value="${e(name)}" maxlength="90" required placeholder="Nombre comercial" /></div>
+    <button class="btn btn-primary" type="submit">Guardar comercio</button></form></article>
+    <article class="card panel"><div class="card-head"><h3>Conciliación</h3><span class="tag confirmed">Verificado</span></div>
+    <strong style="font-size:2.2rem">${invoices.length}</strong><p class="tiny">Solicitudes confirmadas por Stellar Testnet y registradas por el servidor.</p>
+    ${invoices.length?`<div class="request-preview-list" style="margin-top:20px">${invoices.slice(0,6).map(r=>`<a class="request-preview" target="_blank" rel="noopener noreferrer" href="${explorerTx(r.hash)}"><strong>${e(r.amount)} ${e(r.assetCode)}</strong>${icon('external',15)}</a>`).join('')}</div>`:''}
+    </article></div>`;
+}
 function modal() {
   if (!state.activeRequest) return '';
   const r = state.requests.find(x=>x.id===state.activeRequest);
@@ -278,7 +317,7 @@ function modal() {
       <div class="details"><div><span>Concepto</span><strong>${e(r.concept||'Cobro')}</strong></div><div><span>Red</span><strong>Stellar Testnet</strong></div><div><span>Estado</span><strong>${r.status==='paid'?'Verificado':'Pendiente de verificar'}</strong></div><div><span>Referencia</span><strong class="memo">${e(r.memo)}</strong></div></div>
       ${r.hash?`<a class="text-link" style="margin-top:13px" href="${explorerTx(r.hash)}" target="_blank" rel="noopener noreferrer">Ver transacci&oacute;n confirmada ${icon('external',15)}</a>`:''}
       <div class="form-buttons"><button class="btn btn-primary" data-action="copy" data-copy="${e(uri)}">${icon('copy',16)} Copiar enlace SEP-7</button><button class="btn btn-outline" data-action="verify" data-id="${e(r.id)}">${icon('refresh',16)} Verificar</button></div>
-      <p class="tiny" style="margin-top:15px">El QR codifica una URI SEP-7 de pago en Testnet. Abrirla no equivale a confirmar un pago.</p>
+      <p class="tiny" style="margin-top:15px">Este QR es una solicitud SEP-7 válida en Testnet. Para verificar un pago introduce su hash y espera la confirmación del servidor.</p>
     </section></div>`;
 }
 function drawQr() {
@@ -298,7 +337,7 @@ function drawQr() {
 }
 function render() {
   state.route=route();
-  const views={landing,overview,requests,send:sendPage,transactions,wallet:walletPage,
+  const views={landing,overview,requests,send:sendPage,scan:scanPage,transactions,wallet:walletPage,business:businessPage,
     login:()=>authPage('login'),register:()=>authPage('register'),forgot:()=>authPage('forgot'),reset:()=>authPage('reset'),
     'auth-loading':authLoading};
   const page=(views[state.route]||landing)();
@@ -335,42 +374,60 @@ async function copy(value) {
   catch {notify('No se pudo copiar. Selecciona el texto manualmente.');}
 }
 async function connectWallet() {
-  const api=window.freighterApi;
-  if (!api || typeof api.isConnected!=='function') {
-    notify('No se detecto una extension compatible. Ingresa tu direccion publica.');
-    return;
-  }
+  if(!state.user)return;
   try {
-    const result=await Promise.race([api.isConnected(),new Promise((_,reject)=>setTimeout(()=>reject(new Error('La extensi\u00f3n no respondi\u00f3.')),5000))]);
-    if (!result.isConnected) throw new Error('Instala y desbloquea una billetera Stellar compatible.');
-    const access=await api.requestAccess();
-    if (access.error) throw new Error(access.error.message||'Acceso a la billetera rechazado.');
-    if (!isPublicKey(access.address)) throw new Error('La billetera no devolvi\u00f3 una clave p\u00fablica v\u00e1lida.');
-    if (typeof api.getNetworkDetails==='function') {
-      const network=await api.getNetworkDetails();
-      const type=String(network.network||'').toUpperCase();
-      if (type && type!=='TESTNET' && network.networkPassphrase!=='Test SDF Network ; September 2015') {
-        throw new Error('Cambia tu billetera a Stellar Testnet para continuar.');
-      }
-    }
-    state.account=access.address;
-    state.snapshot=null;
-    if (state.user) localStorage.setItem(userKey(KEY_ADDRESS),JSON.stringify(state.account));
-    notify('Direccion publica vinculada para consultas de Testnet.');
-    await refreshAccount();
+    const address=await connectTestnetWallet();
+    await database.saveWallet(state.user.id,address);
+    state.account=address;state.snapshot=null;
+    notify('Billetera conectada en Stellar Testnet; dirección guardada en tu cuenta.');
+    await refreshAccount(address);
   } catch(err) {notify(err?.message||'No se pudo conectar la billetera.');}
 }
-async function checkRequest(id) {
+async function checkRequest(id,hash='') {
   const r=state.requests.find(x=>x.id===id);
-  if (!r || state.isVerifying) return;
-  state.isVerifying=id;
-  render();
+  if(!r || state.isVerifying) return;
+  if(!hash){
+    const entered=prompt('Pega el hash real de la transacción Stellar Testnet (64 caracteres).');
+    if(!entered)return;
+    hash=entered.trim().toLowerCase();
+  }
+  if(!isTransactionHash(hash)){notify('Hash inválido: se necesitan 64 caracteres hexadecimales.');return;}
+  state.isVerifying=id;render();
   try {
-    const proof=await verifyRequest(r);
-    if (proof) {r.status='paid';r.hash=proof.hash;r.confirmedAt=proof.confirmedAt;saveRequests();notify('Pago confirmado en Stellar Testnet.');}
-    else notify('Aun no encontramos un pago que coincida exactamente.');
-  } catch(err) {notify(err?.message||'La verificacion no esta disponible.');}
-  finally {state.isVerifying='';render();}
+    await database.verifyRequest(id,hash);
+    state.requests=await database.getRequests(state.user.id);
+    notify('Pago confirmado por Horizon y registrado en Supabase.');
+  } catch(err){ notify(err?.message||'No se pudo verificar el pago en el servidor.');}
+  finally{state.isVerifying='';render();}
+}
+let videoStream=null, scanTimer=null;
+async function stopCamera() {
+  clearTimeout(scanTimer);scanTimer=null;
+  videoStream?.getTracks().forEach(track=>track.stop());videoStream=null;
+  state.scanning=false;
+}
+async function processQrContent(content) {
+  const p=parseTestnetPaymentUri(content);
+  await stopCamera();state.sendDestination=p.destination;state.sendAmount=p.amount;
+  state.sendMemo=p.memo;state.sendUri=makePaymentUri({address:p.destination,amount:p.amount,memo:p.memo});
+  location.hash='#/app/send';notify('Solicitud leída. Revisa los datos y autoriza el pago cuando estés conforme.');
+}
+async function startCamera() {
+  if(typeof BarcodeDetector==='undefined') throw new Error('Este navegador no admite lectura QR por cámara; importa una imagen o pega el enlace.');
+  const detector=new BarcodeDetector({formats:['qr_code']});
+  videoStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
+  state.scanning=true;
+  const video=document.querySelector('#qr-video');
+  if(video){video.srcObject=videoStream;video.style.display='block';await video.play();}
+  const poll=async()=>{
+    if(!state.scanning)return;
+    try {
+      const codes=video?.readyState>=2 ? await detector.detect(video):[];
+      if(codes?.[0]?.rawValue){await processQrContent(codes[0].rawValue);return;}
+    }catch(err){notify(err.message||'No se pudo interpretar el código.');await stopCamera();return;}
+    scanTimer=setTimeout(poll,240);
+  };
+  scanTimer=setTimeout(poll,300);
 }
 document.addEventListener('click',async event => {
   const nav=event.target.closest('a[data-nav]');
@@ -393,16 +450,30 @@ document.addEventListener('click',async event => {
     if (action==='close-menu') {state.menu=false;}
     if (action==='details') {lastFocused=document.activeElement;state.activeRequest=button.dataset.id;}
     if (action==='close-modal') {state.activeRequest=null;}
-    if (action==='forget') {state.account='';state.snapshot=null;state.error='';if (state.user) localStorage.removeItem(userKey(KEY_ADDRESS));notify('Direccion de consulta desvinculada.');}
+    if (action==='forget') {const old=state.account;try{if(state.user&&old)await database.removeWallet(state.user.id,old);state.account='';state.snapshot=null;state.error='';notify('Dirección desvinculada.');}catch(err){notify(err.message||'No se pudo desvincular.');}}
     render();
     if (!state.menu && !state.activeRequest) (lastFocused?.isConnected?lastFocused:document.querySelector('#menu-trigger'))?.focus();
     return;
   }
+  if (action==='start-camera'){try{await startCamera();}catch(err){await stopCamera();notify(err.message||'Cámara no disponible.');}return;}
+  if (action==='stop-camera'){await stopCamera();render();return;}
   if (action==='scroll-features') {document.querySelector('#funciones')?.scrollIntoView({behavior:'smooth'});return;}
   if (action==='copy') {await copy(button.dataset.copy||'');return;}
   if (action==='refresh') {await refreshAccount();return;}
   if (action==='wallet-connect') {await connectWallet();return;}
   if (action==='verify') {await checkRequest(button.dataset.id);return;}
+  if (action==='sign-transfer') {
+    if(!state.user||state.sending||!state.sendUri||!state.account)return;
+    if(!confirm(`Enviar ${state.sendAmount} XLM de prueba a ${state.sendDestination}? Debes confirmar la firma en Varial.`)) return;
+    state.sending=true;render();
+    try {
+      const result=await sendTestnetPayment({source:state.account,destination:state.sendDestination,amount:state.sendAmount,memo:state.sendMemo});
+      state.sendConfirmed=result;state.sendUri='';notify('Transacción confirmada. Consulta el comprobante en Stellar Expert.');
+      await refreshAccount();
+    } catch(err){notify(err.message||'No se pudo enviar la transacción.');}
+    finally{state.sending=false;render();}
+    return;
+  }
 });
 document.addEventListener('keydown',event => {
   if (event.key==='Escape') {if(state.activeRequest){state.activeRequest=null;render();}else if(state.menu){state.menu=false;render();document.querySelector('#menu-trigger')?.focus();}}
@@ -417,7 +488,7 @@ document.addEventListener('keydown',event => {
 });
 document.addEventListener('submit',async event => {
   const form=event.target;
-  const privateForms=['address-form','create-form','send-form'];
+  const privateForms=['address-form','create-form','send-form','business-form','qr-import-form'];
   const authForms=['login-form','register-form','forgot-form','reset-form'];
   if (![...privateForms,...authForms].includes(form.id)) return;
   event.preventDefault();
@@ -462,9 +533,8 @@ document.addEventListener('submit',async event => {
   if(form.id==='address-form') {
     const addr=String(data.get('address')||'').trim().toUpperCase();
     if(!isPublicKey(addr)) {notify('La direccion publica debe empezar con G y contener 56 caracteres.');return;}
-    state.account=addr;state.snapshot=null;
-    if (state.user) localStorage.setItem(userKey(KEY_ADDRESS),JSON.stringify(addr));
-    await refreshAccount(addr);
+    try {await database.saveWallet(state.user.id,addr);state.account=addr;state.snapshot=null;await refreshAccount(addr);}
+    catch(err){notify(err.message||'No se pudo guardar la dirección.');}
     return;
   }
   if(form.id==='create-form') {
@@ -474,10 +544,32 @@ document.addEventListener('submit',async event => {
     const [assetCode,assetIssuer='']=String(data.get('asset')||'XLM:').split(':');
     const concept=String(data.get('concept')||'').trim().slice(0,90);
     const id=uniqueRequestId();
-    const item={id,address:state.account,amount,assetCode,assetIssuer,concept,memo:makeMemo(id),createdAt:new Date().toISOString(),status:'pending'};
-    try {makePaymentUri(item);} catch(err){notify(err.message);return;}
-    state.requests.unshift(item);saveRequests();state.activeRequest=id;
-    render();notify('Solicitud guardada para tu usuario en este navegador.');
+    try {
+      const item=await database.createRequest(state.user.id,{id,address:state.account,amount,assetCode,assetIssuer,concept});
+      state.requests.unshift(item);state.activeRequest=item.id;
+      render();notify('Solicitud guardada en tu cuenta de forma privada.');
+    } catch(err){notify(err.message||'No se pudo crear la solicitud.');}
+    return;
+  }
+  if(form.id==='qr-import-form') {
+    try {
+      const typed=String(data.get('uri')||'').trim();
+      if(typed){await processQrContent(typed);return;}
+      const file=data.get('image');
+      if(!file?.size) throw new Error('Selecciona una imagen o pega un enlace SEP-7.');
+      if(file.size>3_000_000||!['image/png','image/jpeg','image/webp'].includes(file.type)) throw new Error('Formato o tamaño de imagen no admitido.');
+      if(typeof BarcodeDetector==='undefined') throw new Error('Tu navegador no puede leer imágenes QR. Utiliza un enlace SEP-7.');
+      const bitmap=await createImageBitmap(file);
+      try {const codes=await new BarcodeDetector({formats:['qr_code']}).detect(bitmap);
+        if(!codes.length)throw new Error('No se encontró un código QR en la imagen.');
+        await processQrContent(codes[0].rawValue);
+      }finally{bitmap.close();}
+    }catch(err){notify(err.message||'No fue posible leer el QR.');}
+    return;
+  }
+  if(form.id==='business-form') {
+    try {await database.saveBusiness(state.user.id,{name:String(data.get('name')||'')});state.business=await database.getBusiness(state.user.id);render();notify('Comercio guardado correctamente.');}
+    catch(err){notify(err.message||'No se pudo guardar el negocio.');}
     return;
   }
   if(form.id==='send-form') {
@@ -486,13 +578,14 @@ document.addEventListener('submit',async event => {
     const memo=String(data.get('memo')||'').trim();
     try {
       state.sendUri=makePaymentUri({address:destination,amount,memo});
-      state.sendDestination=destination;state.sendAmount=amount;
+      state.sendDestination=destination;state.sendAmount=amount;state.sendMemo=memo;state.sendConfirmed=null;
       render();notify('Enlace de pago listo para revisar en tu billetera.');
     } catch(err){notify(err.message||'No se pudo preparar el pago.');}
   }
 });
 window.addEventListener('hashchange',()=>{
-  state.menu=false;state.activeRequest=null;state.sendUri='';
+  void stopCamera();
+  state.menu=false;state.activeRequest=null;if(state.route!=='scan')state.sendUri='';
   state.authError='';state.authInfo='';render();window.scrollTo(0,0);
 });
 if (auth.available) {
