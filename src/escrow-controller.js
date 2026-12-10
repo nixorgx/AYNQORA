@@ -190,14 +190,17 @@ export function createEscrowController(deps) {
     deps.render();
   }
 
+  // While the payer fills in a dispute or confirms the delivery the page neither polls nor re-renders by itself.
+  const isGuardedPanel = () => page.panel === 'dispute' || page.panel === 'confirm';
+
   function schedulePagePoll() {
     clearTimer(pageTimer);
     pageTimer = null;
     const status = page.escrow ? effectiveEscrowStatus(page.escrow, now()) : '';
-    if (state().route !== 'escrow' || !LIVE_STATUSES.includes(status) || page.busy) return;
+    if (state().route !== 'escrow' || !LIVE_STATUSES.includes(status) || page.busy || isGuardedPanel()) return;
     const id = page.id;
     pageTimer = setTimer(async () => {
-      if (page.id !== id || state().route !== 'escrow' || page.busy) return;
+      if (page.id !== id || state().route !== 'escrow' || page.busy || isGuardedPanel()) return;
       if (state().user && panel.available !== 'disabled') {
         try { await api.syncEscrow(await getToken(), id); } catch { /* the public read below still works */ }
       }
@@ -328,6 +331,13 @@ export function createEscrowController(deps) {
   }
 
   // ---- events -------------------------------------------------------------
+  function openPanel(name) {
+    page.panel = name;
+    clearTimer(pageTimer);
+    pageTimer = null;
+    deps.render();
+  }
+
   /** Returns true when the action belongs to escrow (so app.js stops looking for a handler). */
   async function handleClick(action, button) {
     const id = button?.dataset?.id || '';
@@ -345,9 +355,9 @@ export function createEscrowController(deps) {
       case 'escrow-connect': await connect(); return true;
       case 'escrow-fund': await fund(); return true;
       case 'escrow-enable-usdc': await enableUsdc(); return true;
-      case 'escrow-confirm-open': page.panel = 'confirm'; deps.render(); return true;
-      case 'escrow-dispute-open': page.panel = 'dispute'; deps.render(); return true;
-      case 'escrow-panel-close': page.panel = null; deps.render(); return true;
+      case 'escrow-confirm-open': openPanel('confirm'); return true;
+      case 'escrow-dispute-open': openPanel('dispute'); return true;
+      case 'escrow-panel-close': page.panel = null; schedulePagePoll(); deps.render(); return true;
       case 'escrow-confirm-yes': await confirmDelivery(); return true;
       case 'escrow-deliver': await deliver(id || page.id); return true;
       case 'escrow-copy': await deps.copy(link(id)); return true;
@@ -366,6 +376,11 @@ export function createEscrowController(deps) {
     return true;
   }
 
+  /** Called on every keystroke of the dispute textarea so a re-render never loses the text. */
+  function setDisputeReason(value) {
+    page.disputeReason = String(value ?? '').slice(0, MAX_DISPUTE_REASON);
+  }
+
   function setKind(kind) {
     panel.kind = kind === 'escrow' && !lockedReason() ? 'escrow' : 'direct';
     const form = deps.queryForm?.();
@@ -379,7 +394,7 @@ export function createEscrowController(deps) {
     kindSwitchHtml: () => escrowKindSwitch({ kind: panel.kind, lockedReason: lockedReason() }),
     get kind() { return lockedReason() ? 'direct' : panel.kind; },
     get snapshot() { return { page, panel }; },
-    syncRoute, loadMerchant, refreshList, create, setKind, handleClick, handleSubmit, loadPage,
+    syncRoute, loadMerchant, refreshList, create, setKind, setDisputeReason, handleClick, handleSubmit, loadPage,
     reset() {
       clearTimer(pageTimer); clearTimer(panelTimer); pageTimer = null; panelTimer = null;
       page = freshPage(); panel = freshPanel();

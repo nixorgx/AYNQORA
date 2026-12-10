@@ -29,6 +29,7 @@ function harness({ state = {}, row = {}, snapshot = usdc('50'), ownerList = [], 
   const st = { user: USER, demo: false, locale: 'es', route: 'escrow', escrowId: ID, account: MERCHANT, walletVerified: true, ...state };
   const loc = { origin: 'https://aynqora.test', pathname: '/', hash: `#/escrow/${ID}` };
   const store = new Map();
+  const timers = [];
   const database = {
     getEscrowRequests: async () => ownerList,
     createEscrowRequest: async (userId, body) => { log.push(['create', userId, body]); return { id: body.id, address: body.address, amount: body.amount, assetCode: 'USDC', concept: body.concept, status: 'draft', contractId: '', payerAddress: '', expiresAt: '2099-01-01T00:00:00Z', createdAt: '2026-12-10T10:00:00Z' }; },
@@ -55,11 +56,12 @@ function harness({ state = {}, row = {}, snapshot = usdc('50'), ownerList = [], 
     enableUsdc: async params => { log.push(['enableUsdc', params.source]); snapshot = usdc('50'); },
     fetchSnapshot: async () => { if (snapshot === null) throw new Error('La cuenta no existe o aún no está activada en Stellar Testnet.'); return snapshot; },
     getLocation: () => loc, getStorage: () => ({ getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) }),
-    newId: () => ID, now: () => Date.parse('2026-12-10T12:00:00Z'), setTimer: () => 1, clearTimer: () => {},
+    newId: () => ID, now: () => Date.parse('2026-12-10T12:00:00Z'), setTimer: (fn, ms) => { const entry = { fn, ms, live: true }; timers.push(entry); return entry; }, clearTimer: entry => { if (entry) entry.live = false; },
     queryForm: () => null, share: null,
   });
   return {
-    controller, server, log, notes, clipboard, st, loc, store, database,
+    controller, server, log, notes, clipboard, st, loc, store, database, timers,
+    livePollTimers: () => timers.filter(t => t.live && t.ms === 15000),
     get renders() { return renders; },
     setSnapshot(value) { snapshot = value; },
     async open() { controller.syncRoute(); await new Promise(resolve => setImmediate(resolve)); await controller.loadMerchant(); },
@@ -304,4 +306,41 @@ test('the page loads the public escrow, and an empty id renders the invalid-link
   assert.equal(missing.page().phase, 'ready');
   const invalid = harness({ state: { escrowId: '' } });
   assert.match(invalid.html(), /El enlace no es válido/);
+});
+
+test('typing a dispute reason is kept in the page state on every keystroke and rendered back', async () => {
+  const h = harness({ row: { status: 'funded', contract_id: CONTRACT, payer_address: PAYER } });
+  await h.open();
+  await h.click('escrow-connect');
+  await h.click('escrow-dispute-open');
+  h.controller.setDisputeReason('El pedido no lle');
+  h.controller.setDisputeReason('El pedido no llegó a tiempo');
+  assert.equal(h.page().disputeReason, 'El pedido no llegó a tiempo');
+  assert.match(h.html(), /<textarea[^>]*>El pedido no llegó a tiempo<\/textarea>/);
+  h.controller.setDisputeReason('x'.repeat(900));
+  assert.equal(h.page().disputeReason.length, 500);
+});
+
+test('the page poll does not run or re-render while the dispute or confirm panel is open', async () => {
+  const h = harness({ row: { status: 'funded', contract_id: CONTRACT, payer_address: PAYER } });
+  await h.open();
+  await h.click('escrow-connect');
+  assert.equal(h.livePollTimers().length, 1, 'polls on the plain page');
+
+  await h.click('escrow-dispute-open');
+  assert.equal(h.livePollTimers().length, 0, 'opening the panel cancels the pending poll');
+  const stale = h.timers.find(t => t.ms === 15000);
+  const syncsBefore = h.log.filter(e => e[0] === 'sync').length;
+  const rendersBefore = h.renders;
+  await stale.fn();
+  assert.equal(h.log.filter(e => e[0] === 'sync').length, syncsBefore, 'a stale timer does not sync');
+  assert.equal(h.renders, rendersBefore, 'a stale timer does not re-render');
+
+  await h.controller.loadPage({ keep: true });
+  assert.equal(h.livePollTimers().length, 0, 'a manual reload does not restart polling under the panel');
+
+  await h.click('escrow-panel-close');
+  assert.equal(h.livePollTimers().length, 1, 'closing the panel resumes polling');
+  await h.click('escrow-confirm-open');
+  assert.equal(h.livePollTimers().length, 0);
 });

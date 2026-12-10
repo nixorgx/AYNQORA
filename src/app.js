@@ -17,6 +17,7 @@ import {
   createPublicClient, loadPublicRequest, effectiveStatus, renderPayView, drawPayQr, createPayWatcher, payLinkFor,
 } from './pay.js';
 import { createPricing, formatScaled, ORACLE_FAILURE_CODES, PRICING_MESSAGES } from './pricing.js';
+import { snapshotActiveInput, restoreActiveInput, createDraftStore } from './input-keeper.js';
 import { onboardingScope, loadOnboarding, saveOnboarding, deriveOnboarding, planOnboarding } from './onboarding.js';
 import { onboardingPanel, onboardingReopenButton } from './onboarding-view.js';
 import { applyKey, clampDecimals, keyFromEvent, normalizeAmount, posDecimals } from './pos.js';
@@ -68,6 +69,8 @@ const state = {
   pos:freshPos(), onboarding:freshOnboarding(),
 };
 const WATCH_ROUTES=['overview','requests','charge'];
+// Values typed in these forms survive any re-render (polling, account refresh, watcher) until the form is submitted.
+const drafts=createDraftStore(['create-form','send-form','business-form','address-form','mainnet-lookup-form','qr-import-form']);
 let toastTimer;
 let lastFocused = null;
 
@@ -104,6 +107,7 @@ function forgetUserData() {
   state.error = ''; state.sendUri = ''; state.activeRequest = null; state.business=null; state.sendConfirmed=null; state.trustlineMessage=''; state.trustlineError='';
   state.fundingBusy=false;state.fundingMessage='';state.fundingError='';
   state.pos=freshPos();state.onboarding=freshOnboarding();
+  drafts.clear();
   resetOwnership();
 }
 function resetOwnership(verified=false) {
@@ -775,7 +779,7 @@ function newPosCharge() {
   state.paymentReceived=null;
   resetPosEntry();
 }
-function render() {
+function render({discardInput=false}={}) {
   state.route=route();
   syncPayRoute();
   escrow.syncRoute();
@@ -784,12 +788,14 @@ function render() {
     login:()=>authPage('login'),register:()=>authPage('register'),forgot:()=>authPage('forgot'),reset:()=>authPage('reset'),
     'auth-loading':authLoading,pay:payPage,escrow:escrowPage};
   const currentPage=(views[state.route]||landing)();
+  const typing=discardInput?null:snapshotActiveInput(document,app);
 
   const page=state.demo?currentPage.replaceAll('#/app/','#/explore/'):currentPage;
   const isPublic=state.route==='landing';
   const isAuth=['login','register','forgot','reset','auth-loading'].includes(state.route);
   const isPay=state.route==='pay'||state.route==='escrow';
   app.innerHTML=header()+drawer()+(isPublic?page:isAuth?`<main class="main auth-main"><div class="container">${page}</div></main>`:isPay?`<main class="main pay-main"><div class="container">${page}</div></main>`:`<main class="main app-main"><div class="container">${page}</div></main>`)+(isPublic||isAuth||isPay?'':modal()+posOverlay());
+  if(!discardInput){drafts.apply(document,app);restoreActiveInput(document,app,typing);syncAmountLabel();}
   document.body.classList.toggle('no-scroll',state.menu || !!state.activeRequest || (state.route==='charge'&&posPhase()!=='entry'));
   if (state.route==='pay' && state.pay.request) drawPayQr(document.querySelector('#pay-qr'),state.pay.request);
   if (state.activeRequest && !isAuth && !isPublic && !isPay) {drawQr();document.querySelector('#request-modal')?.focus();}
@@ -1065,10 +1071,13 @@ async function refreshPricePreview() {
 }
 document.addEventListener('input',event=>{
   if(event.target?.id==='pos-hash'){state.pos={...state.pos,hashDraft:event.target.value};return;}
+  if(event.target?.id==='escrow-dispute-reason'){escrow.setDisputeReason(event.target.value);return;}
+  drafts.record(event.target);
   if(event.target?.id!=='request-amount'||!document.querySelector('#request-currency')?.value)return;
   clearTimeout(priceTimer);priceTimer=setTimeout(refreshPricePreview,300);
 });
 document.addEventListener('change',event=>{
+  drafts.record(event.target);
   if (event.target?.id==='language-select') {
     state.locale=setLanguage(event.target.value);render();
   }
@@ -1117,7 +1126,7 @@ document.addEventListener('click',async event => {
     if (action==='close-menu') {state.menu=false;}
     if (action==='details') {lastFocused=document.activeElement;state.activeRequest=button.dataset.id;}
     if (action==='close-modal') {state.activeRequest=null;}
-    if (action==='forget') {const old=state.account;try{if(canUseTools()&&old)await activeStore().removeWallet(activeUserId(),old);state.account='';state.snapshot=null;state.error='';resetOwnership();notify('Dirección desvinculada.');}catch(err){notify(err.message||'No se pudo desvincular.');}}
+    if (action==='forget') {const old=state.account;try{if(canUseTools()&&old)await activeStore().removeWallet(activeUserId(),old);state.account='';state.snapshot=null;state.error='';drafts.clear('address-form');resetOwnership();notify('Dirección desvinculada.');}catch(err){notify(err.message||'No se pudo desvincular.');}}
     render();
     if (!state.menu && !state.activeRequest) (lastFocused?.isConnected?lastFocused:document.querySelector('#menu-trigger'))?.focus();
     return;
@@ -1228,7 +1237,7 @@ document.addEventListener('submit',async event => {
   }
   if(form.id==='mainnet-lookup-form') {
     const addr=String(data.get('address')||'').trim().toUpperCase();
-    state.publicLoading=true;state.publicLookup=addr;state.publicError='';state.publicSnapshot=null;render();
+    drafts.clear('mainnet-lookup-form');state.publicLoading=true;state.publicLookup=addr;state.publicError='';state.publicSnapshot=null;render();
     try {state.publicSnapshot=await fetchMainnetAccountSnapshot(addr);}
     catch(err){state.publicError=err.message||'No se pudo consultar Mainnet.';}
     finally {state.publicLoading=false;render();}
@@ -1237,7 +1246,7 @@ document.addEventListener('submit',async event => {
   if(form.id==='address-form') {
     const addr=String(data.get('address')||'').trim().toUpperCase();
     if(!isPublicKey(addr)) {notify('La direccion publica debe empezar con G y contener 56 caracteres.');return;}
-    try {await linkWallet(addr);await refreshAccount(addr);}
+    try {await linkWallet(addr);drafts.clear('address-form');await refreshAccount(addr);}
     catch(err){notify(err.message||'No se pudo guardar la dirección.');}
     return;
   }
@@ -1245,7 +1254,7 @@ document.addEventListener('submit',async event => {
     if(!isPublicKey(state.account)) {notify('Vincula una direccion publica antes de cobrar.');return;}
     if(needsVerifiedWallet()) {notify(i18n('Verifica la propiedad de tu billetera antes de cobrar.',state.locale));return;}
     if(data.get('kind')==='escrow') {
-      if(await escrow.create({address:state.account,amount:data.get('amount'),concept:data.get('concept')})) form.reset();
+      if(await escrow.create({address:state.account,amount:data.get('amount'),concept:data.get('concept')})) {drafts.clear('create-form');render({discardInput:true});}
       return;
     }
     let amount=cleanAmount(data.get('amount'));
@@ -1263,7 +1272,7 @@ document.addEventListener('submit',async event => {
     try {
       const item=await activeStore().createRequest(activeUserId(),{id,address:state.account,amount,assetCode,assetIssuer,concept});
       state.requests.unshift(item);state.activeRequest=item.id;
-      render();notify(state.demo?'Solicitud de Testnet guardada solo en este navegador.':'Solicitud guardada en tu cuenta de forma privada.');
+      drafts.clear('create-form');render({discardInput:true});notify(state.demo?'Solicitud de Testnet guardada solo en este navegador.':'Solicitud guardada en tu cuenta de forma privada.');
     } catch(err){notify(err.message||'No se pudo crear la solicitud.');}
     return;
   }
@@ -1284,7 +1293,7 @@ document.addEventListener('submit',async event => {
     return;
   }
   if(form.id==='business-form') {
-    try {await activeStore().saveBusiness(activeUserId(),{name:String(data.get('name')||'')});state.business=await activeStore().getBusiness(activeUserId());render();notify(state.demo?'Información guardada en este navegador.':'Comercio guardado en tu cuenta.');}
+    try {await activeStore().saveBusiness(activeUserId(),{name:String(data.get('name')||'')});state.business=await activeStore().getBusiness(activeUserId());drafts.clear('business-form');render();notify(state.demo?'Información guardada en este navegador.':'Comercio guardado en tu cuenta.');}
     catch(err){notify(err.message||'No se pudo guardar el negocio.');}
     return;
   }
@@ -1299,7 +1308,7 @@ document.addEventListener('submit',async event => {
       state.sendUri=makePaymentUri({address:destination,amount,memo,assetCode:sendAssetCode,assetIssuer:sendAssetIssuer});
       state.sendAssetCode=sendAssetCode;
       state.sendDestination=destination;state.sendAmount=amount;state.sendMemo=memo;state.sendConfirmed=null;
-      render();notify('Enlace de pago listo para revisar en tu billetera.');
+      drafts.clear('send-form');render();notify('Enlace de pago listo para revisar en tu billetera.');
     } catch(err){notify(err.message||'No se pudo preparar el pago.');}
   }
 });
@@ -1310,7 +1319,8 @@ window.addEventListener('hashchange',()=>{
   state.menu=false;state.activeRequest=null;if(state.route!=='scan')state.sendUri='';
   state.authError='';state.authInfo='';
   if(wasExplorar!==(location.hash.startsWith('#/explore/')||location.hash.startsWith('#/demo/')))forgetUserData();
-  render();
+  drafts.clear();
+  render({discardInput:true});
   if(state.demo&&!wasExplorar)void loadGuestData();
   if(!state.demo&&wasExplorar&&state.user)void loadUserData();
   window.scrollTo(0,0);

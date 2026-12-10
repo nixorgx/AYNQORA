@@ -285,6 +285,51 @@ test.describe('AYNQORA E2E', () => {
       await expect(page.locator('#escrow-status')).toHaveText('En disputa', { timeout: 20_000 });
     });
 
+    test('el sondeo de 15 s no borra el motivo de la disputa ni su foco, y se detiene mientras el panel está abierto', async ({ page }) => {
+      await mockPlatform(page, { user: E2E_USER, payerAddress: PAYER_ADDRESS });
+      await escrowServer(page, TEST_ADDRESS, PAYER_ADDRESS, { status: 'funded', contract_id: `C${'D'.repeat(55)}`, payer_address: PAYER_ADDRESS });
+      let reads = 0;
+      page.on('request', request => { if (request.url().includes('/__test/rpc/')) reads += 1; });
+      await page.clock.install();
+      await page.goto(ESCROW_URL);
+      await page.getByRole('button', { name: 'Conectar mi billetera' }).click();
+      await expect(page.getByRole('button', { name: 'Disputar' })).toBeVisible();
+
+      // Control: con la página normal el sondeo sí relee el cobro.
+      const before = reads;
+      await page.clock.runFor(16_000);
+      await expect.poll(() => reads).toBeGreaterThan(before);
+
+      await page.getByRole('button', { name: 'Disputar' }).click();
+      const reason = page.locator('#escrow-dispute-reason');
+      await reason.fill('El pedido no llegó y nadie responde');
+      await expect(reason).toBeFocused();
+      const afterOpen = reads;
+      await page.clock.runFor(46_000); // más de tres ciclos de 15 s
+      await page.waitForTimeout(150);
+      expect(reads).toBe(afterOpen);
+      await expect(reason).toHaveValue('El pedido no llegó y nadie responde');
+      await expect(reason).toBeFocused();
+
+      // Cerrar el panel reanuda el sondeo.
+      await page.getByRole('button', { name: 'Volver' }).click();
+      await page.clock.runFor(16_000);
+      await expect.poll(() => reads).toBeGreaterThan(afterOpen);
+    });
+
+    test('un re-render completo (cambio de idioma) conserva lo escrito en el formulario de solicitudes', async ({ page }) => {
+      await page.addInitScript((address) => {
+        localStorage.setItem('aynqora.testnet.workspace.v1', JSON.stringify({ address, requests: [], business: null }));
+      }, TEST_ADDRESS);
+      await page.goto('/#/explore/requests');
+      await page.locator('#request-amount').fill('42.5');
+      await page.locator('#request-concept').fill('Pedido sin enviar');
+      await page.locator('#language-select').selectOption('en');
+      await expect(page.locator('label[for="request-amount"]')).toHaveText('Amount');
+      await expect(page.locator('#request-amount')).toHaveValue('42.5');
+      await expect(page.locator('#request-concept')).toHaveValue('Pedido sin enviar');
+    });
+
     test('sin USDC habilitado ofrece Habilitar USDC y no pide ninguna firma', async ({ page }) => {
       await mockPlatform(page, { user: E2E_USER, payerAddress: PAYER_ADDRESS });
       await mockPayerAccount(page, PAYER_ADDRESS, { usdc: null });
