@@ -4,7 +4,7 @@
 
 
 
-import { isPublicKey, cleanAmount, makePaymentUri, makeMemo, isTransactionHash } from './utils.js';
+import { isPublicKey, cleanAmount, makePaymentUri, makeMemo, isTransactionHash, assertSupportedAsset } from './utils.js';
 import { verifyTestnetPayment } from './stellar.js';
 const STORAGE_KEY='aynqora.testnet.workspace.v1';
 const MAX_REQUESTS=100;
@@ -42,14 +42,14 @@ export function createGuestStore({storage,fetcher}={}) {
     async createRequest(_unused,{id,address,amount,assetCode='XLM',assetIssuer='',concept=''}) {
       const value=cleanAmount(amount);
       if(!isPublicKey(address)||!value)throw new Error('La cuenta o el importe no es válido.');
-      if(assetCode!=='XLM'||assetIssuer)throw new Error('Se admiten solicitudes en XLM de Stellar Testnet.');
+      assertSupportedAsset(assetCode,assetIssuer);
       const state=load();
       if(state.requests.some(r=>r.id===id))throw new Error('Identificador duplicado.');
       if(state.requests.length>=MAX_REQUESTS)throw new Error('Se alcanzó el límite de 100 solicitudes locales.');
       const memo=makeMemo(id);
-      makePaymentUri({address,amount:value,memo});
+      makePaymentUri({address,amount:value,memo,assetCode,assetIssuer});
       const now=Date.now();
-      const result={id,address,amount:value,assetCode:'XLM',assetIssuer:'',concept:String(concept).slice(0,90),memo,createdAt:new Date(now).toISOString(),expiresAt:new Date(now+7*86400000).toISOString(),status:'pending',network:'testnet',hash:'',confirmedAt:''};
+      const result={id,address,amount:value,assetCode,assetIssuer,concept:String(concept).slice(0,90),memo,createdAt:new Date(now).toISOString(),expiresAt:new Date(now+7*86400000).toISOString(),status:'pending',network:'testnet',hash:'',confirmedAt:''};
       state.requests.unshift(result);save(state);
       return result;
     },

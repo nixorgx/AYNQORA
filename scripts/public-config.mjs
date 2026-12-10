@@ -20,6 +20,8 @@ export function loadPublicConfig(root) {
   // Optional public overrides for pricing (contract ids and a manual rate are not secrets).
   if (process.env.REFLECTOR_CONTRACT) config.reflectorContract = process.env.REFLECTOR_CONTRACT;
   if (process.env.USD_BOB_RATE) config.usdToBobRate = process.env.USD_BOB_RATE;
+  // Optional override of Circle's USDC Testnet issuer (public account id, not a secret). Default lives in src/utils.js.
+  if (process.env.USDC_ISSUER) config.usdcIssuer = process.env.USDC_ISSUER;
   return config;
 }
 export function toConfigJavaScript(config) {

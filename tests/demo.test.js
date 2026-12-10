@@ -38,7 +38,7 @@ test('guest requests are local, account-free, and never marked paid during creat
   assert.equal((await store.getRequests()).length,1);
   assert.equal((await createGuestStore({storage}).getRequests())[0].id,id);
   assert.ok(!storage.values.has('password'));
-  await assert.rejects(()=>store.createRequest(null,{id:'next',address:ADDRESS,amount:'1',assetCode:'USDC'}),/XLM/);
+  await assert.rejects(()=>store.createRequest(null,{id:'next',address:ADDRESS,amount:'1',assetCode:'USDC'}),/emisor/i);
   await store.removeWallet(null,ADDRESS);
   assert.equal(await store.getWallet(),'');
 });
