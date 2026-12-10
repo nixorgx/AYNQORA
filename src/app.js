@@ -129,7 +129,7 @@ async function loadUserData() {
 function forgetUserData() {
   state.account = ''; state.requests = []; state.snapshot = null;
   state.error = ''; state.sendUri = ''; state.activeRequest = null; state.business=null; state.sendConfirmed=null;
-  state.fundingBusy=false;state.fundingMessage='';state.fundingError='';
+  state.fundingBusy=false;state.fundingMessage='';state.fundingError='';state.requestBusy=false;
   state.virtualCard=null;state.cardLoading=false;state.cardIssueBusy=false;state.cardError='';
 }
 function assignUser(user) {
@@ -372,6 +372,72 @@ function fundingPanel() {
   </section>`;
 }
 
+
+function receivePage() {
+  const card=state.demo?null:state.virtualCard;
+  const destination=card?.wallet_address||state.account;
+  const loading=!state.demo&&state.cardLoading;
+  const qr=loading?null:receiveQrPayload({cardId:card?.public_id||'',address:state.account,origin:location.origin});
+  return `${pageHeader('Cobros','Recibir con QR','Comparte tu QR permanente o crea un cobro con un monto y una referencia verificable.')}
+    ${statusNote()}
+    <div class="qr-flow-layout">
+      <section class="card panel qr-primary">
+        <div class="qr-flow-top"><div><span class="kicker">Tu QR de recepción</span><h2>Listo para compartir</h2></div><span class="tag">Stellar Testnet</span></div>
+        ${loading?'<div class="notice"><span class="loader"></span> Preparando tu QR...</div>':qr?`
+          <div class="qr-display"><div id="receive-qr" class="qr-canvas" role="img" aria-label="Código QR de recepción"></div></div>
+          <div class="qr-flow-identity"><span>${qr.kind==='card'?'Tu AYNQORA ID':'Tu dirección Stellar'}</span><code>${e(qr.label)}</code></div>
+          <div class="qr-flow-actions">
+            <button type="button" class="btn btn-primary" data-action="share-qr" data-payload="${e(qr.payload)}">${icon('send',17)} Compartir</button>
+            <button type="button" class="btn btn-outline" data-action="download-qr" data-qr-target="receive-qr" data-qr-name="${safeQrFilename('receive')}">${icon('external',16)} Descargar QR</button>
+            <button type="button" class="btn btn-soft" data-action="copy" data-copy="${e(qr.payload)}">${icon('copy',16)} Copiar enlace</button>
+          </div>
+          <p class="tiny qr-help">Este QR permanece disponible. La persona que lo abra podrá introducir el monto y revisar el destinatario antes de pagar.</p>
+        `:`
+          <div class="qr-empty"><div class="qr-empty-icon">${icon('scan',33)}</div><strong>Tu QR aparecerá aquí</strong><p>Vincula una billetera para generar automáticamente tu QR de recepción.</p><a class="btn btn-primary" href="${workspaceUrl('wallet')}">${icon('wallet',17)} Vincular billetera</a></div>
+        `}
+      </section>
+      <section class="card panel qr-create-panel">
+        <span class="kicker">Cobro con importe</span><h2>Crear QR de cobro</h2>
+        <p class="tiny">Indica un importe y crearemos una solicitud SEP-7 con una referencia única para comprobar el pago.</p>
+        <form id="quick-receive-form" class="qr-quick-form">
+          <div class="field"><label for="quick-receive-amount">Monto en XLM de Testnet</label><input id="quick-receive-amount" name="amount" type="text" inputmode="decimal" maxlength="20" placeholder="Ej. 12.50" autocomplete="off" required ${!destination||state.requestBusy?'disabled':''}/></div>
+          <div class="field"><label for="quick-receive-concept">Concepto (opcional)</label><input id="quick-receive-concept" name="concept" type="text" maxlength="90" placeholder="Ej. Compra" autocomplete="off" ${!destination||state.requestBusy?'disabled':''}/></div>
+          <button class="btn btn-primary" type="submit" ${!destination||state.requestBusy?'disabled':''}>${state.requestBusy?'<span class="loader"></span>':icon('request',18)} ${state.requestBusy?'Creando solicitud...':'Generar QR de cobro'}</button>
+        </form>
+        <div class="qr-create-footer"><a class="text-link" href="${workspaceUrl('requests')}">Ver mis solicitudes ${icon('arrow',16)}</a><p class="tiny">Ningún cobro se marca como pagado hasta confirmar la transacción en Stellar.</p></div>
+      </section>
+    </div>`;
+}
+function publicWalletPaymentPage() {
+  const address=String(location.hash||'').slice('#/pay-wallet/'.length).split('?')[0];
+  const valid=isPublicKey(address);
+  return `${pageHeader('Pagar con AYNQORA','Pago por QR','Revisa la cuenta receptora y prepara una transferencia con tu billetera Stellar.')}
+    <div class="card panel ayn-pay-panel">
+      <span class="tag">Stellar Testnet</span>
+      <h2>Enviar XLM</h2>
+      ${!valid?`<div class="notice error" role="alert">${icon('info',18)} La dirección del QR no es válida.</div>`
+      :`
+        <div class="ayn-card-linked"><span>Dirección Stellar que recibirá el pago</span><code>${e(address)}</code></div>
+        <form id="wallet-payment-form"><div class="field"><label for="wallet-pay-amount">Monto en XLM de Testnet</label><input id="wallet-pay-amount" name="amount" type="text" inputmode="decimal" maxlength="20" placeholder="Ej. 5.00" required autocomplete="off" /></div>
+          <button class="btn btn-primary" type="submit">${icon('send',18)} Revisar transferencia</button>
+        </form>
+        <p class="tiny">Comprueba la dirección antes de firmar. Esta operación es de prueba y requiere aprobación de la billetera remitente.</p>
+      `}
+    </div>`;
+}
+function drawReceiveQr() {
+  if(state.route!=='receive')return;
+  const element=document.querySelector('#receive-qr');
+  if(!element)return;
+  const qr=receiveQrPayload({cardId:state.demo?'':state.virtualCard?.public_id||'',address:state.account,origin:location.origin});
+  if(!qr)return;
+  if(typeof window.QRCode!=='function') {element.textContent='QR temporalmente no disponible. Usa Copiar enlace.';return;}
+  try {
+    element.replaceChildren();
+    new window.QRCode(element,{text:qr.payload,width:220,height:220,colorDark:'#102d43',colorLight:'#ffffff',correctLevel:window.QRCode.CorrectLevel?.M});
+  }catch {element.textContent='QR temporalmente no disponible. Usa Copiar enlace.';}
+}
+
 function virtualCardPage() {
   const card=state.virtualCard;
   const shareUrl=card?virtualCardPayUrl(card.public_id,location.origin):'';
@@ -498,7 +564,7 @@ function drawQr() {
 }
 function render() {
   state.route=route();
-  const views={landing,overview,requests,send:sendPage,scan:scanPage,transactions,wallet:walletPage,business:businessPage,card:virtualCardPage,'pay-card':publicCardPaymentPage,
+  const views={landing,overview,receive:receivePage,requests,send:sendPage,scan:scanPage,transactions,wallet:walletPage,business:businessPage,card:virtualCardPage,'pay-card':publicCardPaymentPage,'pay-wallet':publicWalletPaymentPage,
     login:()=>authPage('login'),register:()=>authPage('register'),forgot:()=>authPage('forgot'),reset:()=>authPage('reset'),
     'auth-loading':authLoading};
   const currentPage=(views[state.route]||landing)();
@@ -512,6 +578,7 @@ function render() {
   if (state.menu) document.querySelector('.drawer .nav-link')?.focus();
   applyLanguage(app,state.locale);
   drawVirtualCardQr();
+  drawReceiveQr();
 }
 async function loadGuestData() {
   if(!state.demo)return;
