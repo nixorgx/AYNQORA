@@ -6,7 +6,7 @@
 
 **Live:** https://aynqora.vercel.app  
 **Source:** https://github.com/nixorgx/AYNQORA  
-**Release:** v0.5 — Stellar Testnet payment operations; Mainnet account inspection is read-only.
+**Release:** v0.6 — Stellar Testnet payments and first-time account activation via Friendbot; Mainnet account inspection is read-only.
 
 AYNQORA combines wallet connection, signed Stellar transactions, SEP-7 payment requests, QR scanning, blockchain receipts, a personal account and merchant payment records in a single responsive experience. The original AYNQORA logo, Sora/Inter typography and turquoise/navy/gold identity are retained. The website offers Spanish, English, Portuguese and French, with a compact hamburger navigation.
 
@@ -19,6 +19,7 @@ AYNQORA combines wallet connection, signed Stellar transactions, SEP-7 payment r
 | Google sign-in | `#/login`, `#/register` | Supabase OAuth; login correctly completed according to project owner's browser verification |
 | Private account | `#/app/overview` | Authenticated session and PostgreSQL RLS |
 | Linked wallet | `#/app/wallet` | Public address stored under user identity (watch-only), optional Varial extension authorization |
+| Activate a new Testnet account | `#/app/wallet` | A signed-in user links a G-address, then uses **Solicitar XLM gratis**. The same-origin API checks the session, wallet ownership and Horizon 404 before contacting Friendbot. |
 | Send XLM | `#/app/send` | Stellar **Testnet** only; Varial signs on user device; network success required |
 | Payment request + QR | `#/app/requests` | SEP-7/Testnet invoices, PostgreSQL owner-scoped storage |
 | Scan QR | `#/app/scan` | Camera, QR image import or SEP-7 link; local image processing and transaction review |
@@ -29,7 +30,7 @@ AYNQORA combines wallet connection, signed Stellar transactions, SEP-7 payment r
 
 A watch-only address is not proof of its owner's identity. The blockchain is the source of truth for confirmed transfers. Privately stored requests are verified through the Supabase Edge Function before marked paid.
 
-**Network clarification:** Transfers supported by the current release use Stellar Testnet, whose assets have **no monetary value**. Actual Mainnet funds can be **viewed**, not transferred. This release does not provide fiat deposits/withdrawals, bank QR integration, custody, card processing or Mainnet settlement. Do not mistake the public exploration workspace for an authenticated bank account.
+**Network clarification:** Transfers supported by the current release use Stellar Testnet, whose assets have **no monetary value**. Friendbot is a one-time activation faucet for **new** accounts on Testnet; it does not top up existing accounts or provide money. Actual Mainnet funds can be **viewed**, not transferred. This release does not provide fiat deposits/withdrawals, bank QR integration, custody, card processing or Mainnet settlement. Do not mistake the public exploration workspace for an authenticated bank account.
 
 ## Architecture
 
@@ -43,6 +44,7 @@ A watch-only address is not proof of its owner's identity. The blockchain is the
 | Blockchain | Stellar Testnet Horizon; Mainnet Horizon only for read-only lookup |
 | QR | SEP-7; QR generator; native BarcodeDetector or jsQR with local canvas fallback |
 | Hosting | Vercel, GitHub `main` production deployments |
+| Testnet activation API | Vercel Function `POST /api/fund-testnet`; only for authenticated users and wallets associated with their profile; checks Horizon before calling official Friendbot |
 
 The application uses only public `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in Vercel. Never commit the service-role key, database credentials, wallet secret keys or recovery phrases. Google OAuth Client Secret belongs only in Supabase dashboard, never in the website.
 
@@ -70,7 +72,7 @@ npm test
 npm run build
 ```
 
-Open http://127.0.0.1:5173. Vercel builds `dist/` using `vercel.json` and Git integration.
+Open http://127.0.0.1:5173. Vercel builds `dist/` using `vercel.json` and Git integration. The standalone local dev server only serves static assets; test `/api/fund-testnet` through a Vercel deployment or a properly configured `vercel dev` environment.
 
 ## Deployment and technical verification
 
@@ -79,7 +81,7 @@ Open http://127.0.0.1:5173. Vercel builds `dist/` using `vercel.json` and Git in
 - The Vercel project `aynqora` builds with a Supabase URL and browser-safe publishable key; secrets are never bundled.
 - Automated frontend tests check route isolation, permissions, QR parsing/scanning, validation, signed transfer success/failure behavior, Mainnet read-only lookup, internationalization and OAuth request construction.
 - **Owner-verified (not independently reproduced by CI):** Google login succeeded in the live site, as confirmed by the project owner on December 9, 2026.
-- **Not yet verified end-to-end:** signed funded-wallet transaction in a browser, receipts between two registered users, account persistence after sign-in, and cross-account isolation with live identities. Do not claim those tests passed without evidence.
+- **Not yet verified end-to-end:** first-time Friendbot funding from an authenticated production browser, signed funded-wallet transaction in a browser, receipts between two registered users, account persistence after sign-in, and cross-account isolation with live identities. Do not claim those tests passed without evidence.
 
 **Team handoff and outstanding work:** [docs/HANDOFF_EQUIPO.md](./docs/HANDOFF_EQUIPO.md). Security considerations: [docs/SECURITY.md](./docs/SECURITY.md). Public workspace scope: [docs/TESTNET-DEMO.md](./docs/TESTNET-DEMO.md). Hackathon material: [docs/HACKATHON.md](./docs/HACKATHON.md).
 
