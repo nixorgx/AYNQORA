@@ -1,5 +1,5 @@
 # AYNQORA — Traspaso para el equipo
-**Estado a 9 de diciembre de 2026 · versión 0.7 · rama main**
+**Estado a 10 de diciembre de 2026 · versión 0.8 · rama main**
 
 ## Accesos y fuentes de verdad
 - Repositorio: https://github.com/nixorgx/AYNQORA (rama principal: `main`).
@@ -18,9 +18,13 @@
 - Activación inicial de cuentas nuevas Stellar Testnet mediante Friendbot, con servidor que comprueba sesión Supabase, dirección vinculada y estado previo en Horizon. El servicio no recarga cuentas activas.
 - Nueva sección Tarjeta virtual: una única emisión por usuario verificada por clave primaria en Supabase; identificador AYNQORA aleatorio e inmutable, vinculado permanentemente a la dirección pública Testnet seleccionada.
 - Cobro por tarjeta: número público y QR conducen a `#/pay/AYN-...`; un RPC limitado resuelve la dirección y permite preparar la transferencia firmada por Varial. También se admite introducir el ID en Enviar pago.
+- QR sin fricción: la nueva vista `#/app/receive` genera automáticamente un QR permanente a partir de la tarjeta existente o del monedero público y permite descargar PNG, copiar y compartir enlace. `#/app/scan` acepta cámara, imagen con lectura automática y código pegado. El flujo de cobro con monto crea la solicitud SEP-7 y su memo desde el mismo formulario.
 - Inspección de cuentas Stellar **Mainnet solo lectura**. No se admiten pagos de valor real, banca/fiat ni custodia.
 
 ## Lo que el equipo debe cerrar antes de la demostración
+- [ ] **QA QR real en móvil:** verificar generación al abrir Recibir, descarga PNG, compartir por Android/iOS, impresión y lectura de QR con y sin tarjeta. Usar cámara e importar imagen, validar ambos caminos y permisos.
+- [ ] **Cobro en un paso:** introducir monto y concepto en Recibir, generar solicitud SEP-7, comprobar memo exclusivo y luego estado pendiente hasta verificación real de Testnet.
+- [ ] **Identidad visual:** comprobar logo original dentro de la tarjeta, numeraciones decorativas eliminadas y responsive en 320–1024 px en navegadores reales.
 - [ ] **Tarjeta de un solo uso:** crear una con usuario y billetera vinculada, volver a iniciar sesión y comprobar persistencia; en otra sesión del mismo usuario el botón no debe aparecer. Intentar solicitudes duplicadas en paralelo y confirmar que SQL solo permite una fila por `user_id`.
 - [ ] **Pago por tarjeta:** escanear el QR en un móvil, comprobar destino, introducir XLM, conectar billetera del remitente y firmar en Varial; probar el identificador manualmente en Enviar pago.
 - [ ] **Seguridad del identificador:** comprobar permisos de RLS, que la búsqueda pública no exponga emails ni user_id, entradas inválidas y tarjetas inexistentes; validar que la billetera del receptor realmente le pertenezca mediante firma antes de uso financiero real.
@@ -52,6 +56,6 @@ Crea `.env.local` desde `.env.example` con solo `SUPABASE_URL` y `SUPABASE_PUBLI
 Invitar al equipo desde **GitHub → repositorio AYNQORA → Settings → Collaborators** con permisos de escritura según necesidad. El acceso a GitHub **no** otorga por sí solo acceso al panel de Supabase, Vercel o Google Cloud: conceder los permisos mínimos necesarios de forma independiente.
 
 ## Notas de alcance
-La versión 0.7 es un MVP no custodial. **Testnet** no mueve dinero de valor real. No afirmar que hay pagos Mainnet o integración con bancos; solo hay consultas Mainnet de lectura. El código y las verificaciones aún no constituyen una auditoría financiera independiente.
+La versión 0.8 es un MVP no custodial. **Testnet** no mueve dinero de valor real. No afirmar que hay pagos Mainnet o integración con bancos; solo hay consultas Mainnet de lectura. El código y las verificaciones aún no constituyen una auditoría financiera independiente.
 
 Consultar además `README.md`, `docs/SECURITY.md`, `docs/GOOGLE_OAUTH.md` y `docs/HACKATHON.md`.
