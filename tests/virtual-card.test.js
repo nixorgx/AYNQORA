@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createVirtualCardService, isVirtualCardId, formatVirtualCardId, virtualCardPayUrl } from '../src/virtual-card.js';
+import { createVirtualCardService, isVirtualCardId, formatVirtualCardId, virtualCardPayUrl, parseVirtualCardQr } from '../src/virtual-card.js';
 import { resolvePage } from '../src/routes.js';
 
 const ADDRESS='G'+'A'.repeat(55);
@@ -81,4 +81,18 @@ test('card page is private but a payment link is publicly readable',()=>{
   assert.equal(resolvePage('#/app/card',true,'authenticated').page,'card');
   assert.equal(resolvePage('#/explore/card',false,'anonymous').page,'card');
   assert.equal(resolvePage('#/pay/'+CARD_ID,false,'anonymous').page,'pay-card');
+});
+
+test('scanner recognizes AYNQORA card URLs and IDs alongside SEP-7',()=>{
+  assert.equal(parseVirtualCardQr('https://aynqora.vercel.app/#/pay/'+CARD_ID),CARD_ID);
+  assert.equal(parseVirtualCardQr(CARD_ID),CARD_ID);
+  assert.equal(parseVirtualCardQr('https://aynqora.vercel.app/#/pay/'+CARD_ID.toLowerCase()),CARD_ID);
+  assert.equal(parseVirtualCardQr('web+stellar:pay?destination='+ADDRESS),null);
+});
+
+test('scanner rejects payment-card links from untrusted websites or malformed identifiers',()=>{
+  assert.equal(parseVirtualCardQr('https://aynqora.vercel.app.attacker.invalid/#/pay/'+CARD_ID),null);
+  assert.equal(parseVirtualCardQr('https://attacker.invalid/#/pay/'+CARD_ID),null);
+  assert.equal(parseVirtualCardQr('https://aynqora.vercel.app/#/pay/AYN-1234'),null);
+  assert.equal(parseVirtualCardQr('javascript:alert(1)'),null);
 });
