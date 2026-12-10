@@ -10,6 +10,7 @@ import { connectTestnetWallet, sendTestnetPayment } from './wallet.js';
 import { createVirtualCardService, isVirtualCardId, formatVirtualCardId, virtualCardPayUrl, parseVirtualCardQr } from './virtual-card.js';
 import { requestTestnetFunding, waitForTestnetAccount } from './funding.js';
 import { parseTestnetPaymentUri } from './qr.js';
+import { walletPaymentUrl, parseWalletPaymentQr, receiveQrPayload, safeQrFilename } from './qr-flow.js';
 import {
   isPublicKey, isTransactionHash, cleanAmount, formatAmount, formatDate,
   shorten, escapeHtml as e, makePaymentUri, uniqueRequestId, makeMemo,
@@ -29,9 +30,10 @@ const getWorkspacePath = () => state.demo ? 'explore' : 'app';
 const workspaceUrl = (page='overview') => `#/${getWorkspacePath()}/${page}`;
 const NAV = [
   ['overview','Resumen','home'],
+  ['receive','Recibir QR','request'],
   ['requests','Solicitudes de cobro','request'],
   ['send','Enviar pago','send'],
-  ['scan','Escanear QR','scan'],
+  ['scan','Pagar con QR','scan'],
   ['transactions','Movimientos','activity'],
   ['wallet','Billetera','wallet'],
   ['business','Comercio','store'],
@@ -47,6 +49,7 @@ const state = {
   fundingBusy:false, fundingMessage:'', fundingError:'',
   virtualCard:null,cardLoading:false,cardIssueBusy:false,cardError:'',
   cardResolveId:'',cardResolveBusy:false,cardResolveError:'',resolvedCard:null,
+  requestBusy:false,
 };
 let toastTimer;
 let lastFocused = null;
@@ -199,7 +202,7 @@ function landing() {
     <section class="section" id="funciones"><div class="container">
       <div class="section-heading"><span class="kicker">Qué puedes hacer</span><h2>Todo lo importante, en un solo lugar.</h2><p>Herramientas pensadas para simplificar cobros y transferencias sin complicar la experiencia.</p></div>
       <div class="feature-grid">
-        <article class="card feature"><div class="feature-icon">${icon('request',26)}</div><h3>Solicita pagos</h3><p>Crea solicitudes de cobro con un importe, un concepto y un enlace o código QR compatible con Stellar.</p><a class="text-link" href="${state.user?'#/app/requests':'#/explore/requests'}">${state.user?'Ir a cobros':'Solicitar un pago'} ${icon('arrow',16)}</a></article>
+        <article class="card feature"><div class="feature-icon">${icon('request',26)}</div><h3>Solicita pagos</h3><p>Crea solicitudes de cobro con un importe, un concepto y un enlace o código QR compatible con Stellar.</p><a class="text-link" href="${state.user?'#/app/receive':'#/explore/receive'}">${state.user?'Ir a cobros':'Solicitar un pago'} ${icon('arrow',16)}</a></article>
         <article class="card feature"><div class="feature-icon">${icon('send',26)}</div><h3>Envía con control</h3><p>Prepara una transferencia y revisa sus detalles en una billetera compatible antes de autorizarla.</p><a class="text-link" href="${state.user?'#/app/send':'#/explore/send'}">${state.user?'Ir a envíos':'Conocer el producto'} ${icon('arrow',16)}</a></article>
         <article class="card feature"><div class="feature-icon">${icon('activity',26)}</div><h3>Verifica transacciones</h3><p>Consulta actividad y saldos publicados en Stellar Testnet; revisa operaciones confirmadas mediante su identificador.</p><a class="text-link" href="${state.user?'#/app/transactions':'#/explore/transactions'}">${state.user?'Ver movimientos':'Explorar AYNQORA'} ${icon('arrow',16)}</a></article>
       </div>
@@ -207,9 +210,9 @@ function landing() {
     <section class="section how-section" id="como-funciona"><div class="container">
       <div class="section-heading"><span class="kicker">Cómo funciona</span><h2>De la solicitud al comprobante.</h2><p>Un proceso directo para personas y negocios que quieren comprender cada operación.</p></div>
       <div class="how-grid">
-        <div class="how-step"><span class="how-num">01</span><div class="feature-icon">${icon('wallet',24)}</div><h3>Conecta tu billetera</h3><p>Vincula tu dirección pública para consultar saldos y preparar cobros con Stellar.</p></div>
-        <div class="how-step"><span class="how-num">02</span><div class="feature-icon">${icon('request',24)}</div><h3>Crea o prepara un pago</h3><p>Genera una solicitud o abre una operación para que tu billetera la autorice.</p></div>
-        <div class="how-step"><span class="how-num">03</span><div class="feature-icon">${icon('check',24)}</div><h3>Confirma en la red</h3><p>Verifica la transacción en Stellar y consulta sus datos comprobables.</p></div>
+        <div class="how-step"><div class="feature-icon">${icon('wallet',24)}</div><h3>Conecta tu billetera</h3><p>Vincula tu dirección pública para consultar saldos y preparar cobros con Stellar.</p></div>
+        <div class="how-step"><div class="feature-icon">${icon('request',24)}</div><h3>Crea o prepara un pago</h3><p>Genera una solicitud o abre una operación para que tu billetera la autorice.</p></div>
+        <div class="how-step"><div class="feature-icon">${icon('check',24)}</div><h3>Confirma en la red</h3><p>Verifica la transacción en Stellar y consulta sus datos comprobables.</p></div>
       </div>
     </div></section>
     <section class="section why-section"><div class="container"><div class="band"><div class="band-text"><span class="kicker">Transparencia desde el inicio</span><h2>Construida para una red abierta.</h2><p>AYNQORA conecta solicitudes, QR y movimientos con Stellar. Las transferencias habilitadas operan en Testnet, con activos sin valor monetario.</p></div><a class="btn btn-primary" href="${state.user?'#/app/overview':'#/explore/overview'}">${state.user?'Abrir panel':'Abrir AYNQORA'} ${icon('arrow',18)}</a></div></div></section>
@@ -271,7 +274,7 @@ function overview() {
   ${state.error ? `<div class="notice error status-banner">${icon('info')} ${e(state.error)}</div>`:''}
   <section class="account-hero">
     <div class="balance-hero"><p>${state.account?'Saldo de la cuenta':'Sin billetera vinculada'}</p><h2>${e(state.isLoading?'Consultando...':shown)}</h2><p style="margin-top:8px;position:relative;z-index:1">${state.account ? `Cuenta: ${e(shorten(state.account,9,7))}`:'Vincula una direcci&oacute;n p&uacute;blica para ver tus datos.'}</p><div class="hero-bottom"><a href="#/app/wallet" class="btn btn-primary btn-small">${icon('wallet',16)} ${state.account?'Administrar billetera':'Vincular billetera'}</a>${state.account?`<button class="btn btn-outline btn-small" data-action="copy" data-copy="${e(state.account)}">${icon('copy',14)} Copiar</button>`:''}</div></div>
-    <div class="actions-stack"><a href="#/app/requests" class="action-tile teal"><div class="action-copy"><span class="square">${icon('request',27)}</span><div><h3>Cobrar</h3><p>Crear solicitud de pago</p></div></div>${icon('arrow',21)}</a><a href="#/app/send" class="action-tile"><div class="action-copy"><span class="square">${icon('send',25)}</span><div><h3>Enviar</h3><p>Transferir con firma de tu billetera</p></div></div>${icon('arrow',20)}</a><a href="#/app/card" class="action-tile"><div class="action-copy"><span class="square">${icon('card',25)}</span><div><h3>Tarjeta virtual</h3><p>Tu identificador único para recibir pagos</p></div></div>${icon('arrow',20)}</a></div>
+    <div class="actions-stack"><a href="#/app/receive" class="action-tile teal"><div class="action-copy"><span class="square">${icon('request',27)}</span><div><h3>Cobrar</h3><p>Crear solicitud de pago</p></div></div>${icon('arrow',21)}</a><a href="#/app/scan" class="action-tile"><div class="action-copy"><span class="square">${icon('send',25)}</span><div><h3>Pagar con QR</h3><p>Escanear o abrir un pago</p></div></div>${icon('arrow',20)}</a><a href="#/app/card" class="action-tile"><div class="action-copy"><span class="square">${icon('card',25)}</span><div><h3>Tarjeta virtual</h3><p>Tu identificador único para recibir pagos</p></div></div>${icon('arrow',20)}</a></div>
   </section>
   <div class="summary-grid">
     <article class="card metric"><span class="metric-icon">${icon('wallet',24)}</span><div><p>Activos en cuenta</p><strong>${state.snapshot ? balances.length : '--'}</strong></div></article>
@@ -394,7 +397,7 @@ function virtualCardPage() {
       </div>
       <div class="ayn-card-display">
         <div class="ayn-card-visual ${card?'issued':'not-issued'}">
-          <div class="ayn-card-visual-head"><span class="ayn-card-wordmark">${icon('shield',26)} AYNQORA</span><span class="ayn-card-network">TESTNET</span></div>
+          <div class="ayn-card-visual-head"><span class="ayn-card-wordmark"><img class="ayn-card-brand-mark" src="./assets/aynqora-original-mark.png" width="42" height="40" alt="" /> AYNQORA</span><span class="ayn-card-network">TESTNET</span></div>
           <div class="ayn-card-visual-mid"><span>IDENTIFICADOR DE PAGO</span><strong>${card?e(formatVirtualCardId(card.public_id)):'AYN  ••••  ••••  ••••  ••••  ••••'}</strong></div>
           <div class="ayn-card-visual-bottom"><div><span>TITULAR</span><strong>${e(state.user?.email?state.user.email.split('@')[0].slice(0,22):'AYNQORA')}</strong></div><div><span>RED</span><strong>Stellar Testnet</strong></div></div>
           <div class="ayn-card-visual-decoration" aria-hidden="true"></div>
