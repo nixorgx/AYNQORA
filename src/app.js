@@ -47,7 +47,7 @@ let toastTimer;
 let lastFocused = null;
 
 function notify(message) {
-  toastNode.textContent = message;
+  toastNode.textContent = i18n(message, state.locale);
   toastNode.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastNode.classList.remove('show'), 3600);
