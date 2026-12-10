@@ -93,7 +93,7 @@ async function loadUserData() {
     if(state.account) void refreshAccount(state.account);
     void escrow.loadMerchant();
   } catch(err) {
-    if(state.user?.id===currentUser.id){state.error='No se pudo cargar la información privada: '+(err.message||'Error de base de datos');}
+    if(state.user?.id===currentUser.id){state.error=`${i18n('No se pudo cargar la información privada:',state.locale)} ${i18n(err.message||'Error de base de datos',state.locale)}`;}
   } finally {state.dataLoading=false;render();}
 }
 function forgetUserData() {
@@ -299,7 +299,7 @@ function overview() {
   ${paymentBanner()}
   ${state.error ? `<div class="notice error status-banner">${icon('info')} ${e(state.error)}</div>`:''}
   <section class="account-hero">
-    <div class="balance-hero"><p>${state.account?'Saldo de la cuenta':'Sin billetera vinculada'}</p><h2>${e(state.isLoading?'Consultando...':shown)}</h2><p style="margin-top:8px;position:relative;z-index:1">${state.account ? `Cuenta: ${e(shorten(state.account,9,7))}`:'Vincula una direcci&oacute;n p&uacute;blica para ver tus datos.'}</p><div class="hero-bottom"><a href="#/app/wallet" class="btn btn-primary btn-small">${icon('wallet',16)} ${state.account?'Administrar billetera':'Vincular billetera'}</a>${state.account?`<button class="btn btn-outline btn-small" data-action="copy" data-copy="${e(state.account)}">${icon('copy',14)} Copiar</button>`:''}</div></div>
+    <div class="balance-hero"><p>${state.account?'Saldo de la cuenta':'Sin billetera vinculada'}</p><h2>${e(state.isLoading?'Consultando...':shown)}</h2><p style="margin-top:8px;position:relative;z-index:1">${state.account ? `${i18n('Cuenta:',state.locale)} ${e(shorten(state.account,9,7))}`:'Vincula una direcci&oacute;n p&uacute;blica para ver tus datos.'}</p><div class="hero-bottom"><a href="#/app/wallet" class="btn btn-primary btn-small">${icon('wallet',16)} ${state.account?'Administrar billetera':'Vincular billetera'}</a>${state.account?`<button class="btn btn-outline btn-small" data-action="copy" data-copy="${e(state.account)}">${icon('copy',14)} Copiar</button>`:''}</div></div>
     <div class="actions-stack"><a href="#/app/charge" class="action-tile teal"><div class="action-copy"><span class="square">${icon('request',27)}</span><div><h3>Cobrar</h3><p>Crear solicitud de pago</p></div></div>${icon('arrow',21)}</a><a href="#/app/send" class="action-tile"><div class="action-copy"><span class="square">${icon('send',25)}</span><div><h3>Enviar</h3><p>Transferir con firma de tu billetera</p></div></div>${icon('arrow',20)}</a></div>
   </section>
   <div class="summary-grid">
@@ -350,7 +350,7 @@ function requests() {
         <button class="btn btn-primary full" type="submit" ${!state.account||needsVerifiedWallet()?'disabled':''}>${icon('plus',18)} <span data-direct-only>Crear solicitud de cobro</span><span data-escrow-only>Crear cobro con garantía</span></button>
       </form>
     </div>
-    <div class="card panel"><div class="card-head"><h3>Mis solicitudes</h3><span class="tag gray">${list.length} registradas</span></div>
+    <div class="card panel"><div class="card-head"><h3>Mis solicitudes</h3><span class="tag gray">${e(i18n(`${list.length} registradas`,state.locale))}</span></div>
       ${list.length?`<div class="request-list">${list.slice(0,15).map(r=>`<article class="request-item${isExpiredPending(r)?' expired':''}" style="border:1px solid var(--line);border-radius:16px"><div>${requestTag(r,'Pago verificado')}<h3>${e(formatAmount(r.amount,2,7,state.locale))} ${e(r.assetCode)}</h3><p>${e(r.concept||'Solicitud de pago')}<br>${e(formatDate(r.createdAt,state.locale))}${expiryLine(r)}</p></div><div class="request-actions"><button class="btn btn-outline btn-small" data-action="details" data-id="${e(r.id)}">${icon('external',14)} Ver</button>${state.demo?'':`<button class="btn btn-outline btn-small" data-action="share" data-id="${e(r.id)}">${icon('send',14)} Compartir enlace</button>`}<button class="btn btn-soft btn-small" data-action="verify" data-id="${e(r.id)}" ${state.isVerifying===r.id?'disabled':''}>${state.isVerifying===r.id?'<span class="loader"></span>':icon('refresh',14)} Verificar</button></div></article>`).join('')}</div>`:empty(state.demo?'Crea una solicitud; se guardará en este navegador.':'Crea una solicitud y quedará guardada de forma privada en tu cuenta.','Sin solicitudes todav\u00eda')}
     </div>
   </div>
@@ -465,7 +465,7 @@ function walletPage() {
         ${state.error?`<div class="notice error" style="margin-top:20px">${icon('info',17)} ${e(state.error)}</div>`:''}
       </div>
       <div class="card panel"><div class="card-head"><h3>Activos disponibles</h3><span class="tag">Testnet</span></div>
-        ${balances.length?`<div class="asset-grid">${balances.map(b=>`<div class="asset"><span>${e(b.code)}${b.issuer?' &middot; activo emitido':''}</span><strong>${e(formatAmount(b.amount,2,7,state.locale))}</strong>${b.issuer?`<span title="${e(b.issuer)}">Emisor: ${e(shorten(b.issuer,5,5))}</span>`:'<span>Activo nativo de Stellar</span>'}</div>`).join('')}</div>`:empty('Vincula una cuenta activa para mostrar saldos consultados en vivo.','Sin balances consultados')}
+        ${balances.length?`<div class="asset-grid">${balances.map(b=>`<div class="asset"><span>${e(b.code)}${b.issuer?` &middot; <span>${i18n('activo emitido',state.locale)}</span>`:''}</span><strong>${e(formatAmount(b.amount,2,7,state.locale))}</strong>${b.issuer?`<span title="${e(b.issuer)}">Emisor: ${e(shorten(b.issuer,5,5))}</span>`:'<span>Activo nativo de Stellar</span>'}</div>`).join('')}</div>`:empty('Vincula una cuenta activa para mostrar saldos consultados en vivo.','Sin balances consultados')}
         <div class="notice" style="margin-top:15px">${icon('shield',20)} La clave p&uacute;blica permite ver informaci&oacute;n de la cuenta, pero nunca autoriza por s&iacute; sola a mover sus fondos.</div>
       </div>
     </div>
