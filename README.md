@@ -24,7 +24,7 @@ AYNQORA combines wallet connection, signed Stellar transactions, SEP-7 payment r
 | Pay by card ID | `#/pay/AYN-...` or `#/app/send` | Public card-ID lookup resolves only a Stellar Testnet destination; users enter an amount and authorize with Varial |
 | Send XLM | `#/app/send` | Stellar **Testnet** only; Varial signs on user device; network success required |
 | Payment request + QR | `#/app/requests` | SEP-7/Testnet invoices, PostgreSQL owner-scoped storage |
-| Scan QR | `#/app/scan` | Camera, QR image import or SEP-7 link; local image processing and transaction review |
+| Scan QR | `#/app/scan` | Camera, QR image import, SEP-7 link or virtual-card payment QR; local image processing and transaction review |
 | Transactions | `#/app/transactions` | Verified, public Stellar Testnet ledger history |
 | Business | `#/app/business` | Merchant identity and transaction reconciliation records |
 | Explore without signing in | `#/explore/overview` | Public Testnet tools; account/address/invoice preferences remain in current browser only |
