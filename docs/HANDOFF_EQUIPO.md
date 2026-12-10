@@ -1,5 +1,5 @@
 # AYNQORA — Traspaso para el equipo
-**Estado a 9 de diciembre de 2026 · versión 0.5 · rama main**
+**Estado a 9 de diciembre de 2026 · versión 0.6 · rama main**
 
 ## Accesos y fuentes de verdad
 - Repositorio: https://github.com/nixorgx/AYNQORA (rama principal: `main`).
@@ -15,9 +15,11 @@
 - Billeteras de dirección pública/watch-only y conexión externa Varial; transferencias **Stellar Testnet** firmadas por el titular previstas en el frontend.
 - Solicitudes de cobro en XLM y enlaces/QR SEP-7; lectura de cámara o imagen; historial de Horizon.
 - Siete tablas PostgreSQL con RLS, Edge Function `verify-payment` y RPC confirm-only con permisos de servicio.
+- Activación inicial de cuentas nuevas Stellar Testnet mediante Friendbot, con servidor que comprueba sesión Supabase, dirección vinculada y estado previo en Horizon. El servicio no recarga cuentas activas.
 - Inspección de cuentas Stellar **Mainnet solo lectura**. No se admiten pagos de valor real, banca/fiat ni custodia.
 
 ## Lo que el equipo debe cerrar antes de la demostración
+- [ ] **Alta de billetera nueva:** verificar desde la web de producción con un usuario real, dirección pública de Varial sin activar, botón Solicitar XLM gratis, confirmación por Horizon y saldo actualizado. Comprobar rechazo sin sesión, otras direcciones, fallos Friendbot y cuenta ya activa.
 - [ ] **Pago real end-to-end en Testnet:** dos usuarios con cuentas y billeteras financiadas; crear solicitud, escanear QR, firmar en Varial, enviar, esperar confirmación de red y mostrar hash en Stellar Explorer.
 - [ ] **Cobro y conciliación:** probar que la factura queda `paid` solo si se valida su memo, cantidad, activo, dirección, hash y ventana temporal por `verify-payment`; probar hash inválido, duplicado, vencimiento y errores de Horizon.
 - [ ] **Datos aislados:** dos cuentas Supabase distintas; comprobar que una no puede leer/modificar las billeteras, comercios y cobros privados de la otra. Cerrar sesión e iniciar de nuevo para comprobar persistencia.
