@@ -8,6 +8,7 @@ import { createDataService } from './data.js';
 import { createGuestStore } from './demo-store.js';
 import { connectTestnetWallet, sendTestnetPayment } from './wallet.js';
 import { createVirtualCardService, isVirtualCardId, formatVirtualCardId, virtualCardPayUrl, parseVirtualCardQr } from './virtual-card.js';
+import { CARD_THEMES, isCardTheme, normalizeCardTheme, cardThemeInfo } from './card-themes.js';
 import { requestTestnetFunding, waitForTestnetAccount } from './funding.js';
 import { parseTestnetPaymentUri } from './qr.js';
 import { walletPaymentUrl, parseWalletPaymentQr, receiveQrPayload, safeQrFilename } from './qr-flow.js';
@@ -47,7 +48,7 @@ const state = {
   user:null, authStatus:auth.available?'checking':(auth.configured?'unavailable':'unconfigured'),
   authBusy:false, authError:'', authInfo:'', returnTo:'overview', recovering:false,
   fundingBusy:false, fundingMessage:'', fundingError:'',
-  virtualCard:null,cardLoading:false,cardIssueBusy:false,cardError:'',
+  virtualCard:null,cardLoading:false,cardIssueBusy:false,cardError:'',cardTheme:'original',cardThemeBusy:false,
   cardResolveId:'',cardResolveBusy:false,cardResolveError:'',resolvedCard:null,
   requestBusy:false,
 };
@@ -64,7 +65,7 @@ function notify(message) {
 async function loadVirtualCard(user) {
   try {
     const card = await cards.getCard(user.id);
-    if(state.user?.id===user.id && !state.demo) {state.virtualCard=card;state.cardError='';}
+    if(state.user?.id===user.id && !state.demo) {state.virtualCard=card;state.cardTheme=normalizeCardTheme(card?.theme);state.cardError='';}
   } catch(err) {
     if(state.user?.id===user.id && !state.demo) state.cardError=err?.message||'No se pudo cargar tu tarjeta.';
   } finally {
@@ -73,18 +74,42 @@ async function loadVirtualCard(user) {
 }
 async function issueVirtualCard() {
   if(!state.user || state.demo || state.cardLoading || state.cardIssueBusy || state.virtualCard || !isPublicKey(state.account))return;
-  const userId=state.user.id,address=state.account;
+  const userId=state.user.id,address=state.account,theme=normalizeCardTheme(state.cardTheme);
   if(!confirm('La tarjeta será única para esta cuenta y quedará vinculada permanentemente a la dirección Stellar seleccionada. ¿Quieres emitirla?'))return;
   state.cardIssueBusy=true;state.cardError='';render();
   try {
-    const card=await cards.issueCard(userId,address);
+    const card=await cards.issueCard(userId,address,theme);
     if(state.user?.id===userId && !state.demo) {
-      state.virtualCard=card;
+      state.virtualCard=card;state.cardTheme=normalizeCardTheme(card.theme);
       notify('Tu tarjeta virtual está lista. Puedes compartir su identificador público.');
     }
   }catch(err){
     if(state.user?.id===userId && !state.demo)state.cardError=err?.message||'No se pudo emitir la tarjeta.';
   }finally {state.cardIssueBusy=false;render();}
+}
+async function selectCardTheme(theme) {
+  if(!isCardTheme(theme)||state.cardThemeBusy||state.cardLoading)return;
+  if(state.cardTheme===theme)return;
+  const previous=state.cardTheme;
+  const userId=state.user?.id;
+  const originalCard=state.virtualCard;
+  state.cardTheme=theme;state.cardError='';
+  if(!originalCard||state.demo||!userId){render();return;}
+  state.cardThemeBusy=true;render();
+  try{
+    const updated=await cards.updateCardTheme(userId,theme);
+    if(state.user?.id!==userId||state.virtualCard?.public_id!==originalCard.public_id)return;
+    if(updated.public_id!==originalCard.public_id||updated.wallet_address!==originalCard.wallet_address){
+      throw new Error('No se pudo verificar la identidad de la tarjeta.');
+    }
+    state.virtualCard=updated;
+    notify('Diseño guardado. Tu AYNQORA ID sigue siendo el mismo.');
+  }catch(err){
+    if(state.user?.id===userId&&state.virtualCard?.public_id===originalCard.public_id){
+      state.cardTheme=previous;
+      state.cardError=err?.message||'No se pudo guardar tu diseño.';
+    }
+  }finally{state.cardThemeBusy=false;render();}
 }
 async function loadPublicCardLink() {
   const hash=String(location.hash||'');
@@ -130,7 +155,7 @@ function forgetUserData() {
   state.account = ''; state.requests = []; state.snapshot = null;
   state.error = ''; state.sendUri = ''; state.activeRequest = null; state.business=null; state.sendConfirmed=null;
   state.fundingBusy=false;state.fundingMessage='';state.fundingError='';state.requestBusy=false;
-  state.virtualCard=null;state.cardLoading=false;state.cardIssueBusy=false;state.cardError='';
+  state.virtualCard=null;state.cardLoading=false;state.cardIssueBusy=false;state.cardError='';state.cardTheme='original';state.cardThemeBusy=false;
 }
 function assignUser(user) {
   if (user && state.user?.id === user.id) { state.authStatus='authenticated'; return; }
@@ -824,6 +849,7 @@ document.addEventListener('click',async event => {
   if (action==='wallet-connect') {await connectWallet();return;}
   if (action==='fund-testnet') {await fundTestnetAccount();return;}
   if (action==='issue-virtual-card') {await issueVirtualCard();return;}
+  if (action==='choose-card-theme') {await selectCardTheme(button.dataset.theme);return;}
   if (action==='resolve-send-card') {
     const id=String(document.querySelector('#send-card-id')?.value||'').trim().toUpperCase();
     try {
