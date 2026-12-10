@@ -337,15 +337,36 @@ function sendPage() {
   </div>`;
 }
 function scanPage() {
-  return `${pageHeader('Códigos QR','Escanear un pago','Lee un QR SEP-7 o una tarjeta AYNQORA mediante cámara, imagen o enlace; revisa los datos antes de pagar.')}
-  ${statusNote()}<div class="card form-panel narrow">
-  <div class="card-head"><h3>Leer solicitud Stellar</h3><span class="tag">Solo Testnet</span></div>
-  <p class="tiny" style="margin-bottom:20px">La cámara se activa únicamente al pulsar el botón; no se envían imágenes a ningún servidor.</p>
-  <div class="form-buttons" style="margin:0 0 20px"><button class="btn btn-outline" data-action="start-camera">${icon('scan',18)} Activar cámara</button><button class="btn btn-soft" data-action="stop-camera">Detener cámara</button></div>
-  <video id="qr-video" autoplay muted playsinline style="display:${state.scanning?'block':'none'};width:min(100%,440px);border-radius:16px;margin-bottom:20px"></video>
-  <form id="qr-import-form" class="auth-form"><div class="field"><label for="qr-file">Importar imagen QR</label><input type="file" name="image" id="qr-file" accept="image/png,image/jpeg,image/webp" /></div>
-  <div class="field"><label for="qr-text">O pegar el enlace SEP-7 o de la tarjeta</label><textarea name="uri" id="qr-text" rows="3" placeholder="web+stellar:pay?... o https://aynqora.vercel.app/#/pay/..." maxlength="2048"></textarea></div>
-  <button class="btn btn-primary" type="submit">${icon('scan',18)} Revisar solicitud</button></form>
+  return `${pageHeader('Pagos','Pagar con QR','Escanea una tarjeta AYNQORA o un QR Stellar SEP-7. Revisarás los datos antes de autorizar cualquier envío.')}
+  ${statusNote()}
+  <div class="qr-pay-layout">
+    <section class="card panel qr-scan-panel">
+      <div class="qr-scan-icon">${icon('scan',31)}</div>
+      <span class="kicker">Escaneo rápido</span><h2>Apunta la cámara al código</h2>
+      <p class="tiny">La lectura comienza después de aceptar el permiso de cámara. No enviamos imágenes a un servidor.</p>
+      <div class="qr-scan-controls">
+        <button type="button" class="btn btn-primary" data-action="start-camera" ${state.scanning?'disabled':''}>${icon('scan',18)} ${state.scanning?'Escaneando...':'Activar cámara'}</button>
+        <button type="button" class="btn btn-outline" data-action="stop-camera" ${!state.scanning?'disabled':''}>Detener</button>
+      </div>
+      <video id="qr-video" autoplay muted playsinline style="display:${state.scanning?'block':'none'};width:100%;max-width:470px;border-radius:16px;margin-top:15px"></video>
+      <p class="tiny">AYNQORA reconoce identificadores de tarjeta, enlaces de billetera y solicitudes SEP-7 de Testnet.</p>
+    </section>
+    <section class="card panel qr-input-panel">
+      <span class="kicker">Otras formas de pagar</span><h2>Importar o pegar</h2>
+      <form id="qr-import-form" class="qr-import-simple">
+        <div class="field">
+          <label for="qr-file">Seleccionar una imagen QR</label>
+          <input type="file" name="image" id="qr-file" accept="image/png,image/jpeg,image/webp"/>
+          <small>La imagen se lee directamente en tu dispositivo. Al seleccionarla se procesa automáticamente.</small>
+        </div>
+        <div class="field">
+          <label for="qr-text">Enlace o número AYNQORA</label>
+          <textarea name="uri" id="qr-text" rows="2" placeholder="AYN-... o web+stellar:pay?..." maxlength="2048" autocomplete="off"></textarea>
+        </div>
+        <button class="btn btn-outline" type="submit">${icon('search',17)} Buscar destinatario</button>
+      </form>
+      <p class="tiny">Verifica el destino, el importe y la red. La firma en Varial sigue siendo obligatoria para enviar XLM.</p>
+    </section>
   </div>`;
 }
 function transactions() {
@@ -451,7 +472,7 @@ function virtualCardPage() {
         ${state.demo?`<div class="notice">${icon('info',18)} Inicia sesión para obtener una tarjeta virtual permanente.</div><a class="btn btn-primary" href="#/login">Iniciar sesión</a>`
           :state.cardLoading?`<div class="notice"><span class="loader"></span> Consultando la tarjeta de tu cuenta...</div>`
           :card?`<div class="notice">${icon('check',18)} Esta tarjeta ya fue emitida. El identificador es permanente y el botón de emisión no vuelve a estar disponible.</div>
-              <div class="ayn-card-actions"><button class="btn btn-outline" data-action="copy" data-copy="${e(card.public_id)}">${icon('copy',17)} Copiar número</button><button class="btn btn-outline" data-action="copy" data-copy="${e(shareUrl)}">${icon('link',17)} Copiar enlace de pago</button></div>
+              <div class="ayn-card-actions"><a class="btn btn-primary" href="${workspaceUrl('receive')}">${icon('request',17)} Recibir pago</a><button class="btn btn-outline" data-action="copy" data-copy="${e(card.public_id)}">${icon('copy',17)} Copiar ID</button><button class="btn btn-outline" data-action="share-qr" data-payload="${e(shareUrl)}">${icon('send',17)} Compartir</button><button class="btn btn-outline" data-action="download-qr" data-qr-target="ayn-virtual-card-qr" data-qr-name="${safeQrFilename('card')}">${icon('external',17)} Descargar QR</button></div>
               <div class="ayn-card-linked"><span>Destino de los pagos</span><code>${e(card.wallet_address)}</code></div>
               <p class="tiny">La dirección se fijó al emitir la tarjeta. Si cambias de billetera en el panel, esta tarjeta seguirá recibiendo en su dirección original.</p>`
           :!state.account?`<div class="notice warning">${icon('info',18)} Antes de emitirla debes vincular tu dirección pública Stellar Testnet.</div><a href="#/app/wallet" class="btn btn-primary">Vincular billetera</a>`
@@ -543,7 +564,7 @@ function modal() {
       <div class="qr" id="request-qr" aria-label="Codigo QR de solicitud SEP-7"><p class="tiny" style="text-align:center">Preparando QR...</p></div>
       <div class="details"><div><span>Concepto</span><strong>${e(r.concept||'Cobro')}</strong></div><div><span>Red</span><strong>Stellar Testnet</strong></div><div><span>Estado</span><strong>${r.status==='paid'?'Verificado':'Pendiente de verificar'}</strong></div><div><span>Referencia</span><strong class="memo">${e(r.memo)}</strong></div></div>
       ${r.hash?`<a class="text-link" style="margin-top:13px" href="${explorerTx(r.hash)}" target="_blank" rel="noopener noreferrer">Ver transacci&oacute;n confirmada ${icon('external',15)}</a>`:''}
-      <div class="form-buttons"><button class="btn btn-primary" data-action="copy" data-copy="${e(uri)}">${icon('copy',16)} Copiar enlace SEP-7</button><button class="btn btn-outline" data-action="verify" data-id="${e(r.id)}">${icon('refresh',16)} Verificar</button></div>
+      <div class="form-buttons"><button class="btn btn-primary" data-action="share-qr" data-payload="${e(uri)}">${icon('send',16)} Compartir QR</button><button class="btn btn-outline" data-action="download-qr" data-qr-target="request-qr" data-qr-name="${safeQrFilename('charge')}">${icon('external',16)} Descargar QR</button><button class="btn btn-soft" data-action="copy" data-copy="${e(uri)}">${icon('copy',16)} Copiar enlace</button><button class="btn btn-outline" data-action="verify" data-id="${e(r.id)}">${icon('refresh',16)} Verificar</button></div>
       <p class="tiny" style="margin-top:15px">${state.demo?'QR SEP-7 para Stellar Testnet. El estado verificado se conserva únicamente en este navegador.':'QR SEP-7 en Stellar Testnet. Comprueba la recepción con Verificar; el servidor valida la operación antes de confirmarla.'}</p>
     </section></div>`;
 }
@@ -686,14 +707,17 @@ async function stopCamera() {
   state.scanning=false;
 }
 async function processQrContent(content) {
-  const cardId=parseVirtualCardQr(content,location.origin);
+  const value=String(content||'').trim();
+  const cardId=parseVirtualCardQr(value.startsWith('ayn-')?value.toUpperCase():value,location.origin);
   if(cardId) {
     await stopCamera();
     location.hash='#/pay/'+cardId;
     notify('Tarjeta AYNQORA detectada. Revisa el destinatario e introduce el importe.');
     return;
   }
-  const p=parseTestnetPaymentUri(content);
+  const walletAddress=parseWalletPaymentQr(value,location.origin);
+  if(walletAddress){await stopCamera();location.hash='#/pay-wallet/'+walletAddress;notify('QR de billetera detectado. Comprueba el destinatario e introduce el importe.');return;}
+  const p=parseTestnetPaymentUri(value);
   await stopCamera();state.sendDestination=p.destination;state.sendAmount=p.amount;
   state.sendMemo=p.memo;state.sendUri=makePaymentUri({address:p.destination,amount:p.amount,memo:p.memo});
   location.hash=workspaceUrl('send');notify('Solicitud leída. Revisa los datos y autoriza el pago cuando estés conforme.');
