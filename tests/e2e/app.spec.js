@@ -73,6 +73,133 @@ test.describe('AYNQORA E2E', () => {
     });
   });
 
+  test('el badge TESTNET es visible y accesible en la landing y en el panel', async ({ page }) => {
+    for (const route of ['/', '/#/login', '/#/explore/overview']) {
+      await page.goto(route);
+      const badge = page.locator('.site-header .testnet-badge');
+      await expect(badge).toBeVisible();
+      await expect(badge).toContainText('TESTNET');
+      await expect(badge.locator('.sr-only')).toContainText('los activos no tienen valor monetario');
+    }
+    await page.locator('#language-select').selectOption('en');
+    await expect(page.locator('.site-header .testnet-badge .sr-only')).toContainText('assets have no monetary value');
+  });
+
+  test.describe('guía de primeros pasos (modo explore)', () => {
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript((address) => {
+        if (!localStorage.getItem('aynqora.testnet.workspace.v1')) {
+          localStorage.setItem('aynqora.testnet.workspace.v1', JSON.stringify({ address, requests: [], business: null }));
+        }
+      }, TEST_ADDRESS);
+    });
+
+    test('deriva los pasos del estado real, se puede omitir y reabrir, y recuerda la elección', async ({ page }) => {
+      await page.goto('/#/explore/overview');
+      const guide = page.locator('section.onboarding');
+      await expect(guide).toBeVisible();
+      await expect(guide.getByRole('heading', { level: 2 })).toContainText('3 pasos');
+      // Billetera ya vinculada y sin verificación en explore -> paso 1 hecho; la cuenta no existe (Horizon 404) -> paso 2 en curso.
+      await expect(guide.locator('.ob-step.is-done')).toHaveCount(1);
+      await expect(guide.locator('.ob-step[aria-current="step"]')).toContainText('Activa tu cuenta');
+      await expect(guide.getByText('1 de 3 pasos')).toBeVisible();
+
+      await guide.getByRole('button', { name: 'Omitir guía' }).click();
+      await expect(guide).toHaveCount(0);
+      await page.reload();
+      await expect(page.getByRole('button', { name: 'Guía de inicio' })).toBeVisible();
+      await expect(page.locator('section.onboarding')).toHaveCount(0);
+
+      await page.getByRole('button', { name: 'Guía de inicio' }).click();
+      await expect(page.locator('section.onboarding')).toBeVisible();
+    });
+  });
+
+  test.describe('Cobrar (punto de venta, modo explore)', () => {
+    test.beforeEach(async ({ page }) => {
+      await page.addInitScript((address) => {
+        localStorage.setItem('aynqora.testnet.workspace.v1', JSON.stringify({ address, requests: [], business: null }));
+        window.__streams = [];
+        window.EventSource = class {
+          constructor(url) { this.url = url; window.__streams.push(this); }
+          close() { this.closed = true; }
+        };
+      }, TEST_ADDRESS);
+    });
+
+    test('el teclado en pantalla y el físico escriben el monto', async ({ page }) => {
+      await page.goto('/#/explore/charge');
+      const amount = page.locator('#pos-amount');
+      await expect(amount).toHaveText('0');
+      await expect(page.getByRole('button', { name: 'Generar QR' })).toBeDisabled();
+      await page.getByRole('button', { name: '1', exact: true }).click();
+      await page.getByRole('button', { name: '2', exact: true }).click();
+      await page.keyboard.press('.');
+      await page.keyboard.press('5');
+      await expect(amount).toHaveText('12.5');
+      await page.keyboard.press('Backspace');
+      await page.keyboard.press('Backspace');
+      await expect(amount).toHaveText('12');
+      await page.getByRole('button', { name: 'Borrar todo' }).click();
+      await expect(amount).toHaveText('0');
+      await expect(page.getByRole('group', { name: 'Teclado numérico' })).toBeVisible();
+    });
+
+    test('genera el QR a pantalla completa y confirma al detectar el pago', async ({ page }) => {
+      const hash = 'c'.repeat(64);
+      let memo = '';
+      await page.route(`https://horizon-testnet.stellar.org/transactions/${hash}`, (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ hash, successful: true, memo_type: 'text', memo, created_at: new Date().toISOString() }) }));
+      await page.route(`https://horizon-testnet.stellar.org/transactions/${hash}/operations?limit=200`, (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ _embedded: { records: [{ type: 'payment', to: TEST_ADDRESS, asset_type: 'native', amount: '12.5' }] } }) }));
+
+      await page.goto('/#/explore/charge');
+      for (const key of ['1', '2', '.', '5']) await page.keyboard.press(key);
+      await page.getByRole('button', { name: 'Generar QR' }).click();
+
+      const overlay = page.getByRole('dialog', { name: /12,50|12\.50/ });
+      await expect(overlay).toBeVisible();
+      await expect(overlay).toBeFocused();
+      await expect(overlay.getByText('Esperando el pago...')).toBeVisible();
+      memo = (await overlay.locator('.pos-reference strong').textContent()).trim();
+      expect(memo).toMatch(/^AQ[A-Z0-9]{1,17}$/);
+
+      // El campo manual queda secundario, dentro del plegable.
+      const help = overlay.locator('details.pos-help');
+      await expect(help).not.toHaveAttribute('open', '');
+      await expect(overlay.locator('#pos-hash')).toBeHidden();
+
+      // Payment-watcher: llega el evento del stream de Horizon.
+      await expect.poll(() => page.evaluate(() => window.__streams.length)).toBeGreaterThan(0);
+      await page.evaluate(({ hash, address }) => {
+        window.__streams.at(-1).onmessage({ data: JSON.stringify({ type: 'payment', id: '1', paging_token: '1', to: address, from: address, amount: '12.5', asset_type: 'native', transaction_hash: hash }) });
+      }, { hash, address: TEST_ADDRESS });
+
+      const paid = page.getByRole('dialog', { name: /Pago recibido/ });
+      await expect(paid).toBeVisible();
+      await expect(paid.locator('.pos-paid-amount')).toContainText('XLM');
+      await expect(paid.getByRole('link', { name: /Ver comprobante/ })).toBeVisible();
+
+      await paid.getByRole('button', { name: 'Nuevo cobro' }).click();
+      await expect(page.locator('#pos-overlay')).toHaveCount(0);
+      await expect(page.locator('#pos-amount')).toHaveText('0');
+    });
+
+    test('el plegable "¿Problemas con el pago?" ofrece el hash manual', async ({ page }) => {
+      await page.goto('/#/explore/charge');
+      await page.keyboard.press('3');
+      await page.getByRole('button', { name: 'Generar QR' }).click();
+      const overlay = page.locator('#pos-overlay');
+      await overlay.getByText('¿Problemas con el pago?').click();
+      await expect(overlay.locator('#pos-hash')).toBeVisible();
+      await overlay.locator('#pos-hash').fill('abc');
+      await overlay.getByRole('button', { name: 'Verificar pago' }).click();
+      await expect(page.locator('#toast')).toContainText('Hash de transacción inválido');
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#pos-overlay')).toHaveCount(0);
+    });
+  });
+
   test('el cambio de idioma traduce la interfaz', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('html')).toHaveAttribute('lang', 'es');
@@ -90,7 +217,7 @@ test.describe('AYNQORA E2E', () => {
   test.describe('responsive 375px', () => {
     test.use({ viewport: { width: 375, height: 812 } });
 
-    const routes = ['/', '/#/login', '/#/explore/overview', '/#/explore/requests'];
+    const routes = ['/', '/#/login', '/#/explore/overview', '/#/explore/requests', '/#/explore/charge'];
     for (const route of routes) {
       test(`sin overflow horizontal en ${route}`, async ({ page }) => {
         await page.goto(route);
