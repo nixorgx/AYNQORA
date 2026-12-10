@@ -3,6 +3,7 @@
 // Decisions approved in docs/TRUSTLESS_WORK_PLAN.md: TW API v2 beta, single-release with ONE milestone,
 // payer deploys and funds, manual arbitration from the TW backoffice (no resolve/withdraw here),
 // Testnet USDC only, platform fee 0 %.
+import { Asset, Networks } from '@stellar/stellar-sdk';
 import { isOwnershipKey, isUuid, isValidStellarPublicKey } from './wallet-ownership.js';
 
 // Same issuer as src/utils.js USDC_TESTNET_ISSUER (Circle USDC on Testnet); a test asserts they stay equal.
@@ -38,8 +39,9 @@ export const TRANSITIONS = Object.freeze({
 const API_KEY_PATTERN = /^[\x21-\x7e]{16,512}$/;
 const CONTRACT_PATTERN = /^C[A-Z2-7]{55}$/;
 const DECIMAL_PATTERN = /^(?:0|[1-9]\d{0,9})(?:\.\d{1,7})?$/;
-// Control characters (C0, DEL, C1) and bidi overrides are rejected in free text sent on-chain.
-const UNSAFE_TEXT = /[\u0000-\u001f\u007f-\u009f‪-‮⁦-⁩]/;
+// Control characters (C0, DEL, C1), zero-width and bidi marks, line/paragraph separators and BOM are rejected.
+const UNSAFE_RANGES = [[0x00, 0x1f], [0x7f, 0x9f], [0x200b, 0x200f], [0x2028, 0x2029], [0x202a, 0x202e], [0x2066, 0x2069], [0xfeff, 0xfeff]];
+const UNSAFE_TEXT = new RegExp('[' + UNSAFE_RANGES.map(([a, b]) => String.fromCharCode(a) + '-' + String.fromCharCode(b)).join('') + ']', 'u');
 
 export function isTransitionAllowed(from, to) {
   if (from === to) return STATUSES.includes(from);
@@ -96,7 +98,35 @@ export function escrowConfig(env = process.env) {
   if (new Set([platform, admin, resolver]).size !== 3) return { enabled: false, reason: 'overlapping_roles' };
   const issuer = String(env.USDC_ISSUER || USDC_TESTNET_ISSUER).trim();
   if (!isValidStellarPublicKey(issuer)) return { enabled: false, reason: 'invalid_usdc_issuer' };
-  return { enabled: true, apiKey, baseUrl, platform, admin, resolver, issuer, feePct: PLATFORM_FEE_PCT };
+  // Allowlist of TW factory contracts a deploy may invoke (not documented by TW: [a confirmar]). Required: fail closed.
+  const factories = splitList(env.AYNQORA_ESCROW_FACTORY_CONTRACTS);
+  if (!factories.length || !factories.every(isContractId)) return { enabled: false, reason: 'invalid_factory_allowlist' };
+  // Optional allowlist of escrow WASM hashes (hex). Empty = not enforced.
+  const wasmHashes = splitList(env.AYNQORA_ESCROW_WASM_HASHES).map(h => h.toLowerCase());
+  if (!wasmHashes.every(h => /^[a-f0-9]{64}$/.test(h))) return { enabled: false, reason: 'invalid_wasm_allowlist' };
+  return {
+    enabled: true, apiKey, baseUrl, platform, admin, resolver, issuer, feePct: PLATFORM_FEE_PCT,
+    usdcContract: new Asset(USDC_CODE, issuer).contractId(Networks.TESTNET), factories, wasmHashes,
+  };
+}
+
+function splitList(value) {
+  return String(value || '').split(',').map(item => item.trim()).filter(Boolean);
+}
+
+/** Roles AYNQORA expects on-chain for a row: the ones stored when the contract was linked, else the environment. */
+export function rowRoles(row, config) {
+  return {
+    platform: row.platform_address || config.platform,
+    admin: row.admin_address || config.admin,
+    resolver: row.resolver_address || config.resolver,
+  };
+}
+
+/** True when the roles stored in the row differ from the current environment (configuration drift, not tampering). */
+export function hasRoleDrift(row, config) {
+  const roles = rowRoles(row, config);
+  return roles.platform !== config.platform || roles.admin !== config.admin || roles.resolver !== config.resolver;
 }
 
 /** Validates the JSON body of /api/escrow-action. Returns { ok, value } or { ok: false }. */
@@ -142,7 +172,10 @@ export function checkRow(row, config) {
 export function authorizeAction({ action, userId, signer, row, config, now = Date.now(), merchantVerified }) {
   const base = checkRow(row, config);
   if (!base.ok) return base;
-  if (!merchantVerified) return { ok: false, status: 409, reason: 'merchant_unverified' };
+  // The merchant wallet must be verified when the merchant's address is put into roles (deploy) or signs (deliver).
+  // The migration also forbids unlinking a wallet that backs an open escrow (trigger ayn_wallet_escrow_guard).
+  if ((action === 'deploy' || action === 'deliver') && !merchantVerified) return { ok: false, status: 409, reason: 'merchant_unverified' };
+  if (action !== 'deploy' && hasRoleDrift(row, config)) return { ok: false, status: 409, reason: 'config_drift' };
   const isOwner = userId === row.user_id;
   const isPayer = Boolean(row.payer_user_id) && userId === row.payer_user_id && signer === row.payer_address;
   const deny = reason => ({ ok: false, status: 403, reason });
@@ -154,6 +187,7 @@ export function authorizeAction({ action, userId, signer, row, config, now = Dat
       if (!Number.isFinite(expiry) || expiry <= now) return { ok: false, status: 409, reason: 'expired' };
       if (isOwner) return deny('merchant_cannot_pay');
       if ([row.merchant_address, config.platform, config.admin, config.resolver].includes(signer)) return deny('signer_not_allowed');
+      if (row.expected_payer_address && signer !== row.expected_payer_address) return deny('not_expected_payer');
       return { ok: true };
     }
     case 'fund':
@@ -234,8 +268,13 @@ export function validateOnchainEscrow(onchain, { row, config, contractId, payer 
   if (!onchain || typeof onchain !== 'object') return { ok: false, reason: 'malformed' };
   if (onchain.contractId !== contractId) return { ok: false, reason: 'contract_mismatch' };
   if (onchain.engagementId !== row.id) return { ok: false, reason: 'engagement_mismatch' };
+  // On-chain the trustline is the USDC token contract (C...). The read API also returns `address` and `contractId`;
+  // which field carries the issuer G... is [a confirmar], so both forms are accepted, but a contractId, when present,
+  // must be the USDC SAC of the configured issuer.
   const trustline = onchain.trustline || {};
-  if (trustline.symbol !== USDC_CODE || trustline.address !== config.issuer) return { ok: false, reason: 'asset_mismatch' };
+  const addressOk = trustline.address === config.issuer || trustline.address === config.usdcContract;
+  const contractOk = !trustline.contractId || trustline.contractId === config.usdcContract;
+  if (trustline.symbol !== USDC_CODE || !addressOk || !contractOk) return { ok: false, reason: 'asset_mismatch' };
   const amount = numberToStroops(onchain.amount);
   if (amount === null || amount !== decimalToStroops(row.amount_text ?? row.amount)) return { ok: false, reason: 'amount_mismatch' };
   if (onchain.platformFee !== config.feePct) return { ok: false, reason: 'fee_mismatch' };
@@ -244,7 +283,9 @@ export function validateOnchainEscrow(onchain, { row, config, contractId, payer 
     return { ok: false, reason: 'merchant_roles_mismatch' };
   }
   if (!sameList(roles.approvers, [payer]) || !sameList(roles.releaseSigners, [payer])) return { ok: false, reason: 'payer_roles_mismatch' };
-  if (roles.platform !== config.platform || roles.admin !== config.admin || !sameList(roles.disputeResolvers, [config.resolver])) {
+  if (row.expected_payer_address && payer !== row.expected_payer_address) return { ok: false, reason: 'payer_roles_mismatch' };
+  const expected = rowRoles(row, config);
+  if (roles.platform !== expected.platform || roles.admin !== expected.admin || !sameList(roles.disputeResolvers, [expected.resolver])) {
     return { ok: false, reason: 'platform_roles_mismatch' };
   }
   if (roles.observers !== undefined && !sameList(roles.observers, [])) return { ok: false, reason: 'observers_present' };
@@ -262,6 +303,15 @@ export function validateOnchainEscrow(onchain, { row, config, contractId, payer 
  * Derives the AYNQORA status from a VALIDATED on-chain escrow, its on-chain balance (stroops) and whether a
  * funding transaction of this escrow was confirmed successful on Horizon.
  */
+/** Structured security log line. Never includes PII, secrets, XDRs or free text: only ids, reasons and hashes. */
+export function securityLog(event, fields = {}) {
+  const safe = {};
+  for (const [key, value] of Object.entries(fields)) {
+    if (typeof value === 'string' && /^[A-Za-z0-9_.:-]{1,80}$/.test(value)) safe[key] = value;
+  }
+  console.warn(JSON.stringify({ scope: 'escrow_security', event, ...safe }));
+}
+
 export function deriveStatus({ onchain, balance, amount, fundConfirmed }) {
   if (onchain.released) return 'released';
   if (onchain.dispute.resolved) return 'resolved';

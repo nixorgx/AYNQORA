@@ -19,12 +19,12 @@ Leyenda: **[confirmado]** = lo dice la documentación oficial o se comprobó con
 **Cambios respecto a las secciones 7–9:**
 - **El pagador necesita sesión de AYNQORA.** Todos los endpoints exigen el Bearer de Supabase (no hay pagador anónimo). El pagador queda vinculado (`payer_user_id` + `payer_address`) cuando el servidor valida en cadena el contrato desplegado; `fund` y `approve_release` exigen ese mismo usuario **y** esa misma dirección.
 - Variable `TRUSTLESS_WORK_API_URL` (no `TRUSTLESS_WORK_BASE_URL`). Sin `AYNQORA_ARBITER_USER_IDS` ni `AYNQORA_ESCROW_PLATFORM_FEE_PCT` (no hay panel de arbitraje y la comisión es fija en 0).
-- **Verificación del XDR en el servidor sin dependencias** (antes era fase 2): `api/_lib/stellar-xdr.js` decodifica el sobre, comprueba que la cuenta de origen sea el firmante esperado y que `sha256(networkId || sobre)` sea el `txHash` de TW; al enviar, exige el mismo cuerpo byte a byte y una firma ed25519 válida del firmante.
-- **Saldo en cadena** con `GET /escrow/single-release/v2/escrow-balances` (documentado como lectura directa de la cadena) en lugar de `/escrows/financial` (modelo de lectura, eventualmente consistente). `funded` exige además una transacción de fondeo de este escrow confirmada `successful` en Horizon con el pagador como origen.
+- **Inspección real del XDR en el servidor** (antes era fase 2) con `@stellar/stellar-sdk` 16.4.1 fijado (ver §0.1): una sola operación `invokeHostFunction`, contrato, función y argumentos iguales a la BD, árbol de autorización acotado, comisión máxima y validez ≤ 15 min. Al enviar, `api/_lib/stellar-xdr.js` exige el mismo cuerpo byte a byte y una firma ed25519 válida del firmante.
+- **Saldo leído de Soroban RPC** (simulación de `balance` del USDC SAC del emisor configurado), sin depender de Trustless Work. `funded` exige además una transacción de fondeo de este escrow verificada en Horizon: exitosa, del pagador, con una única operación cuyo `asset_balance_changes` es una transferencia de USDC del pagador al contrato por el importe exacto.
 - Sin `delete` del cliente: el comercio cancela un `draft` con la RPC `ayn_escrow_cancel`, que se niega si hay un despliegue en curso o enviado.
 - Si el contrato es válido pero la sincronización ve un retroceso (p. ej. saldo 0 estando `funded`) la transición no se aplica; solo avanza por la máquina de estados (`TRANSITIONS` en JS = `ayn_escrow_transition_allowed` en SQL, comprobado por un test).
 
-**Archivos:** `supabase/migrations/20261211030000_escrow.sql` (sin aplicar), `api/_lib/{trustless-work,escrow-rules,stellar-xdr,escrow-store,escrow-sync-core,escrow-http}.js`, `api/escrow-{action,submit,sync}.js`, métodos de escrow en `src/data.js`, pruebas `tests/{escrow-rules,trustless-work,escrow-api,escrow-data}.test.js`. Documentación operativa en `docs/SECURITY.md` («Escrow»).
+**Archivos:** `supabase/migrations/20261211030000_escrow.sql` (sin aplicar), `api/_lib/{trustless-work,escrow-rules,escrow-tx,stellar-xdr,soroban-balance,escrow-store,escrow-sync-core,escrow-http}.js`, `api/escrow-{action,submit,sync}.js`, métodos de escrow en `src/data.js`, pruebas `tests/{escrow-rules,escrow-tx,trustless-work,escrow-api,escrow-data}.test.js` y comprobaciones SQL locales en `supabase/tests/`. Documentación operativa en `docs/SECURITY.md` («Escrow»).
 
 **Verificación de la API (10 de diciembre de 2026, sin API key):**
 - Rutas que responden `401 AUTH_CREDENTIAL_MISSING` (existen): `POST /escrow/single-release/v2/{deploy, fund, change-milestone-status, approve-milestones, approve-and-release-milestones, dispute, release-funds, resolve-dispute, withdraw-remaining-funds, extend-ttl}`, `PUT /escrow/single-release/v2/update`, `POST /stellar/send-transaction`, `GET /escrow/single-release/v2/{contractId}`, `GET /escrows/{contractId}`, `GET /escrows/financial`.
@@ -32,6 +32,37 @@ Leyenda: **[confirmado]** = lo dice la documentación oficial o se comprobó con
 - `GET /escrow/single-release/v2/escrow-balances` responde 401, **pero eso no prueba que exista**: también encaja con `GET …/v2/{contractId}` (una ruta inventada como `…/v2/escrow-balance` también da 401). Está en la documentación oficial; **[a confirmar con key]**.
 - Cuerpos y respuestas tomados del OpenAPI embebido en la documentación v2: `DeployEscrowV2Dto`, `FundEscrowV2Dto`, `ChangeMilestoneStatusV2Dto`, `ApproveAndReleaseMilestonesV2Dto`, `DisputeEscrowV2Dto`, `UnsignedTransactionResponse {unsignedXdr, txHash, contractId?}`, `SendTransactionResponse {txHash, ledger, code?, contractId?, escrow?}`, `SingleReleaseV2EscrowResponse`, `EscrowBalanceResponse {address, balance, decimals}`. **Ninguna respuesta real se ha observado**: las pruebas usan fixtures escritos a partir de la documentación.
 - Resuelto por el catálogo de errores: `ESCROW_ADMIN_ADDRESS_OVERLAPS_WITH_OTHER_ROLE` confirma que **admin no puede coincidir con platform**; `ESCROW_MILESTONE_APPROVED_CANT_CHANGE_PROPERTIES` sugiere que `update` se bloquea tras una aprobación, pero no con saldo sin aprobar **[a confirmar]**.
+
+### 0.1 Revisión de seguridad independiente (2 HIGH, 5 MEDIUM) y correcciones
+
+- **H1 (XDR):** la primera versión solo comprobaba tipo de sobre, origen y hash, y el hash lo daba el propio TW, así que un TW malicioso podía hacer firmar cualquier cosa. Ahora `api/_lib/escrow-tx.js` parsea la transacción con el SDK y la compara con la BD acción por acción. Las pruebas cubren XDRs hostiles: SetOptions, AccountMerge, Payment extra, varias operaciones, fee-bump, timebounds ausentes o largos, importe distinto, transferencia autorizada a un tercero, credenciales de dirección y raíz de autorización distinta.
+- **H2:** antes de construir (`fund`, `approve_release`, `deliver`, `dispute`) y otra vez antes de enviar, el servidor vuelve a leer y validar el contrato contra los roles guardados en la fila. Si no coincide, marca `tampered` (evento y aviso a las dos partes) y responde 409.
+- **M1:** los intents se cuentan en BD antes de llamar a TW. `escrow-sync` queda limitado por usuario (30/min) y restringido a las partes, o al que intenta desplegar mientras el escrow sigue en `draft`/`awaiting_funding`.
+- **M2:** campo opcional `expected_payer_address` en el borrador; límite de intents por usuario **y** escrow; al vincular se recorren todos los despliegues enviados; el comercio puede cancelar si los intents vivos no son del pagador esperado.
+- **M3:** la verificación de la billetera del comercio se exige en `deploy` y `deliver`, y un trigger impide desvincular una billetera con escrows abiertos.
+- **M4:** roles guardados por fila; RPC de operador `ayn_escrow_operator_reset` (solo service_role, con nota y evento); `tampered` avisa al comercio y al pagador.
+- **M5:** saldo desde Soroban RPC y verificación en Horizon de la operación de fondeo (contrato e importe).
+- **LOW:** `id` fuera del grant de insert; filtro de texto ampliado (U+200B–U+200F, U+2028/2029, U+FEFF); logs de seguridad estructurados sin PII; límite de tamaño por streaming; mensaje claro cuando un intent se quema por un fallo de TW.
+
+**Confirmado en el código fuente público** (`Trustless-Work/trustlesswork-smart-contract-stellar`, rama `single-release-main-v2-cctp`, leído el 11-12-2026; **falta confirmar que beta.api despliega esta versión**):
+- Nombres y orden de argumentos: `tw_new_single_release_escrow(signer, wasm_hash, salt, init_fn, init_args, constructor_args)`, `fund_escrow(signer, expected_escrow, amount)`, `approve_and_release_milestones(signer, indices)`, `change_milestone_status(updates, service_provider)` y `dispute_escrow(signer, reason)`.
+- Comisión de Trustless Work: `TRUSTLESS_WORK_FEE_BPS = 30` (0,3 %).
+- `update_escrow` no puede cambiar admin ni platform, se rechaza en disputa y, con `FundedAmount > 0`, rechaza cualquier cambio de roles, importe, comisión o trustline.
+
+**Sigue sin confirmarse:**
+- La dirección de la fábrica, que es obligatoria en `AYNQORA_ESCROW_FACTORY_CONTRACTS`: sin ella la función queda desactivada.
+- El hash del WASM.
+- Si `initialize_escrow` aparece en el árbol de autorización del firmante (se tolera solo esa llamada exacta).
+- Los timebounds que pone TW: si superan 15 minutos, el servidor rechaza la transacción.
+- Si la versión desplegada bloquea `update` con saldo.
+
+**Hasta confirmarlo con Trustless Work, el modelo sirve solo para Testnet.** Las mitigaciones frente a admin y árbitro **no son suficientes** para dinero real. Se recomienda:
+- multisig 2 de 3 para cada uno de esos roles;
+- una política de arbitraje publicada;
+- un registro de las distributions de cada resolución;
+- avisar a ambas partes ante cualquier `update` o resolución.
+
+Detalle en `docs/SECURITY.md`.
 
 **Pendiente de confirmar con una key real:** que `trustline.address` del escrow leído sea el emisor `G…` (el servidor lo exige); que la cuenta de origen del XDR de cada acción sea el firmante (el servidor lo exige y rechaza lo contrario); la forma real de `escrow-balances` y `decimals = 7`; que las firmas de las billeteras (Freighter/xBull/etc.) no re-preparen la transacción (cambiaría el hash y el envío se rechazaría).
 
@@ -526,7 +557,7 @@ Todo texto nuevo pasa por `i18n()` en es/en/pt/fr, y `tests/i18n-keys.test.js` d
 - Si la API key generada en `backoffice.trustlesswork.com` sirve para `beta.api` o solo para v1. Tampoco se conocen la caducidad por defecto ni los roles de la key.
 - Los límites de peticiones v2 no están documentados. Las cabeceras indican 60 por minuto por key y 600 por minuto por IP; v1 documenta 50 por minuto.
 - La comisión de protocolo en v2. El 0,3 % sale de la documentación v1, y no está claro si también se descuenta al resolver disputas.
-- Si `update` del admin está bloqueado cuando el escrow tiene saldo o está en disputa.
+- Si `update` del admin está bloqueado cuando el escrow tiene saldo o está en disputa. El código fuente público dice que sí (ver §0.1), pero falta confirmar que es lo desplegado. Hasta entonces, solo Testnet.
 - ~~Contradicción sobre si `admin` y `platform` pueden ser la misma dirección.~~ Resuelto (§0): no pueden; el servidor exige tres direcciones distintas.
 - La existencia real de `GET /escrow/single-release/v2/escrow-balances` (401 ambiguo, ver §0).
 - La forma exacta de la respuesta de `GET /escrows/{contractId}` y `GET /escrows/financial`, que se necesitan para el saldo.

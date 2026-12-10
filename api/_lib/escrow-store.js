@@ -1,10 +1,14 @@
 // Supabase REST access for the escrow endpoints, with the service role (server only).
 // fetchImpl is injectable for tests. Every call uses a timeout and redirect: 'error'.
 import { serviceHeaders, userHeaders } from './server.js';
+import { decimalToStroops } from './escrow-rules.js';
 
 const TIMEOUT_MS = 8000;
 export const ESCROW_COLUMNS = 'id,user_id,merchant_address,amount_text:amount::text,asset_code,asset_issuer,concept,' +
-  'platform_fee_pct,status,network,payer_address,payer_user_id,contract_id,expires_at,last_synced_at';
+  'platform_fee_pct,status,network,payer_address,payer_user_id,contract_id,expires_at,last_synced_at,' +
+  'expected_payer_address,platform_address,admin_address,resolver_address';
+// Intent limits checked BEFORE calling Trustless Work (the DB trigger enforces the same atomically).
+export const INTENT_LIMITS = Object.freeze({ windowMs: 5 * 60 * 1000, perUser: 10, perUserEscrow: 5, perEscrow: 20 });
 export const INTENT_COLUMNS = 'id,escrow_id,user_id,action,signer,tx_hash,tx_body_len,predicted_contract_id,expires_at,submitted_at';
 export const RATE_LIMIT_MARKER = 'ayn_escrow_rate_limited';
 export const HORIZON_TESTNET = 'https://horizon-testnet.stellar.org';
@@ -100,8 +104,54 @@ export function createEscrowStore(config, fetchImpl = globalThis.fetch) {
       const rows = await json(response);
       return Array.isArray(rows) && rows.length === 1;
     },
-    /** Submitted intents of one action for an escrow, newest first (used by sync). */
-    async listSubmittedIntents(escrowId, action, limit = 3) {
+    /** True when the caller is within the intent limits (counted in the DB before any TW call). */
+    async withinIntentLimits(userId, escrowId, now) {
+      const since = new Date(now - INTENT_LIMITS.windowMs).toISOString();
+      const byUser = rest('ayn_escrow_intents');
+      byUser.searchParams.set('select', 'escrow_id');
+      byUser.searchParams.set('user_id', 'eq.' + userId);
+      byUser.searchParams.set('created_at', 'gt.' + since);
+      byUser.searchParams.set('limit', String(INTENT_LIMITS.perUser + 1));
+      const byEscrow = rest('ayn_escrow_intents');
+      byEscrow.searchParams.set('select', 'id');
+      byEscrow.searchParams.set('escrow_id', 'eq.' + escrowId);
+      byEscrow.searchParams.set('created_at', 'gt.' + since);
+      byEscrow.searchParams.set('limit', String(INTENT_LIMITS.perEscrow + 1));
+      const [userResponse, escrowResponse] = await Promise.all([
+        request(byUser.toString(), { headers: service() }), request(byEscrow.toString(), { headers: service() }),
+      ]);
+      if (!userResponse.ok || !escrowResponse.ok) throw new StoreError('read_failed');
+      const userRows = await json(userResponse);
+      const escrowRows = await json(escrowResponse);
+      if (!Array.isArray(userRows) || !Array.isArray(escrowRows)) throw new StoreError('malformed');
+      return userRows.length < INTENT_LIMITS.perUser && escrowRows.length < INTENT_LIMITS.perEscrow &&
+        userRows.filter(r => r.escrow_id === escrowId).length < INTENT_LIMITS.perUserEscrow;
+    },
+    /** Atomic per-user rate limit for other calls (RPC ayn_escrow_take_rate, service_role only). */
+    async takeRateToken(userId, kind, limit, windowSeconds) {
+      const response = await request(config.url + '/rest/v1/rpc/ayn_escrow_take_rate', {
+        method: 'POST',
+        headers: service({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ p_user_id: userId, p_kind: kind, p_limit: limit, p_window_seconds: windowSeconds }),
+      });
+      if (!response.ok) throw new StoreError('write_failed', response.status);
+      return (await json(response)) === true;
+    },
+    /** True when `userId` has requested a deploy for this escrow (lets a would-be payer poll a draft). */
+    async hasDeployIntent(escrowId, userId) {
+      const url = rest('ayn_escrow_intents');
+      url.searchParams.set('select', 'id');
+      url.searchParams.set('escrow_id', 'eq.' + escrowId);
+      url.searchParams.set('user_id', 'eq.' + userId);
+      url.searchParams.set('action', 'eq.deploy');
+      url.searchParams.set('limit', '1');
+      const response = await request(url.toString(), { headers: service() });
+      if (!response.ok) throw new StoreError('read_failed', response.status);
+      const rows = await json(response);
+      return Array.isArray(rows) && rows.length === 1;
+    },
+    /** Submitted intents of one action for an escrow, newest first (used by sync). Bounded by the intent limits. */
+    async listSubmittedIntents(escrowId, action, limit = 50) {
       const url = rest('ayn_escrow_intents');
       url.searchParams.set('select', INTENT_COLUMNS);
       url.searchParams.set('escrow_id', 'eq.' + escrowId);
@@ -167,13 +217,30 @@ export function createEscrowStore(config, fetchImpl = globalThis.fetch) {
       if (!response.ok) throw new StoreError('write_failed', response.status);
       return (await json(response)) === true;
     },
-    /** Horizon Testnet: true only for a successful transaction whose source account is `source`. */
-    async isTxSuccessful(hash, source) {
-      const response = await request(HORIZON_TESTNET + '/transactions/' + encodeURIComponent(hash), { headers: { Accept: 'application/json' } });
+    /**
+     * Horizon Testnet: true only when `hash` is a successful transaction from the payer with exactly one
+     * invoke_host_function operation whose asset_balance_changes contain a USDC transfer from the payer to the
+     * escrow contract for exactly the stored amount (and no other outgoing transfer from the payer).
+     */
+    async isFundTxValid(hash, { payer, contractId, issuer, amountStroops }) {
+      const base = HORIZON_TESTNET + '/transactions/' + encodeURIComponent(hash);
+      const response = await request(base, { headers: { Accept: 'application/json' } });
       if (response.status === 404) return false;
       if (!response.ok) throw new StoreError('horizon_failed', response.status);
       const tx = await json(response);
-      return tx?.successful === true && tx?.hash === hash && tx?.source_account === source;
+      if (tx?.successful !== true || tx?.hash !== hash || tx?.source_account !== payer || tx?.operation_count !== 1) return false;
+      const opsResponse = await request(base + '/operations?limit=2', { headers: { Accept: 'application/json' } });
+      if (!opsResponse.ok) throw new StoreError('horizon_failed', opsResponse.status);
+      const records = (await json(opsResponse))?._embedded?.records;
+      if (!Array.isArray(records) || records.length !== 1) return false;
+      const op = records[0];
+      if (op?.type !== 'invoke_host_function' || op?.transaction_successful !== true) return false;
+      if (op.source_account !== undefined && op.source_account !== payer) return false;
+      const changes = Array.isArray(op.asset_balance_changes) ? op.asset_balance_changes : [];
+      const fromPayer = changes.filter(c => c?.from === payer);
+      return fromPayer.length === 1 && fromPayer[0].type === 'transfer' && fromPayer[0].to === contractId &&
+        fromPayer[0].asset_code === 'USDC' && fromPayer[0].asset_issuer === issuer &&
+        decimalToStroops(fromPayer[0].amount) === amountStroops;
     },
   };
 }

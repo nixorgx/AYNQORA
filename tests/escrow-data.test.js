@@ -22,16 +22,20 @@ function fakeClient() {
 test('createEscrowRequest inserts only client-grantable columns with USDC of the configured issuer', async () => {
   const { client, log } = fakeClient();
   const db = createDataService({ client });
-  const created = await db.createEscrowRequest(MERCHANT_USER, { id: ESCROW_ID, address: merchant.address, amount: '5', concept: 'Pedido' });
+  const created = await db.createEscrowRequest(MERCHANT_USER, { id: 'ignored-client-id', address: merchant.address, amount: '5', concept: 'Pedido' });
   assert.deepEqual(Object.keys(log.inserts[0].values).sort(),
-    ['amount', 'asset_code', 'asset_issuer', 'concept', 'id', 'merchant_address', 'network', 'user_id']);
+    ['amount', 'asset_code', 'asset_issuer', 'concept', 'merchant_address', 'network', 'user_id'], 'id comes from the database');
+  assert.equal(created.id, ESCROW_ID);
+  await db.createEscrowRequest(MERCHANT_USER, { address: merchant.address, amount: '5', expectedPayerAddress: payer.address });
+  assert.equal(log.inserts[1].values.expected_payer_address, payer.address);
+  await assert.rejects(db.createEscrowRequest(MERCHANT_USER, { address: merchant.address, amount: '5', expectedPayerAddress: merchant.address }), /pagador/);
   assert.equal(log.inserts[0].table, 'ayn_escrow_requests');
   assert.equal(log.inserts[0].values.asset_issuer, ISSUER);
   assert.equal(log.selects[0], ESCROW_COLUMNS);
   assert.equal(created.amount, '5');
   assert.equal(created.status, 'draft');
   await assert.rejects(db.createEscrowRequest(MERCHANT_USER, { id: ESCROW_ID, address: merchant.address, amount: '0' }), /inválidos/);
-  await assert.rejects(db.createEscrowRequest(MERCHANT_USER, { id: 'nope', address: merchant.address, amount: '1' }), /inválidos/);
+  await assert.rejects(db.createEscrowRequest(MERCHANT_USER, { address: 'nope', amount: '1' }), /inválidos/);
   await assert.rejects(db.createEscrowRequest(MERCHANT_USER, { id: ESCROW_ID, address: merchant.address, amount: '1000001' }), /máximo/);
   await assert.rejects(db.cancelEscrowRequest(ESCROW_ID), /ya no se puede cancelar/);
   assert.deepEqual(log.rpcs[0], { name: 'ayn_escrow_cancel', args: { p_id: ESCROW_ID } });
