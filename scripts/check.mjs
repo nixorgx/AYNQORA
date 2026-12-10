@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const roots = ['src', 'api', 'supabase/functions'];
+const roots = ['src', 'api', 'scripts', 'tests', 'supabase/functions'];
 const skip = new Set(['node_modules']);
 
 function collect(dir) {
