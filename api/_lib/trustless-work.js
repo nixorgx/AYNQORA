@@ -38,9 +38,35 @@ export class TwError extends Error {
   }
 }
 
+/** Reads the body with a byte cap enforced while streaming, so an oversized response is never fully buffered. */
+async function readText(response) {
+  const reader = response.body?.getReader?.();
+  if (!reader) {
+    const text = await response.text();
+    if (Buffer.byteLength(text) > MAX_RESPONSE_BYTES) throw new TwError('malformed', { status: response.status });
+    return text;
+  }
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_RESPONSE_BYTES) {
+      await reader.cancel().catch(() => {});
+      throw new TwError('malformed', { status: response.status });
+    }
+    chunks.push(Buffer.from(value));
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
 async function readJson(response) {
-  const text = await response.text();
-  if (text.length > MAX_RESPONSE_BYTES) throw new TwError('malformed', { status: response.status });
+  let text;
+  try { text = await readText(response); } catch (error) {
+    if (error instanceof TwError) throw error;
+    throw new TwError('unavailable', { status: response.status });
+  }
   try { return JSON.parse(text); } catch { throw new TwError('malformed', { status: response.status }); }
 }
 

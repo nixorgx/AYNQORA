@@ -17,5 +17,8 @@
   "license": "UNLICENSED",
   "devDependencies": {
     "@playwright/test": "1.65.2"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "16.4.1"
   }
 }

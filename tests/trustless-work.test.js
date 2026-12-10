@@ -101,6 +101,19 @@ test('malformed responses are rejected', async () => {
   assert.equal((await client.getEscrow(CONTRACT).catch(e => e)).kind, 'malformed');
 });
 
+test('oversized streamed bodies are cut while reading, not after buffering', async () => {
+  let pulled = 0;
+  const stream = new ReadableStream({
+    pull(controller) { pulled++; controller.enqueue(new Uint8Array(64 * 1024).fill(32)); if (pulled > 100) controller.close(); },
+  });
+  const { client } = clientWith(() => new Response(stream, { status: 200 }));
+  const error = await client.getEscrow(CONTRACT).catch(e => e);
+  assert.equal(error.kind, 'malformed');
+  assert.ok(pulled < 10, 'stopped after ~256 KB (' + pulled + ' chunks)');
+  const { client: ok } = clientWith(() => new Response(JSON.stringify(onchainEscrow()), { status: 200 }));
+  assert.equal((await ok.getEscrow(CONTRACT)).contractId, CONTRACT);
+});
+
 test('send-transaction: the three documented shapes', () => {
   const hash = 'a'.repeat(64);
   assert.deepEqual(parseSendResponse({ txHash: hash, ledger: 10, code: 'STELLAR_TX_SUBMITTED', message: 'ok' }),

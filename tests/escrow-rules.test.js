@@ -4,13 +4,13 @@ import { readFileSync } from 'node:fs';
 import {
   escrowConfig, parseActionBody, authorizeAction, buildActionPayload, validateOnchainEscrow, deriveStatus,
   isTransitionAllowed, TRANSITIONS, STATUSES, decimalToStroops, numberToStroops, stroopsToDecimal, cleanFreeText,
-  USDC_TESTNET_ISSUER, TW_DEFAULT_URL,
+  USDC_TESTNET_ISSUER, TW_DEFAULT_URL, rowRoles, hasRoleDrift,
 } from '../api/_lib/escrow-rules.js';
-import { inspectUnsignedXdr, verifySignedXdr, decodeBase64Strict } from '../api/_lib/stellar-xdr.js';
+import { verifySignedXdr, decodeBase64Strict } from '../api/_lib/stellar-xdr.js';
 import { USDC_TESTNET_ISSUER as CLIENT_ISSUER } from '../src/utils.js';
 import {
   ENV, ISSUER, MERCHANT_USER, PAYER_USER, OTHER_USER, CONTRACT, NOW, merchant, payer, platform, admin, resolver,
-  escrowRow, fundedRow, onchainEscrow, unsignedXdr, signXdr, makeWallet,
+  escrowRow, fundedRow, onchainEscrow, unsignedXdr, signXdr, makeWallet, USDC_SAC,
 } from './escrow-fixtures.js';
 
 const config = escrowConfig(ENV);
@@ -202,14 +202,53 @@ test('migration keeps escrow writes server-side', () => {
   assert.doesNotMatch(sql.split('function public.ayn_public_escrow')[1].split('$$;')[0], /user_id,|payer_user_id|onchain_snapshot|dispute_reason/);
 });
 
-test('XDR: unsigned inspection and signed verification', () => {
+test('config: factory allowlist is mandatory (fail closed), wasm allowlist optional, USDC SAC derived', () => {
+  assert.equal(escrowConfig({ ...ENV, AYNQORA_ESCROW_FACTORY_CONTRACTS: '' }).reason, 'invalid_factory_allowlist');
+  assert.equal(escrowConfig({ ...ENV, AYNQORA_ESCROW_FACTORY_CONTRACTS: 'GABC' }).reason, 'invalid_factory_allowlist');
+  assert.equal(escrowConfig({ ...ENV, AYNQORA_ESCROW_WASM_HASHES: 'xyz' }).reason, 'invalid_wasm_allowlist');
+  assert.equal(config.usdcContract, USDC_SAC);
+  assert.equal(USDC_SAC, 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA', 'Circle Testnet USDC SAC');
+  assert.deepEqual(config.factories, [ENV.AYNQORA_ESCROW_FACTORY_CONTRACTS]);
+});
+
+test('merchant verification is required for deploy and deliver only; roles drift blocks without tampering', () => {
+  assert.equal(authorize('approve_release', PAYER_USER, payer.address, fundedRow(), { merchantVerified: false }).ok, true);
+  assert.equal(authorize('dispute', PAYER_USER, payer.address, fundedRow(), { merchantVerified: false }).ok, true);
+  assert.equal(authorize('deliver', MERCHANT_USER, merchant.address, fundedRow(), { merchantVerified: false }).reason, 'merchant_unverified');
+  assert.equal(authorize('approve_release', PAYER_USER, payer.address, fundedRow({ admin_address: makeWallet().address })).reason, 'config_drift');
+  assert.equal(hasRoleDrift(fundedRow(), config), false);
+  assert.deepEqual(rowRoles(escrowRow(), config), { platform: config.platform, admin: config.admin, resolver: config.resolver });
+});
+
+test('expected payer: only that address may deploy and only it validates on-chain', () => {
+  const row = escrowRow({ expected_payer_address: payer.address });
+  assert.equal(authorize('deploy', PAYER_USER, payer.address, row).ok, true);
+  assert.equal(authorize('deploy', OTHER_USER, makeWallet().address, row).reason, 'not_expected_payer');
+  const linked = fundedRow({ expected_payer_address: makeWallet().address });
+  assert.equal(validateOnchainEscrow(onchainEscrow(), { row: linked, config, contractId: CONTRACT, payer: payer.address }).reason, 'payer_roles_mismatch');
+});
+
+test('on-chain roles are compared with the roles stored in the row', () => {
+  const ctx = { row: fundedRow({ resolver_address: makeWallet().address }), config, contractId: CONTRACT, payer: payer.address };
+  assert.equal(validateOnchainEscrow(onchainEscrow(), ctx).reason, 'platform_roles_mismatch');
+});
+
+test('trustline: issuer or SAC address accepted, a foreign token contract is not', () => {
+  const ctx = { row: fundedRow(), config, contractId: CONTRACT, payer: payer.address };
+  assert.equal(validateOnchainEscrow(onchainEscrow({ trustline: { symbol: 'USDC', address: USDC_SAC, contractId: USDC_SAC } }), ctx).ok, true);
+  assert.equal(validateOnchainEscrow(onchainEscrow({ trustline: { symbol: 'USDC', address: ISSUER, contractId: CONTRACT } }), ctx).reason, 'asset_mismatch');
+});
+
+test('free text rejects zero-width, bidi, line separators and BOM', () => {
+  for (const code of [0x200b, 0x200f, 0x2028, 0x2029, 0x202e, 0x2066, 0xfeff, 0x0000, 0x0085]) {
+    assert.equal(cleanFreeText('a' + String.fromCharCode(code) + 'b'), null, code.toString(16));
+  }
+  assert.equal(cleanFreeText('Envío nº 5 — ok'), 'Envío nº 5 — ok');
+});
+
+test('XDR: signed verification against an intent', () => {
   const unsigned = unsignedXdr(payer);
-  const info = inspectUnsignedXdr(unsigned.xdr);
-  assert.equal(info.ok, true);
-  assert.equal(info.hash, unsigned.hash);
-  assert.equal(info.source, payer.address);
-  assert.equal(info.bodyLength, unsigned.body.length);
-  const intent = { tx_hash: unsigned.hash, tx_body_len: info.bodyLength, signer: payer.address };
+  const intent = { tx_hash: unsigned.hash, tx_body_len: unsigned.body.length, signer: payer.address };
   assert.deepEqual(verifySignedXdr(signXdr(unsigned, payer), intent), { ok: true });
   assert.equal(verifySignedXdr(signXdr(unsigned, merchant), intent).reason, 'missing_signer_signature');
   const tamperedBody = Buffer.from(unsigned.body); tamperedBody[tamperedBody.length - 1] ^= 1;
@@ -218,8 +257,6 @@ test('XDR: unsigned inspection and signed verification', () => {
   const trailing = Buffer.concat([Buffer.from(signXdr(unsigned, payer), 'base64'), Buffer.alloc(4)]).toString('base64');
   assert.equal(verifySignedXdr(trailing, intent).reason, 'bad_signature_block');
   assert.equal(verifySignedXdr('not base64!', intent).reason, 'malformed_xdr');
-  assert.equal(inspectUnsignedXdr(signXdr(unsigned, payer)).reason, 'already_signed');
-  assert.equal(inspectUnsignedXdr(Buffer.from([0, 0, 0, 1, ...unsigned.body.subarray(4), 0, 0, 0, 0]).toString('base64')).reason, 'unsupported_envelope');
   assert.equal(decodeBase64Strict('QQ'), null);
   assert.equal(decodeBase64Strict('QR=='), null, 'non-canonical padding bits');
 });

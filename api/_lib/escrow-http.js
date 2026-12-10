@@ -4,9 +4,11 @@ import { reply, preflight, bearerFrom, serverConfig } from './server.js';
 import { escrowConfig } from './escrow-rules.js';
 import { createEscrowStore } from './escrow-store.js';
 import { createTrustlessWorkClient } from './trustless-work.js';
+import { readUsdcBalance } from './soroban-balance.js';
 
 export const DISABLED_MESSAGE = 'El cobro con garantia (escrow) no esta disponible en este momento.';
-export const UPSTREAM_MESSAGE = 'No se pudo conectar con el servicio de cuentas. Intenta nuevamente.';
+export const TAMPERED_MESSAGE = 'El contrato de este cobro ya no coincide con lo acordado. Las operaciones quedan bloqueadas y AYNQORA lo revisara.';
+export const UPSTREAM_MESSAGE ='No se pudo conectar con el servicio de cuentas. Intenta nuevamente.';
 
 export function defaultDeps() {
   return { env: process.env, fetchImpl: (...args) => globalThis.fetch(...args), now: () => Date.now() };
@@ -46,7 +48,10 @@ export async function escrowPrelude(req, res, deps, maxBytes) {
     return null;
   }
   const tw = createTrustlessWorkClient({ apiKey: config.apiKey, baseUrl: config.baseUrl, fetchImpl: deps.fetchImpl });
-  return { body: pre.body, user, config, store, tw, now: deps.now() };
+  const readBalance = escrowContract => readUsdcBalance({
+    fetchImpl: deps.fetchImpl, usdcContract: config.usdcContract, escrowContract, source: config.platform,
+  });
+  return { body: pre.body, user, config, store, tw, readBalance, now: deps.now() };
 }
 
 /** Maps a thrown TwError/StoreError (or anything else) to a generic reply. Never leaks upstream details. */
