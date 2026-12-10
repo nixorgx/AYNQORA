@@ -18,7 +18,7 @@ export async function connectTestnetWallet(api=globalThis.freighterApi) {
   return access.address;
 }
 
-/** Build, review, sign and submit real Testnet transactions; no secret key is touched. */
+
 export async function sendTestnetPayment(params,opts={}) {
   const sdk=opts.sdk || await import(SDK_BROWSER_URL);
   const api=opts.api || globalThis.freighterApi;
@@ -43,7 +43,7 @@ export async function sendTestnetPayment(params,opts={}) {
   const asset=code==='XLM'?sdk.Asset.native():new sdk.Asset(code,issuer);
   const balance=(account.balances||[]).find(b=>code==='XLM'?b.asset_type==='native':b.asset_code===code&&b.asset_issuer===issuer);
   if(!balance || Number(balance.balance)<Number(amount)) throw new Error('El saldo disponible es insuficiente.');
-  // Only supports existing funded recipients; no automatic trustlines or conversion.
+
   const txBuilder=new sdk.TransactionBuilder(account,{fee,networkPassphrase:sdk.Networks.TESTNET})
     .addOperation(sdk.Operation.payment({destination,asset,amount}));
   if(memo)txBuilder.addMemo(sdk.Memo.text(memo));

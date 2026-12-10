@@ -1,14 +1,14 @@
-/**
- * AYNQORA browser authentication adapter.
- * The publishable key is safe for the browser. Never pass service_role / secret keys.
- * Session identity is verified with auth.getUser() (network request), not getSession().
- */
+
+
+
+
+
 export function validatePublicConfig(config = {}) {
   const url = String(config.supabaseUrl || '').trim();
   const key = String(config.supabasePublishableKey || '').trim();
   const allowedOrigin = /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(url);
   const allowedKey = (key.startsWith('sb_publishable_') && key.length > 25) ||
-    (key.startsWith('eyJ') && key.length > 100); // legacy anonymous JWT
+    (key.startsWith('eyJ') && key.length > 100);
   return allowedOrigin && allowedKey && !key.startsWith('sb_secret_');
 }
 
@@ -30,13 +30,13 @@ export function createAuthService(config = {}, sdk = globalThis.supabase) {
     available: true,
     client,
     async getUser() {
-      // getUser contacts the server; getSession alone is untrusted local storage.
+
       const { data, error } = await client.auth.getUser();
       if (error) return null;
       return data?.user || null;
     },
     async signInWithGoogle() {
-      // Google OAuth is configured in Supabase Auth Providers; no Google secret in frontend.
+
       const redirectTo = `${location.origin}${location.pathname}?auth=google`;
       const { data, error } = await client.auth.signInWithOAuth({
         provider: 'google',

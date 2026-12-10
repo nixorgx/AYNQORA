@@ -1,5 +1,5 @@
--- AYNQORA v0.3 — dedicated Testnet-only, owner-scoped data model.
--- Do not apply to another product's database. No funds, keys, or seed phrases are stored.
+
+
 create extension if not exists pgcrypto;
 
 create table if not exists public.ayn_profiles (
@@ -14,7 +14,7 @@ create table if not exists public.ayn_wallets (
   user_id uuid not null references auth.users(id) on delete cascade,
   public_key text not null check (public_key ~ '^G[A-Z2-7]{55}$'),
   label text not null default 'Mi billetera' check (char_length(label) between 1 and 60),
-  -- A watched address is not evidence that the user controls the private key.
+
   kind text not null default 'watch_only' check (kind = 'watch_only'),
   network text not null default 'testnet' check (network = 'testnet'),
   created_at timestamptz not null default now(),
@@ -90,7 +90,7 @@ alter table public.ayn_confirmed_payments enable row level security;
 alter table public.ayn_notifications enable row level security;
 alter table public.ayn_audit_events enable row level security;
 
--- Explicit API grants; all table policies also restrict owner_id to auth.uid().
+
 revoke all on public.ayn_profiles,public.ayn_wallets,public.ayn_businesses,public.ayn_payment_requests,
   public.ayn_confirmed_payments,public.ayn_notifications,public.ayn_audit_events from anon, authenticated;
 grant select, insert on public.ayn_profiles,public.ayn_wallets,public.ayn_businesses,public.ayn_payment_requests to authenticated;
@@ -132,14 +132,14 @@ create policy ayn_request_insert on public.ayn_payment_requests for insert to au
   with check ((select auth.uid())=user_id and status='pending' and transaction_hash is null and confirmed_at is null and network='testnet');
 drop policy if exists ayn_request_delete on public.ayn_payment_requests;
 create policy ayn_request_delete on public.ayn_payment_requests for delete to authenticated using ((select auth.uid())=user_id and status='pending');
--- NO authenticated UPDATE grant or UPDATE policy on payment request status or blockchain proof.
+
 
 create policy ayn_confirmed_read on public.ayn_confirmed_payments for select to authenticated using ((select auth.uid())=user_id);
 create policy ayn_notif_read on public.ayn_notifications for select to authenticated using ((select auth.uid())=user_id);
 create policy ayn_audit_read on public.ayn_audit_events for select to authenticated using ((select auth.uid())=user_id);
 
--- Atomic payment transition, callable exclusively by a server holding service_role.
--- It intentionally never accepts caller-selected user_id, amount or asset.
+
+
 create or replace function public.ayn_confirm_payment(
   p_request_id uuid, p_transaction_hash text, p_confirmed_at timestamptz
 ) returns boolean language plpgsql security invoker set search_path = '' as $$

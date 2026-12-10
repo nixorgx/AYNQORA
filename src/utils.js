@@ -2,8 +2,8 @@ export const PASS_PHRASE = 'Test SDF Network ; September 2015';
 export const EXPLORER_ROOT = 'https://stellar.expert/explorer/testnet';
 export const HORIZON_ROOT = 'https://horizon-testnet.stellar.org';
 
-// Stellar public keys are 56 chars, base32 uppercase, and begin with G.
-// Horizon performs the final StrKey checksum/account existence verification.
+
+
 export function isPublicKey(value) {
   return /^G[A-Z2-7]{55}$/.test(String(value || '').trim());
 }
@@ -101,11 +101,11 @@ export function explorerAccount(key) { return `${EXPLORER_ROOT}/account/${encode
 
 export function uniqueRequestId() {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
-  // Only used for local IDs, not for secrets or cryptographic signing.
+
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
 export function makeMemo(id) {
-  // Text memos support up to 28 UTF-8 bytes; use a short ASCII reference.
+
   return 'AQ' + id.replace(/[^a-zA-Z0-9]/g,'').slice(0,17).toUpperCase();
 }

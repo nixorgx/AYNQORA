@@ -1,4 +1,4 @@
-/** RLS-backed persistence. Every mutation is associated with a verified Supabase user. */
+
 import { isPublicKey, cleanAmount, makePaymentUri, makeMemo } from './utils.js';
 
 export function fromRequestRow(row) {

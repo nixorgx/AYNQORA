@@ -14,7 +14,7 @@ function createDocument() {
   return {doc,app,listeners};
 }
 
-// Use separate Node test contexts per scenario by importing the SPA with a unique URL.
+
 test('public landing renders normally and a direct private URL displays login',async()=>{
   const {doc,app,listeners}=createDocument();
   globalThis.document=doc;

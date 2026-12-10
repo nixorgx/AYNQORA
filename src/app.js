@@ -363,7 +363,7 @@ function render() {
     login:()=>authPage('login'),register:()=>authPage('register'),forgot:()=>authPage('forgot'),reset:()=>authPage('reset'),
     'auth-loading':authLoading};
   const currentPage=(views[state.route]||landing)();
-  // Public Testnet pages re-use the tested workspace presentation without misrepresenting an authenticated session.
+
   const page=state.demo?currentPage.replaceAll('#/app/','#/explore/'):currentPage;
   const isPublic=state.route==='landing';
   const isAuth=['login','register','forgot','reset','auth-loading'].includes(state.route);

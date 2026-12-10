@@ -1,8 +1,8 @@
-/** Explicit, human-reviewed product strings; no translation API or user data sent out. */
+
 export const LOCALES=Object.freeze(['es','en','pt','fr']);
 const labels={es:'Español',en:'English',pt:'Português',fr:'Français'};
 const entries=[
-// Shared navigation and controls
+
 ['Inicio','Home','Início','Accueil'],
 ['Resumen','Overview','Resumo','Vue d’ensemble'],
 ['Resumen financiero','Financial overview','Resumo financeiro','Vue financière'],
@@ -64,7 +64,7 @@ const entries=[
 ['Un espacio personal para gestionar tus operaciones en Stellar.','Your own space for Stellar transactions.','Seu espaço para transações Stellar.','Votre espace pour vos transactions Stellar.'],
 ['Te enviaremos un enlace para restablecer tu contraseña.','We will email you a password reset link.','Enviaremos um link para redefinir sua senha.','Nous vous enverrons un lien de réinitialisation.'],
 ['Introduce una contraseña nueva para proteger tu cuenta.','Enter a new password to secure your account.','Digite uma nova senha para proteger sua conta.','Saisissez un nouveau mot de passe pour protéger votre compte.'],
-// Marketing
+
 ['Pagos digitales, conexiones reales','Digital payments, real connections','Pagamentos digitais, conexões reais','Paiements numériques, liens réels'],
 ['Tus pagos,','Your payments,','Seus pagamentos,','Vos paiements,'],
 ['sin fronteras.','without borders.','sem fronteiras.','sans frontières.'],
@@ -87,7 +87,7 @@ const entries=[
 ['Cómo funciona','How it works','Como funciona','Fonctionnement'],
 ['Diseñado para comercios','Built for businesses','Feito para comércios','Conçu pour les commerces'],
 ['Una experiencia sencilla','A simpler experience','Uma experiência simples','Une expérience simple'],
-// Dashboard
+
 ['Tu espacio financiero','Your financial space','Seu espaço financeiro','Votre espace financier'],
 ['Cobrar','Request payment','Cobrar','Encaisser'],
 ['Enviar','Send','Enviar','Envoyer'],

@@ -20,7 +20,7 @@ async function getJson(path, fetcher = fetch, timeoutMs = 10000) {
 export async function fetchAccountSnapshot(address, fetcher = fetch) {
   if (!isPublicKey(address)) throw new Error('Ingresa una direcci\u00f3n p\u00fablica Stellar v\u00e1lida.');
   const account = await getJson(`/accounts/${encodeURIComponent(address)}`, fetcher);
-  // Only fetch recent actual payment operations. No invented balances or stats.
+
   const payments = await getJson(`/accounts/${encodeURIComponent(address)}/payments?order=desc&limit=25`, fetcher);
   return {
     address,
@@ -33,7 +33,7 @@ export async function fetchAccountSnapshot(address, fetcher = fetch) {
 }
 
 export async function verifyRequest(request, fetcher = fetch) {
-  // Confirm amount+asset+issuer+destination AND memo. Never infer paid from a click.
+
   if (!isPublicKey(request.address)) return null;
   const payments = await getJson(`/accounts/${encodeURIComponent(request.address)}/payments?order=desc&limit=50`,fetcher);
   const candidates = (payments._embedded?.records || []).filter(p =>
@@ -53,7 +53,7 @@ export async function verifyRequest(request, fetcher = fetch) {
   return null;
 }
 
-/** Public Testnet check for the guest workspace; NO trusted server-side receipt. */
+
 export async function verifyTestnetPayment(request,hash,fetcher=fetch) {
   const { isTransactionHash, cleanAmount }=await import('./utils.js');
   if(!isTransactionHash(hash)||!isPublicKey(request.address)||!cleanAmount(request.amount)) throw new Error('Solicitud o hash inválido.');
@@ -69,7 +69,7 @@ export async function verifyTestnetPayment(request,hash,fetcher=fetch) {
   return {hash:hash.toLowerCase(),confirmedAt:tx.created_at,network:'testnet',confirmed:true};
 }
 
-/** Independently inspect a real, funded Mainnet account. Read-only: never sign, submit or store funds. */
+
 export async function fetchMainnetAccountSnapshot(address, fetcher=fetch) {
   if(!isPublicKey(address)) throw new Error('Introduce una dirección pública válida (G...).');
   const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),10000);

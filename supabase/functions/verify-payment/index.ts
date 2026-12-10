@@ -1,5 +1,5 @@
-// AYNQORA / Supabase Edge Function. Testnet only, no custody.
-// Secrets SUPABASE_SERVICE_ROLE_KEY and SUPABASE_URL stay server-side.
+
+
 import { createClient } from 'npm:@supabase/supabase-js@2.57.0';
 
 const url = Deno.env.get('SUPABASE_URL') || '';
@@ -42,7 +42,7 @@ Deno.serve(async request=>{
   const {count,error:auditError}=await admin.from('ayn_audit_events').select('id',{count:'exact',head:true})
      .eq('user_id',userId).eq('kind','verify_request').gte('created_at',new Date(Date.now()-60000).toISOString());
   if(auditError) return respond(503,'No se pudo comprobar el límite de verificación');
-  // The count query is scoped to this user; never trust a client-provided owner.
+
   if((count||0)>=8) return respond(429,'Demasiadas verificaciones. Intenta en un minuto.');
   await admin.from('ayn_audit_events').insert({user_id:userId,kind:'verify_request',request_id:id});
   const {data:invoice,error:dbError}=await admin.from('ayn_payment_requests').select('*').eq('id',id).eq('user_id',userId).single();

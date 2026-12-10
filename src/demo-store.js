@@ -1,9 +1,9 @@
-/**
- * AYNQORA local Testnet workspace. No user account, not an authentication system.
- * All stored data is non-secret and scoped only to this browser/device.
- * Blockchain confirmations are checked against Horizon when requested, but local
- * storage is user-editable and must NEVER be treated as an authoritative ledger.
- */
+
+
+
+
+
+
 import { isPublicKey, cleanAmount, makePaymentUri, makeMemo, isTransactionHash } from './utils.js';
 import { verifyTestnetPayment } from './stellar.js';
 const STORAGE_KEY='aynqora.testnet.workspace.v1';
@@ -26,7 +26,7 @@ function safeLoad(storage=globalThis.localStorage) {
 function safeSave(snapshot,storage=globalThis.localStorage) {
   fallback=snapshot;
   try {storage?.setItem(STORAGE_KEY,JSON.stringify(snapshot));}
-  catch { /* Private browsing may block persistence; runtime still usable. */ }
+  catch {  }
 }
 export function createGuestStore({storage,fetcher}={}) {
   const load=()=>safeLoad(storage??globalThis.localStorage);

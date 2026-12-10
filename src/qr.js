@@ -1,6 +1,6 @@
 import { isPublicKey,cleanAmount,PASS_PHRASE,makePaymentUri } from './utils.js';
 
-/** Parse only SEP-7 Testnet payment URIs; never follow untrusted scanned URLs. */
+
 export function parseTestnetPaymentUri(input) {
   const uri=String(input||'').trim();
   if(uri.length>2048 || !uri.startsWith('web+stellar:pay?')) throw new Error('El código QR no contiene una solicitud SEP-7 válida.');
