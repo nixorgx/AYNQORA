@@ -1,6 +1,7 @@
 // Browser client for wallet ownership proof: request challenge -> SEP-53 signMessage in the wallet -> verify.
 import { isPublicKey, PASS_PHRASE } from './utils.js';
 import { connectTestnetWallet } from './wallet.js';
+import { getActiveWalletApi } from './wallet-kit.js';
 
 const REQUEST_TIMEOUT_MS = 20000;
 
@@ -75,11 +76,34 @@ export async function requestWalletChallenge(address, token, fetcher = fetch, ex
   return result;
 }
 
-export async function signOwnershipChallenge(message, address, api = globalThis.freighterApi) {
-  if (!api || typeof api.signMessage !== 'function') throw new Error('Tu billetera no permite firmar mensajes. Actualiza Varial.');
+const LEGACY_NO_SIGN_MESSAGE = 'Tu billetera no permite firmar mensajes. Actualiza Varial.';
+const kitNoSignMessage = name => `La billetera ${name || 'activa'} no permite firmar mensajes, necesarios para verificar la propiedad. Conecta Varial o LOBSTR con «Conectar billetera».`;
+const looksUnsupported = error => error?.code === -3 || /not support|unsupported|no permite firmar|no admite/i.test(String(error?.message || ''));
+
+/**
+ * Why `api` cannot prove ownership, as a translatable message; '' when it can or when no wallet is connected yet
+ * (the flow then opens the wallet selector first). Lets the UI warn before offering the verification.
+ */
+export function signMessageProblem(api = getActiveWalletApi()) {
+  if (!api) return '';
+  if (typeof api.signMessage !== 'function') return LEGACY_NO_SIGN_MESSAGE;
+  if (api.supportsSignMessage === false) return kitNoSignMessage(api.walletName);
+  return '';
+}
+
+export async function signOwnershipChallenge(message, address, api = getActiveWalletApi()) {
+  if (!api) throw new Error('Instala y desbloquea Varial (antes Freighter).');
+  const problem = signMessageProblem(api);
+  if (problem) throw new Error(problem);
   const connected = await connectTestnetWallet(api);
   if (connected !== address) throw new Error('La cuenta activa en la billetera no coincide con la dirección vinculada.');
-  const response = await api.signMessage(message, { networkPassphrase: PASS_PHRASE, address });
+  let response;
+  try {
+    response = await api.signMessage(message, { networkPassphrase: PASS_PHRASE, address });
+  } catch (error) {
+    if (looksUnsupported(error)) throw new Error(kitNoSignMessage(api.walletName));
+    throw error;
+  }
   if (response?.error) throw new Error(response.error.message || 'La firma fue rechazada.');
   if (response?.signerAddress && response.signerAddress !== address) throw new Error('La billetera firmó con otra cuenta.');
   const signature = normalizeSignature(response?.signedMessage);
@@ -94,7 +118,7 @@ export async function submitWalletProof({ challengeId, address, message, signatu
 }
 
 /** Full flow. Returns { status: 'verified', verifiedAt? }. */
-export async function proveWalletOwnership({ address, token, api = globalThis.freighterApi, fetcher = fetch, expectedDomain = '' }) {
+export async function proveWalletOwnership({ address, token, api = getActiveWalletApi(), fetcher = fetch, expectedDomain = '' }) {
   const challenge = await requestWalletChallenge(address, token, fetcher, expectedDomain);
   if (challenge.status === 'verified') return challenge;
   const signature = await signOwnershipChallenge(challenge.message, address, api);

@@ -10,20 +10,22 @@ import { connectTestnetWalletWithSelector, sendTestnetPayment, enableUsdcTrustli
 import { createEscrowController } from './escrow-controller.js';
 import { takeReturnHash } from './escrow.js';
 import { requestTestnetFunding, waitForTestnetAccount } from './funding.js';
-import { proveWalletOwnership } from './ownership.js';
+import { proveWalletOwnership, signMessageProblem } from './ownership.js';
+import { getActiveWalletApi, setActiveWalletApi } from './wallet-kit.js';
 import { parseTestnetPaymentUri } from './qr.js';
 import { createPaymentWatcher } from './payment-watcher.js';
 import {
   createPublicClient, loadPublicRequest, effectiveStatus, renderPayView, drawPayQr, createPayWatcher, payLinkFor,
 } from './pay.js';
 import { createPricing, formatScaled, ORACLE_FAILURE_CODES, PRICING_MESSAGES } from './pricing.js';
+import { snapshotActiveInput, restoreActiveInput, createDraftStore } from './input-keeper.js';
 import { onboardingScope, loadOnboarding, saveOnboarding, deriveOnboarding, planOnboarding } from './onboarding.js';
 import { onboardingPanel, onboardingReopenButton } from './onboarding-view.js';
 import { applyKey, clampDecimals, keyFromEvent, normalizeAmount, posDecimals } from './pos.js';
 import { posEntry, posWaiting, posPaid } from './pos-view.js';
 import {
   isPublicKey, isTransactionHash, cleanAmount, formatAmount, formatDate,
-  shorten, escapeHtml as e, makePaymentUri, uniqueRequestId, makeMemo,
+  shorten, escapeHtml as e, makePaymentUri, uniqueRequestId,
   explorerAccount, explorerTx, describeExpiry, getUsdcIssuer, USDC_CODE, assertSupportedAsset,
 } from './utils.js';
 
@@ -68,6 +70,8 @@ const state = {
   pos:freshPos(), onboarding:freshOnboarding(),
 };
 const WATCH_ROUTES=['overview','requests','charge'];
+// Values typed in these forms survive any re-render (polling, account refresh, watcher) until the form is submitted.
+const drafts=createDraftStore(['create-form','send-form','business-form','address-form','mainnet-lookup-form','qr-import-form']);
 let toastTimer;
 let lastFocused = null;
 
@@ -77,15 +81,18 @@ function notify(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastNode.classList.remove('show'), 3600);
 }
+// Each load (private or guest) takes a ticket; a result is applied only while its ticket is still the latest.
+let dataLoadSeq=0;
 async function loadUserData() {
   const currentUser=state.user;
-  if (!currentUser) return;
+  if (!currentUser||state.demo) return;
+  const seq=++dataLoadSeq;
   state.dataLoading=true;render();
   try {
     const [wallet, requests, business] = await Promise.all([
       database.getWalletStatus(currentUser.id),database.getRequests(currentUser.id),database.getBusiness(currentUser.id),
     ]);
-    if(state.user?.id!==currentUser.id)return;
+    if(seq!==dataLoadSeq||state.user?.id!==currentUser.id||state.demo)return;
     state.account = isPublicKey(wallet.address) ? wallet.address : '';
     state.walletVerified = Boolean(state.account && wallet.verifiedAt);
     state.requests = requests;
@@ -93,10 +100,12 @@ async function loadUserData() {
     if(state.account) void refreshAccount(state.account);
     void escrow.loadMerchant();
   } catch(err) {
-    if(state.user?.id===currentUser.id){state.error=`${i18n('No se pudo cargar la información privada:',state.locale)} ${i18n(err.message||'Error de base de datos',state.locale)}`;}
-  } finally {state.dataLoading=false;render();}
+    if(seq===dataLoadSeq&&state.user?.id===currentUser.id&&!state.demo){state.error=`${i18n('No se pudo cargar la información privada:',state.locale)} ${i18n(err.message||'Error de base de datos',state.locale)}`;}
+  } finally {if(seq===dataLoadSeq){state.dataLoading=false;render();}}
 }
 function forgetUserData() {
+  dataLoadSeq++;state.dataLoading=false;
+  dropWalletSession();
   paymentWatcher.stop();
   escrow.reset();
   state.paymentReceived = null;
@@ -104,7 +113,14 @@ function forgetUserData() {
   state.error = ''; state.sendUri = ''; state.activeRequest = null; state.business=null; state.sendConfirmed=null; state.trustlineMessage=''; state.trustlineError='';
   state.fundingBusy=false;state.fundingMessage='';state.fundingError='';
   state.pos=freshPos();state.onboarding=freshOnboarding();
+  drafts.clear();
   resetOwnership();
+}
+// The wallet session (kit adapter) is module-global: it must not outlive the user context that opened it.
+function dropWalletSession() {
+  const wallet=getActiveWalletApi();
+  setActiveWalletApi(null);
+  try {Promise.resolve(wallet?.disconnect?.()).catch(()=>{});} catch {/* a wallet that cannot disconnect is simply dropped */}
 }
 function resetOwnership(verified=false) {
   state.walletVerified=verified;state.ownershipBusy=false;state.ownershipMessage='';state.ownershipError='';
@@ -118,6 +134,8 @@ async function linkWallet(address) {
 const needsVerifiedWallet=()=>!state.demo && Boolean(state.user) && !state.walletVerified;
 function assignUser(user) {
   if (user && state.user?.id === user.id) { state.authStatus='authenticated'; return; }
+  // Explore mode shows only guest data: just remember the user; hashchange loads the private data on leaving explore.
+  if (state.demo) { state.user = user || null; state.authStatus = user ? 'authenticated' : 'anonymous'; return; }
   forgetUserData();
   state.user = user || null;
   state.authStatus = user ? 'authenticated' : 'anonymous';
@@ -282,7 +300,7 @@ function refreshOnboardingView() {
 }
 const onboardingContext=()=>({
   demo:state.demo,account:state.account,refreshing:state.isLoading,
-  ownershipBusy:state.ownershipBusy,ownershipMessage:tr(state.ownershipMessage),ownershipError:tr(state.ownershipError),
+  ownershipBusy:state.ownershipBusy,ownershipMessage:tr(state.ownershipMessage),ownershipError:tr(state.ownershipError),ownershipBlocked:tr(signMessageProblem(getActiveWalletApi())),
   fundingBusy:state.fundingBusy,fundingMessage:tr(state.fundingMessage),fundingError:tr(state.fundingError),
   trustlineBusy:state.trustlineBusy,trustlineMessage:tr(state.trustlineMessage),trustlineError:tr(state.trustlineError),
 });
@@ -424,10 +442,13 @@ function fundingPanel() {
 }
 function ownershipPanel() {
   if (state.demo || !state.user || !state.account) return '';
+  const walletProblem=state.walletVerified?'':signMessageProblem(getActiveWalletApi());
   return `<section class="card panel ownership-panel" aria-label="Propiedad de la billetera">
     <div class="card-head"><div><span class="kicker">Seguridad</span><h3>Propiedad de la billetera</h3></div>${state.walletVerified?`<span class="tag confirmed">${icon('check',15)} Verificada</span>`:`<span class="tag pending">Sin verificar</span>`}</div>
     ${state.walletVerified
       ? `<p class="tiny">Demostraste que controlas esta dirección. Ya puedes crear solicitudes de cobro y solicitar fondos de prueba.</p>`
+      : walletProblem
+      ? `<div class="notice warning" role="alert">${icon('info',18)} <span>${e(walletProblem)}</span></div>`
       : `<p class="tiny">Firma un mensaje con tu billetera para demostrar que esta dirección es tuya. La firma no autoriza pagos ni mueve fondos.</p>
         <dl class="ownership-summary">
           <div><dt>Cuenta que autorizas</dt><dd>${e(state.user.email||state.user.id)}</dd></div>
@@ -540,7 +561,9 @@ function syncPayRoute() {
     if(state.pay.id||payWatcher){stopPayWatcher();state.pay=freshPayState();}
     return;
   }
-  if(!state.payId||state.pay.id===state.payId) return;
+  // Same route with an invalid id (renders "invalid link"): nothing may keep polling for the previous request.
+  if(!state.payId){if(state.pay.id||payWatcher){stopPayWatcher();state.pay=freshPayState();}return;}
+  if(state.pay.id===state.payId) return;
   stopPayWatcher();
   state.pay={...freshPayState(),id:state.payId};
   if(!payClient()){state.pay.phase='unconfigured';return;}
@@ -555,7 +578,7 @@ function startPayWatcher() {
   const id=p.id;
   const current=()=>state.route==='pay'&&state.pay.id===id;
   payWatcher=createPayWatcher({
-    address:request.address,memo:request.memo,expiresAt:request.expiresAt,
+    address:request.address,memo:request.memo,amount:request.amount,assetCode:request.assetCode,assetIssuer:request.assetIssuer,expiresAt:request.expiresAt,
     onDetected:found=>{if(!current())return;state.pay.detected=found;state.pay.watchError=false;render();void loadPayRequest({keep:true});},
     onExpired:()=>{if(!current())return;state.pay.watchError=false;render();},
     onError:err=>{if(!current())return;const failed=Boolean(err);if(failed!==state.pay.watchError){state.pay.watchError=failed;render();}},
@@ -775,7 +798,7 @@ function newPosCharge() {
   state.paymentReceived=null;
   resetPosEntry();
 }
-function render() {
+function render({discardInput=false}={}) {
   state.route=route();
   syncPayRoute();
   escrow.syncRoute();
@@ -784,12 +807,14 @@ function render() {
     login:()=>authPage('login'),register:()=>authPage('register'),forgot:()=>authPage('forgot'),reset:()=>authPage('reset'),
     'auth-loading':authLoading,pay:payPage,escrow:escrowPage};
   const currentPage=(views[state.route]||landing)();
+  const typing=discardInput?null:snapshotActiveInput(document,app);
 
   const page=state.demo?currentPage.replaceAll('#/app/','#/explore/'):currentPage;
   const isPublic=state.route==='landing';
   const isAuth=['login','register','forgot','reset','auth-loading'].includes(state.route);
   const isPay=state.route==='pay'||state.route==='escrow';
   app.innerHTML=header()+drawer()+(isPublic?page:isAuth?`<main class="main auth-main"><div class="container">${page}</div></main>`:isPay?`<main class="main pay-main"><div class="container">${page}</div></main>`:`<main class="main app-main"><div class="container">${page}</div></main>`)+(isPublic||isAuth||isPay?'':modal()+posOverlay());
+  if(!discardInput){drafts.apply(document,app);restoreActiveInput(document,app,typing);syncAmountLabel();}
   document.body.classList.toggle('no-scroll',state.menu || !!state.activeRequest || (state.route==='charge'&&posPhase()!=='entry'));
   if (state.route==='pay' && state.pay.request) drawPayQr(document.querySelector('#pay-qr'),state.pay.request);
   if (state.activeRequest && !isAuth && !isPublic && !isPay) {drawQr();document.querySelector('#request-modal')?.focus();}
@@ -801,14 +826,15 @@ function render() {
 }
 async function loadGuestData() {
   if(!state.demo)return;
+  const seq=++dataLoadSeq;
   state.dataLoading=true;render();
   try {
     const [address,requests,business]=await Promise.all([guestStore.getWallet(),guestStore.getRequests(),guestStore.getBusiness()]);
-    if(!state.demo)return;
+    if(!state.demo||seq!==dataLoadSeq)return;
     state.account=address;state.requests=requests;state.business=business;state.snapshot=null;
     if(address)await refreshAccount(address);
-  }catch(err){state.error=err.message||'No se pudo cargar el espacio público.';}
-  finally{state.dataLoading=false;render();}
+  }catch(err){if(state.demo&&seq===dataLoadSeq)state.error=err.message||'No se pudo cargar el espacio público.';}
+  finally{if(seq===dataLoadSeq){state.dataLoading=false;render();}}
 }
 async function synchronizeIdentity() {
   if (!auth.available) return;
@@ -854,7 +880,12 @@ async function verifyWalletOwnership() {
   state.ownershipBusy=true;state.ownershipMessage='';state.ownershipError='';render();
   try {
     const token=await currentAccessToken();
-    await proveWalletOwnership({address,token,expectedDomain:globalThis.location?.host||''});
+    // No wallet session in this tab: open the selector first, then refuse early if that wallet cannot sign messages.
+    if(!getActiveWalletApi())await connectTestnetWalletWithSelector();
+    const api=getActiveWalletApi();
+    const problem=signMessageProblem(api);
+    if(problem)throw new Error(problem);
+    await proveWalletOwnership({address,token,api,expectedDomain:globalThis.location?.host||''});
     if(state.account!==address || state.user?.id!==userId) return;
     state.walletVerified=true;
     state.ownershipMessage='Propiedad verificada. Esta billetera ya puede recibir cobros.';
@@ -1065,10 +1096,13 @@ async function refreshPricePreview() {
 }
 document.addEventListener('input',event=>{
   if(event.target?.id==='pos-hash'){state.pos={...state.pos,hashDraft:event.target.value};return;}
+  if(event.target?.id==='escrow-dispute-reason'){escrow.setDisputeReason(event.target.value);return;}
+  drafts.record(event.target);
   if(event.target?.id!=='request-amount'||!document.querySelector('#request-currency')?.value)return;
   clearTimeout(priceTimer);priceTimer=setTimeout(refreshPricePreview,300);
 });
 document.addEventListener('change',event=>{
+  drafts.record(event.target);
   if (event.target?.id==='language-select') {
     state.locale=setLanguage(event.target.value);render();
   }
@@ -1117,7 +1151,7 @@ document.addEventListener('click',async event => {
     if (action==='close-menu') {state.menu=false;}
     if (action==='details') {lastFocused=document.activeElement;state.activeRequest=button.dataset.id;}
     if (action==='close-modal') {state.activeRequest=null;}
-    if (action==='forget') {const old=state.account;try{if(canUseTools()&&old)await activeStore().removeWallet(activeUserId(),old);state.account='';state.snapshot=null;state.error='';resetOwnership();notify('Dirección desvinculada.');}catch(err){notify(err.message||'No se pudo desvincular.');}}
+    if (action==='forget') {const old=state.account;try{if(canUseTools()&&old)await activeStore().removeWallet(activeUserId(),old);state.account='';state.snapshot=null;state.error='';drafts.clear('address-form');resetOwnership();notify('Dirección desvinculada.');}catch(err){notify(err.message||'No se pudo desvincular.');}}
     render();
     if (!state.menu && !state.activeRequest) (lastFocused?.isConnected?lastFocused:document.querySelector('#menu-trigger'))?.focus();
     return;
@@ -1228,7 +1262,7 @@ document.addEventListener('submit',async event => {
   }
   if(form.id==='mainnet-lookup-form') {
     const addr=String(data.get('address')||'').trim().toUpperCase();
-    state.publicLoading=true;state.publicLookup=addr;state.publicError='';state.publicSnapshot=null;render();
+    drafts.clear('mainnet-lookup-form');state.publicLoading=true;state.publicLookup=addr;state.publicError='';state.publicSnapshot=null;render();
     try {state.publicSnapshot=await fetchMainnetAccountSnapshot(addr);}
     catch(err){state.publicError=err.message||'No se pudo consultar Mainnet.';}
     finally {state.publicLoading=false;render();}
@@ -1237,7 +1271,7 @@ document.addEventListener('submit',async event => {
   if(form.id==='address-form') {
     const addr=String(data.get('address')||'').trim().toUpperCase();
     if(!isPublicKey(addr)) {notify('La direccion publica debe empezar con G y contener 56 caracteres.');return;}
-    try {await linkWallet(addr);await refreshAccount(addr);}
+    try {await linkWallet(addr);drafts.clear('address-form');await refreshAccount(addr);}
     catch(err){notify(err.message||'No se pudo guardar la dirección.');}
     return;
   }
@@ -1245,7 +1279,7 @@ document.addEventListener('submit',async event => {
     if(!isPublicKey(state.account)) {notify('Vincula una direccion publica antes de cobrar.');return;}
     if(needsVerifiedWallet()) {notify(i18n('Verifica la propiedad de tu billetera antes de cobrar.',state.locale));return;}
     if(data.get('kind')==='escrow') {
-      if(await escrow.create({address:state.account,amount:data.get('amount'),concept:data.get('concept')})) form.reset();
+      if(await escrow.create({address:state.account,amount:data.get('amount'),concept:data.get('concept')})) {drafts.clear('create-form');render({discardInput:true});}
       return;
     }
     let amount=cleanAmount(data.get('amount'));
@@ -1263,7 +1297,7 @@ document.addEventListener('submit',async event => {
     try {
       const item=await activeStore().createRequest(activeUserId(),{id,address:state.account,amount,assetCode,assetIssuer,concept});
       state.requests.unshift(item);state.activeRequest=item.id;
-      render();notify(state.demo?'Solicitud de Testnet guardada solo en este navegador.':'Solicitud guardada en tu cuenta de forma privada.');
+      drafts.clear('create-form');render({discardInput:true});notify(state.demo?'Solicitud de Testnet guardada solo en este navegador.':'Solicitud guardada en tu cuenta de forma privada.');
     } catch(err){notify(err.message||'No se pudo crear la solicitud.');}
     return;
   }
@@ -1284,7 +1318,7 @@ document.addEventListener('submit',async event => {
     return;
   }
   if(form.id==='business-form') {
-    try {await activeStore().saveBusiness(activeUserId(),{name:String(data.get('name')||'')});state.business=await activeStore().getBusiness(activeUserId());render();notify(state.demo?'Información guardada en este navegador.':'Comercio guardado en tu cuenta.');}
+    try {await activeStore().saveBusiness(activeUserId(),{name:String(data.get('name')||'')});state.business=await activeStore().getBusiness(activeUserId());drafts.clear('business-form');render();notify(state.demo?'Información guardada en este navegador.':'Comercio guardado en tu cuenta.');}
     catch(err){notify(err.message||'No se pudo guardar el negocio.');}
     return;
   }
@@ -1299,7 +1333,7 @@ document.addEventListener('submit',async event => {
       state.sendUri=makePaymentUri({address:destination,amount,memo,assetCode:sendAssetCode,assetIssuer:sendAssetIssuer});
       state.sendAssetCode=sendAssetCode;
       state.sendDestination=destination;state.sendAmount=amount;state.sendMemo=memo;state.sendConfirmed=null;
-      render();notify('Enlace de pago listo para revisar en tu billetera.');
+      drafts.clear('send-form');render();notify('Enlace de pago listo para revisar en tu billetera.');
     } catch(err){notify(err.message||'No se pudo preparar el pago.');}
   }
 });
@@ -1310,7 +1344,8 @@ window.addEventListener('hashchange',()=>{
   state.menu=false;state.activeRequest=null;if(state.route!=='scan')state.sendUri='';
   state.authError='';state.authInfo='';
   if(wasExplorar!==(location.hash.startsWith('#/explore/')||location.hash.startsWith('#/demo/')))forgetUserData();
-  render();
+  drafts.clear();
+  render({discardInput:true});
   if(state.demo&&!wasExplorar)void loadGuestData();
   if(!state.demo&&wasExplorar&&state.user)void loadUserData();
   window.scrollTo(0,0);

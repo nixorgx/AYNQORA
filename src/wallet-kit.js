@@ -21,6 +21,9 @@ export const WALLET_KIT_URLS = Object.freeze({
 const WALLET_CONNECT_TESTNET_CHAIN = 'stellar:testnet';
 const PROJECT_ID_PATTERN = /^[a-f0-9]{32}$/i;
 const UNSUPPORTED_CODE = -3;
+// Módulos del kit 2.8.0 cuyo signMessage rechaza siempre con code -3 (Albedo; el módulo xBull local de este archivo).
+// LOBSTR, Varial y WalletConnect sí lo implementan (WalletConnect depende además de la billetera enlazada).
+const SIGN_MESSAGE_UNSUPPORTED = new Set(['albedo', 'xbull']);
 
 export const KIT_UNAVAILABLE = 'kit_unavailable';
 
@@ -143,6 +146,7 @@ export function resetWalletKitForTests() { kitPromise = null; }
 export function createKitWalletApi(kit, { passphrase = PASS_PHRASE } = {}) {
   let address = '';
   const selectedId = () => { try { return kit.selectedModule?.productId || ''; } catch { return ''; } };
+  const selectedName = () => { try { return kit.selectedModule?.productName || ''; } catch { return ''; } };
 
   async function connect() {
     let result;
@@ -156,6 +160,9 @@ export function createKitWalletApi(kit, { passphrase = PASS_PHRASE } = {}) {
     kind: 'wallet-kit',
     connect,
     get walletId() { return selectedId(); },
+    get walletName() { return selectedName() || selectedId(); },
+    // false cuando el módulo activo no puede firmar mensajes (SEP-53): permite avisar antes de ofrecer la verificación.
+    get supportsSignMessage() { return !SIGN_MESSAGE_UNSUPPORTED.has(selectedId()); },
     async isConnected() { return { isConnected: true }; },
     async requestAccess() {
       if (!address) return connect();
@@ -182,6 +189,17 @@ export function createKitWalletApi(kit, { passphrase = PASS_PHRASE } = {}) {
       try { result = await kit.signTransaction(xdr, { networkPassphrase: passphrase, address: signer }); } catch (err) { throw normalizeError(err, 'La firma fue rechazada.'); }
       if (result?.signerAddress && result.signerAddress !== signer) throw new Error('La cuenta que firmó no coincide con el remitente seleccionado.');
       return { signedTxXdr: result?.signedTxXdr, signerAddress: result?.signerAddress };
+    },
+    async signMessage(message, opts = {}) {
+      const signer = opts.address || address;
+      let result;
+      try { result = await kit.signMessage(message, { networkPassphrase: passphrase, address: signer }); } catch (err) {
+        if (err?.code === UNSUPPORTED_CODE) { const error = new Error('Esta billetera no permite firmar mensajes.'); error.code = UNSUPPORTED_CODE; throw error; }
+        throw normalizeError(err, 'La firma fue rechazada.');
+      }
+      // LOBSTR devuelve la firma como texto; el resto, { signedMessage, signerAddress }.
+      if (typeof result === 'string') return { signedMessage: result, signerAddress: undefined };
+      return { signedMessage: result?.signedMessage, signerAddress: result?.signerAddress };
     },
     async disconnect() {
       address = '';

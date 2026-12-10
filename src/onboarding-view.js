@@ -26,6 +26,9 @@ function walletStep(step, ctx) {
     return `${account}<p class="tiny">En el modo de exploración no hace falta verificar la propiedad de la cuenta.</p>`;
   }
   if (step.verified) return `${account}<p class="tiny">Propiedad de la cuenta verificada.</p>`;
+  if (ctx.ownershipBlocked) {
+    return `${account}<div class="notice warning" role="alert">${icon('info', 18)} <span>${e(ctx.ownershipBlocked)}</span></div>`;
+  }
   return `${account}
     <p>Firma un mensaje en tu billetera para demostrar que esta cuenta es tuya. La firma no autoriza pagos ni mueve fondos.</p>
     <div class="ob-actions"><button type="button" class="btn btn-primary" data-action="verify-ownership" ${ctx.ownershipBusy ? 'disabled' : ''}>${ctx.ownershipBusy ? spinner : icon('shield', 17)} ${ctx.ownershipBusy ? 'Esperando firma...' : 'Verificar propiedad'}</button></div>

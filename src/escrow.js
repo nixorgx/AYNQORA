@@ -2,7 +2,7 @@
 // the network or the wallet is injectable so the flows can be tested with mocks.
 // The server decides every state (see api/escrow-*.js); this module only asks for an unsigned transaction,
 // has it signed in the user's wallet, hands it back and waits for the server to report the new state.
-import { amountFromRow } from './data.js';
+import { amountFromRow, ESCROW_SUBMIT_TIMEOUT_CODE, SUBMIT_TIMEOUT_MESSAGE } from './data.js';
 import {
   EXPLORER_ROOT, USDC_CODE, assertSupportedAsset, isPublicKey,
 } from './utils.js';
@@ -206,6 +206,7 @@ const KIND_MESSAGES = {
   tampered_escrow: 'La garantía tiene cambios inesperados y se bloqueó por seguridad. No envíes fondos.',
   rejected: 'Cancelaste la firma en tu billetera. No se movió ningún dinero.',
   wallet_mismatch: 'La cuenta activa de tu billetera no es la que debe firmar esta operación.',
+  submit_pending: SUBMIT_TIMEOUT_MESSAGE,
   network: 'No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.',
   unavailable: 'El servicio de garantía no respondió. Inténtalo de nuevo en unos minutos.',
   unknown: 'No se pudo completar la operación. Inténtalo de nuevo.',
@@ -220,6 +221,7 @@ export function classifyEscrowError(error) {
   const text = String(error?.message || '');
   const done = kind => ({ kind, message: KIND_MESSAGES[kind] });
   if (code === 'escrow_disabled') return done('disabled');
+  if (code === ESCROW_SUBMIT_TIMEOUT_CODE) return done('submit_pending');
   if (code === 'xdr_mismatch') return { kind: 'tampered_tx', message: text || KIND_MESSAGES.unknown };
   if (code === 'signer_mismatch') return done('wallet_mismatch');
   if (code === 'bad_input') return { kind: 'unexpected_tx', message: text };
@@ -310,7 +312,13 @@ export async function runEscrowAction({
     const signedXdr = await signXdr({ xdr: intent.unsignedXdr, expectedHash: txHash, signer });
     if (typeof signedXdr !== 'string' || !signedXdr) throw new EscrowFlowError('rejected', KIND_MESSAGES.rejected);
     onStage('submitting');
-    const sent = await api.submitEscrowIntent(await getToken(), { intentId: intent.intentId, signedXdr });
+    let sent = null;
+    try {
+      sent = await api.submitEscrowIntent(await getToken(), { intentId: intent.intentId, signedXdr });
+    } catch (error) {
+      // The client gave up waiting, not the server: the transaction may already be on the network, so keep checking.
+      if (error?.code !== ESCROW_SUBMIT_TIMEOUT_CODE) throw error;
+    }
     if (sent?.txHash && String(sent.txHash).toLowerCase() !== txHash) {
       throw new EscrowFlowError('tampered_tx', 'El servidor reportó otra transacción distinta de la firmada. Revisa el estado del cobro antes de continuar.');
     }

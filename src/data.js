@@ -6,7 +6,13 @@ import { isPublicKey, cleanAmount, makePaymentUri, makeMemo, assertSupportedAsse
 // Every other status change is decided by /api/escrow-sync on the server.
 export const ESCROW_COLUMNS='id,merchant_address,amount_text:amount::text,asset_code,asset_issuer,concept,status,contract_id,payer_address,expected_payer_address,funded_amount_text:funded_amount::text,expires_at,created_at,last_synced_at';
 export const ESCROW_ACTIONS=Object.freeze(['deploy','fund','deliver','approve_release','dispute']);
-const ESCROW_TIMEOUT_MS=20000;
+// Client timeouts per route, just under each function's maxDuration in vercel.json (sync/action 30 s, submit 60 s).
+// escrow-submit chains revalidation (12 s) + broadcast (12 s) + sync, so a 20 s client limit would give up while the
+// server is still sending the signed transaction.
+export const ESCROW_TIMEOUTS_MS=Object.freeze({'/api/escrow-action':28000,'/api/escrow-submit':58000,'/api/escrow-sync':28000});
+export const ESCROW_TIMEOUT_CODE='escrow_timeout';
+export const ESCROW_SUBMIT_TIMEOUT_CODE='submit_timeout';
+export const SUBMIT_TIMEOUT_MESSAGE='La transacción firmada se envió, pero el servidor tardó en responder. Estamos comprobando el estado; actualiza en unos segundos.';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function fromEscrowRow(row) {
   return {
@@ -24,8 +30,17 @@ export async function callEscrowApi(path,token,body,fetcher=globalThis.fetch) {
   let response;
   try {
     response=await fetcher(path,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
-      body:JSON.stringify(body),signal:AbortSignal.timeout(ESCROW_TIMEOUT_MS)});
-  } catch { throw new Error('No se pudo conectar con el servidor. Intenta nuevamente.'); }
+      body:JSON.stringify(body),signal:AbortSignal.timeout(ESCROW_TIMEOUTS_MS[path])});
+  } catch(cause) {
+    if(cause?.name==='TimeoutError'||cause?.name==='AbortError') {
+      // The server may still be working: for a submit the signed transaction may already be on the network.
+      const submit=path==='/api/escrow-submit';
+      const error=new Error(submit?SUBMIT_TIMEOUT_MESSAGE:'El servidor tardó demasiado en responder. Intenta de nuevo.');
+      error.code=submit?ESCROW_SUBMIT_TIMEOUT_CODE:ESCROW_TIMEOUT_CODE;
+      throw error;
+    }
+    throw new Error('No se pudo conectar con el servidor. Intenta nuevamente.');
+  }
   let data={};
   try { data=await response.json(); } catch { data={}; }
   if(!response.ok) {
