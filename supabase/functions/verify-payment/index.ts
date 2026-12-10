@@ -11,7 +11,7 @@ const publicClient = createClient(url, publishableKey, { auth:{ persistSession:f
 const uuidPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const hashPattern=/^[a-f0-9]{64}$/i;
 function respond(status:number, message:string, details:Record<string,unknown>={}) {
-  return new Response(JSON.stringify({message,...details}), {status,headers:{'content-type':'application/json','cache-control':'no-store'}});
+  return new Response(JSON.stringify({message,...details}), {status,headers:{'content-type':'application/json','cache-control':'no-store','Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'authorization, x-client-info, apikey, content-type, x-supabase-api-version','Access-Control-Allow-Methods':'POST, OPTIONS'}});
 }
 function units(value:unknown):bigint|null {
   const str=String(value ?? '').trim();
@@ -26,6 +26,7 @@ async function horizonJson(path:string) {
   } finally {clearTimeout(timeout);}
 }
 Deno.serve(async request=>{
+  if (request.method === 'OPTIONS') return new Response('ok', { headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-api-version', 'Access-Control-Allow-Methods': 'POST, OPTIONS' } });
   if(request.method!=='POST') return respond(405,'Solo POST');
   if(!url || !serviceKey || !publishableKey) return respond(503,'Verificación no configurada');
   const bearer=request.headers.get('authorization')||'';
