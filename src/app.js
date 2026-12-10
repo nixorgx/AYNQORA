@@ -761,7 +761,7 @@ document.addEventListener('submit',async event => {
     finally {state.authBusy=false;render();}
     return;
   }
-  if (!canUseTools()) {state.returnTo='overview';location.hash='#/login';notify('Inicia sesión o utiliza el espacio público.');return;}
+  if (!canUseTools() && form.id!=='card-payment-form') {state.returnTo='overview';location.hash='#/login';notify('Inicia sesión o utiliza el espacio público.');return;}
   if(form.id==='mainnet-lookup-form') {
     const addr=String(data.get('address')||'').trim().toUpperCase();
     state.publicLoading=true;state.publicLookup=addr;state.publicError='';state.publicSnapshot=null;render();
