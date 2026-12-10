@@ -1,8 +1,3 @@
-
-
-
-
-
 export function validatePublicConfig(config = {}) {
   const url = String(config.supabaseUrl || '').trim();
   const key = String(config.supabasePublishableKey || '').trim();
