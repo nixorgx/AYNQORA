@@ -5,7 +5,7 @@ import { resolvePage } from '../src/routes.js';
 
 const ADDRESS='G'+'A'.repeat(55);
 const CARD_ID='AYN-'+'A1B2C3D4E5F60718293A';
-const ROW={public_id:CARD_ID,wallet_address:ADDRESS,network:'testnet',issued_at:'2026-12-10T18:00:00Z'};
+const ROW={public_id:CARD_ID,wallet_address:ADDRESS,network:'testnet',issued_at:'2026-12-10T18:00:00Z',theme:'original'};
 
 test('public card identifier is non-bank format and payment link contains no wallet key or secret',()=>{
   assert.equal(isVirtualCardId(CARD_ID),true);
@@ -30,7 +30,7 @@ test('virtual card issuance submits only owner ID and linked Stellar address and
     }};
   }};
   const card=await createVirtualCardService({client}).issueCard('user-one',ADDRESS);
-  assert.deepEqual(payload,{user_id:'user-one',wallet_address:ADDRESS});
+  assert.deepEqual(payload,{user_id:'user-one',wallet_address:ADDRESS,theme:'original'});
   assert.deepEqual(card,ROW);
   assert.equal(Object.hasOwn(payload,'public_id'),false);
 });
@@ -52,7 +52,7 @@ test('duplicate issuance returns the previously issued card instead of generatin
 test('card lookup uses an owner-filtered select and can return a missing card',async()=>{
   const keys=[];
   const client={from(table){assert.equal(table,'ayn_virtual_cards');return {select(fields){
-    assert.equal(fields,'public_id,wallet_address,network,issued_at');
+    assert.equal(fields,'public_id,wallet_address,network,issued_at,theme');
     return {eq(k,v){keys.push([k,v]);return {maybeSingle:async()=>({data:null,error:null})};}};
   }};}};
   const result=await createVirtualCardService({client}).getCard('owner-1');
