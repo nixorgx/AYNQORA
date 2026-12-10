@@ -643,6 +643,37 @@ async function copy(value) {
   catch {notify('No se pudo copiar. Selecciona el texto manualmente.');}
 }
 
+
+async function sharePaymentLink(payload) {
+  if(!payload)throw new Error('No existe un enlace de pago para compartir.');
+  const info={title:'AYNQORA · Pago Stellar Testnet',text:'Recibir un pago de prueba mediante AYNQORA.'};
+  if(String(payload).startsWith('https://')||String(payload).startsWith('http://'))info.url=payload;
+  else info.text=payload;
+  if(typeof navigator.share==='function') {
+    try{await navigator.share(info);return;}
+    catch(err){if(err?.name==='AbortError')return;}
+  }
+  await copy(payload);
+}
+async function downloadPaymentQr(target,name) {
+  if(!['receive-qr','ayn-virtual-card-qr','request-qr'].includes(target))throw new Error('No se encontró el código QR.');
+  const element=document.querySelector('#'+target);
+  const image=element?.querySelector('canvas')||element?.querySelector('img');
+  if(!image)throw new Error('El QR todavía no está disponible.');
+  if(image.tagName==='IMG'&&!image.complete&&image.decode)await image.decode();
+  const canvas=document.createElement('canvas');
+  canvas.width=320;canvas.height=320;
+  const context=canvas.getContext('2d');
+  if(!context)throw new Error('Tu navegador no admite la descarga del QR.');
+  context.fillStyle='#ffffff';context.fillRect(0,0,320,320);
+  context.drawImage(image,24,24,272,272);
+  const link=document.createElement('a');
+  link.href=canvas.toDataURL('image/png');
+  link.download=safeQrFilename(name);
+  link.click();
+  notify('Código QR descargado.');
+}
+
 async function fundTestnetAccount() {
   if (state.fundingBusy || state.demo || !state.user || !isPublicKey(state.account)) return;
   const address=state.account;
@@ -742,6 +773,7 @@ document.addEventListener('change',event=>{
   if (event.target?.id==='language-select') {
     state.locale=setLanguage(event.target.value);render();
   }
+  if(event.target?.id==='qr-file'&&event.target.files?.length)event.target.form?.requestSubmit();
 });
 document.addEventListener('click',async event => {
   const nav=event.target.closest('a[data-nav]');
@@ -781,6 +813,8 @@ document.addEventListener('click',async event => {
   if (action==='stop-camera'){await stopCamera();render();return;}
   if (action==='scroll-features') {document.querySelector('#funciones')?.scrollIntoView({behavior:'smooth'});return;}
   if (action==='copy') {await copy(button.dataset.copy||'');return;}
+  if (action==='share-qr') {try{await sharePaymentLink(button.dataset.payload||'');}catch(err){notify(err.message||'No se pudo compartir.');}return;}
+  if (action==='download-qr') {try{await downloadPaymentQr(button.dataset.qrTarget,button.dataset.qrName||'payment');}catch(err){notify(err.message||'No se pudo descargar el QR.');}return;}
   if (action==='refresh') {await refreshAccount();return;}
   if (action==='wallet-connect') {await connectWallet();return;}
   if (action==='fund-testnet') {await fundTestnetAccount();return;}
@@ -821,7 +855,7 @@ document.addEventListener('keydown',event => {
 });
 document.addEventListener('submit',async event => {
   const form=event.target;
-  const privateForms=['address-form','create-form','send-form','business-form','qr-import-form','mainnet-lookup-form','card-payment-form'];
+  const privateForms=['address-form','create-form','quick-receive-form','send-form','business-form','qr-import-form','mainnet-lookup-form','card-payment-form','wallet-payment-form'];
   const authForms=['login-form','register-form','forgot-form','reset-form'];
   if (![...privateForms,...authForms].includes(form.id)) return;
   event.preventDefault();
@@ -862,13 +896,22 @@ document.addEventListener('submit',async event => {
     finally {state.authBusy=false;render();}
     return;
   }
-  if (!canUseTools() && form.id!=='card-payment-form') {state.returnTo='overview';location.hash='#/login';notify('Inicia sesión o utiliza el espacio público.');return;}
+  if (!canUseTools() && !['card-payment-form','wallet-payment-form'].includes(form.id)) {state.returnTo='overview';location.hash='#/login';notify('Inicia sesión o utiliza el espacio público.');return;}
   if(form.id==='mainnet-lookup-form') {
     const addr=String(data.get('address')||'').trim().toUpperCase();
     state.publicLoading=true;state.publicLookup=addr;state.publicError='';state.publicSnapshot=null;render();
     try {state.publicSnapshot=await fetchMainnetAccountSnapshot(addr);}
     catch(err){state.publicError=err.message||'No se pudo consultar Mainnet.';}
     finally {state.publicLoading=false;render();}
+    return;
+  }
+  if(form.id==='wallet-payment-form') {
+    const address=String(location.hash||'').slice('#/pay-wallet/'.length).split('?')[0];
+    if(!isPublicKey(address)){notify('El QR no contiene una cuenta de destino válida.');return;}
+    const amount=cleanAmount(data.get('amount'));
+    if(!amount){notify('Introduce un importe mayor a cero.');return;}
+    state.sendDestination=address;state.sendAmount=amount;state.sendMemo='';state.sendUri='';
+    location.hash=state.user?'#/app/send':'#/explore/send';
     return;
   }
   if(form.id==='card-payment-form') {
@@ -887,6 +930,22 @@ document.addEventListener('submit',async event => {
     catch(err){notify(err.message||'No se pudo guardar la dirección.');}
     return;
   }
+  if(form.id==='quick-receive-form') {
+    if(state.requestBusy)return;
+    const address=state.demo?state.account:(state.virtualCard?.wallet_address||state.account);
+    if(!isPublicKey(address)){notify('Vincula una cuenta Stellar antes de generar un cobro.');return;}
+    const amount=cleanAmount(data.get('amount'));
+    if(!amount){notify('Introduce un importe válido con hasta siete decimales.');return;}
+    const concept=String(data.get('concept')||'').trim().slice(0,90);
+    state.requestBusy=true;render();
+    try {
+      const item=await activeStore().createRequest(activeUserId(),{id:uniqueRequestId(),address,amount,assetCode:'XLM',assetIssuer:'',concept});
+      state.requests.unshift(item);state.activeRequest=item.id;
+      notify('QR de cobro creado. Compártelo con el pagador.');
+    }catch(err){notify(err.message||'No se pudo crear el QR de cobro.');}
+    finally{state.requestBusy=false;render();}
+    return;
+  }
   if(form.id==='create-form') {
     if(!isPublicKey(state.account)) {notify('Vincula una direccion publica antes de cobrar.');return;}
     const amount=cleanAmount(data.get('amount'));
@@ -903,10 +962,10 @@ document.addEventListener('submit',async event => {
   }
   if(form.id==='qr-import-form') {
     try {
-      const typed=String(data.get('uri')||'').trim();
-      if(typed){await processQrContent(typed);return;}
       const file=data.get('image');
-      if(!file?.size) throw new Error('Selecciona una imagen o pega un enlace SEP-7.');
+      const typed=String(data.get('uri')||'').trim();
+      if(!file?.size&&typed){await processQrContent(typed);return;}
+      if(!file?.size) throw new Error('Selecciona un QR, pega un enlace o introduce un AYNQORA ID.');
       if(file.size>3_000_000||!['image/png','image/jpeg','image/webp'].includes(file.type)) throw new Error('Formato o tamaño de imagen no admitido.');
       const bitmap=await createImageBitmap(file);
       try {
