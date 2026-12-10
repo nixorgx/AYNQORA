@@ -204,8 +204,8 @@ small,.small {font-size:.8rem;}
 .details .memo {font-family:monospace;}
 .monospace {font-family:ui-monospace,SFMono-Regular,Consolas,monospace;word-break:break-all;font-size:.8rem;}
 .mini-stat {display:flex;align-items:center;gap:14px;margin:18px 0;}
-.toast {position:fixed;bottom:23px;left:50%;transform:translate(-50%,150%);background:var(--ink);color:#fff;border-radius:13px;box-shadow:var(--shadow-strong);padding:13px 20px;z-index:80;font-size:.85rem;max-width:calc(100vw - 32px);text-align:center;transition:transform .28s;}
-.toast.show {transform:translate(-50%,0);}
+.toast {position:fixed;bottom:23px;left:50%;transform:translate(-50%,12px);background:var(--ink);color:#fff;border-radius:13px;box-shadow:var(--shadow-strong);padding:13px 20px;z-index:80;font-size:.85rem;max-width:calc(100vw - 32px);text-align:center;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s ease,transform .2s ease,visibility .2s;}
+.toast.show {opacity:1;visibility:visible;transform:translate(-50%,0);}
 .status-banner {margin-bottom:24px;}
 .loader {width:20px;height:20px;display:inline-block;border:3px solid #a9e9e1;border-top-color:#009f93;border-radius:50%;animation:spin .85s linear infinite;}
 @keyframes spin {to{transform:rotate(360deg)}}
