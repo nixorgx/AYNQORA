@@ -8,6 +8,7 @@ import { createDataService } from './data.js';
 import { createGuestStore } from './demo-store.js';
 import { connectTestnetWallet, sendTestnetPayment } from './wallet.js';
 import { requestTestnetFunding, waitForTestnetAccount } from './funding.js';
+import { proveWalletOwnership } from './ownership.js';
 import { parseTestnetPaymentUri } from './qr.js';
 import {
   isPublicKey, isTransactionHash, cleanAmount, formatAmount, formatDate,
@@ -42,6 +43,7 @@ const state = {
   user:null, authStatus:auth.available?'checking':(auth.configured?'unavailable':'unconfigured'),
   authBusy:false, authError:'', authInfo:'', returnTo:'overview', recovering:false,
   fundingBusy:false, fundingMessage:'', fundingError:'',
+  walletVerified:false, ownershipBusy:false, ownershipMessage:'', ownershipError:'',
 };
 let toastTimer;
 let lastFocused = null;
@@ -58,10 +60,11 @@ async function loadUserData() {
   state.dataLoading=true;render();
   try {
     const [wallet, requests, business] = await Promise.all([
-      database.getWallet(currentUser.id),database.getRequests(currentUser.id),database.getBusiness(currentUser.id),
+      database.getWalletStatus(currentUser.id),database.getRequests(currentUser.id),database.getBusiness(currentUser.id),
     ]);
     if(state.user?.id!==currentUser.id)return;
-    state.account = isPublicKey(wallet) ? wallet : '';
+    state.account = isPublicKey(wallet.address) ? wallet.address : '';
+    state.walletVerified = Boolean(state.account && wallet.verifiedAt);
     state.requests = requests;
     state.business = business;
     if(state.account) void refreshAccount(state.account);
@@ -73,7 +76,18 @@ function forgetUserData() {
   state.account = ''; state.requests = []; state.snapshot = null;
   state.error = ''; state.sendUri = ''; state.activeRequest = null; state.business=null; state.sendConfirmed=null;
   state.fundingBusy=false;state.fundingMessage='';state.fundingError='';
+  resetOwnership();
 }
+function resetOwnership(verified=false) {
+  state.walletVerified=verified;state.ownershipBusy=false;state.ownershipMessage='';state.ownershipError='';
+}
+async function linkWallet(address) {
+  await activeStore().saveWallet(activeUserId(),address);
+  const verified=state.demo?false:await database.isWalletVerified(activeUserId(),address);
+  state.account=address;state.snapshot=null;state.fundingMessage='';state.fundingError='';
+  resetOwnership(verified);
+}
+const needsVerifiedWallet=()=>!state.demo && Boolean(state.user) && !state.walletVerified;
 function assignUser(user) {
   if (user && state.user?.id === user.id) { state.authStatus='authenticated'; return; }
   forgetUserData();
@@ -243,11 +257,12 @@ function requests() {
   <div class="dashboard-bottom" style="grid-template-columns:minmax(0,1fr) minmax(0,.9fr);align-items:start">
     <div class="card form-panel"><div class="card-head"><h3>Nueva solicitud</h3><span class="tag">SEP-7</span></div>
       ${!state.account?`<div class="notice warning" style="margin-bottom:22px">${icon('info')} Primero <a class="text-link" href="#/app/wallet">vincula tu direcci&oacute;n p&uacute;blica</a> para indicar d&oacute;nde recibir los pagos.</div>`:''}
+      ${state.account&&needsVerifiedWallet()?`<div class="notice warning" style="margin-bottom:22px">${icon('info')} Antes de cobrar, <a class="text-link" href="#/app/wallet">verifica la propiedad de tu billetera</a>.</div>`:''}
       <form id="create-form">
         <div class="field"><label for="receive-address">Direcci&oacute;n de destino</label><input id="receive-address" name="address" value="${e(state.account)}" readonly placeholder="Vincula una direccion primero" required /></div>
         <div class="form-grid"><div class="field"><label for="request-amount">Monto</label><input id="request-amount" name="amount" inputmode="decimal" placeholder="Ej. 25.50" required maxlength="20" /></div><div class="field"><label for="request-asset">Activo</label><select id="request-asset" name="asset">${assetOptions()}</select></div></div>
         <div class="field"><label for="request-concept">Concepto</label><input id="request-concept" name="concept" maxlength="90" placeholder="Ej. Pago de pedido" /><small>La referencia de conciliaci&oacute;n se generar&aacute; autom&aacute;ticamente.</small></div>
-        <button class="btn btn-primary full" type="submit" ${!state.account?'disabled':''}>${icon('plus',18)} Crear solicitud de cobro</button>
+        <button class="btn btn-primary full" type="submit" ${!state.account||needsVerifiedWallet()?'disabled':''}>${icon('plus',18)} Crear solicitud de cobro</button>
       </form>
     </div>
     <div class="card panel"><div class="card-head"><h3>Mis solicitudes</h3><span class="tag gray">${list.length} registradas</span></div>
@@ -302,6 +317,7 @@ function fundingPanel() {
     <p class="tiny funding-intro">Friendbot activa una cuenta nueva con XLM sin valor monetario. Las cuentas que ya existen no pueden recargarse con Friendbot.</p>
     ${!state.account ? `<div class="notice">${icon('info',18)} Primero vincula una dirección pública Stellar en Billetera.</div>`
       : state.demo ? `<div class="notice">${icon('info',18)} Para solicitar fondos, inicia sesión y vincula esta dirección a tu cuenta.</div><a class="btn btn-outline funding-signin" href="#/login">Iniciar sesión</a>`
+      : !state.walletVerified ? `<div class="notice">${icon('info',18)} Verifica la propiedad de esta billetera para solicitar fondos de prueba.</div>`
       : `<div class="funding-actions">
           ${state.snapshot ? `<span class="tag confirmed">${icon('check',15)} Cuenta activa</span>`
              : `<button class="btn btn-primary" type="button" data-action="fund-testnet" ${state.fundingBusy || state.isLoading ? 'disabled' : ''}>${state.fundingBusy ? '<span class="loader"></span>' : icon('wallet',18)} ${state.fundingBusy ? 'Activando cuenta...' : 'Solicitar XLM gratis'}</button>`}
@@ -310,6 +326,18 @@ function fundingPanel() {
     ${state.fundingMessage ? `<p class="funding-feedback" role="status">${icon('check',17)} ${e(state.fundingMessage)}</p>` : ''}
     ${state.fundingError ? `<p class="funding-feedback funding-error" role="alert">${icon('info',17)} ${e(state.fundingError)}</p>` : ''}
     <p class="tiny funding-footnote">Para recibir XLM de otra cuenta, comparte tu dirección pública G... Nunca introduzcas claves secretas ni frases de recuperación.</p>
+  </section>`;
+}
+function ownershipPanel() {
+  if (state.demo || !state.user || !state.account) return '';
+  return `<section class="card panel ownership-panel" aria-label="Propiedad de la billetera">
+    <div class="card-head"><div><span class="kicker">Seguridad</span><h3>Propiedad de la billetera</h3></div>${state.walletVerified?`<span class="tag confirmed">${icon('check',15)} Verificada</span>`:`<span class="tag pending">Sin verificar</span>`}</div>
+    ${state.walletVerified
+      ? `<p class="tiny">Demostraste que controlas esta dirección. Ya puedes crear solicitudes de cobro y solicitar fondos de prueba.</p>`
+      : `<p class="tiny">Firma un mensaje con tu billetera para demostrar que esta dirección es tuya. La firma no autoriza pagos ni mueve fondos.</p>
+        <div class="form-buttons"><button class="btn btn-primary" type="button" data-action="verify-ownership" ${state.ownershipBusy?'disabled':''}>${state.ownershipBusy?'<span class="loader"></span>':icon('shield',17)} ${state.ownershipBusy?'Esperando firma...':'Verificar propiedad'}</button></div>`}
+    ${state.ownershipMessage?`<p class="funding-feedback" role="status">${icon('check',17)} ${e(state.ownershipMessage)}</p>`:''}
+    ${state.ownershipError?`<p class="funding-feedback funding-error" role="alert">${icon('info',17)} ${e(state.ownershipError)}</p>`:''}
   </section>`;
 }
 function walletPage() {
@@ -327,6 +355,7 @@ function walletPage() {
         <div class="notice" style="margin-top:15px">${icon('shield',20)} La clave p&uacute;blica permite ver informaci&oacute;n de la cuenta, pero nunca autoriza por s&iacute; sola a mover sus fondos.</div>
       </div>
     </div>
+    ${ownershipPanel()}
     ${fundingPanel()}
     <section class="mainnet-section card panel">
       <div class="card-head"><div><span class="kicker">Stellar Mainnet</span><h3>Consultar cuenta de la red pública</h3></div><span class="tag gold">Solo lectura</span></div>
@@ -436,16 +465,37 @@ async function copy(value) {
   catch {notify('No se pudo copiar. Selecciona el texto manualmente.');}
 }
 
+async function currentAccessToken() {
+  if (!auth.client?.auth?.getSession) throw new Error('Tu sesión no está disponible. Vuelve a iniciar sesión.');
+  const { data, error }=await auth.client.auth.getSession();
+  if(error || !data?.session?.access_token) throw new Error('Tu sesión expiró. Vuelve a iniciar sesión.');
+  return data.session.access_token;
+}
+async function verifyWalletOwnership() {
+  if (state.ownershipBusy || state.demo || !state.user || !isPublicKey(state.account) || state.walletVerified) return;
+  const address=state.account;
+  const userId=state.user.id;
+  state.ownershipBusy=true;state.ownershipMessage='';state.ownershipError='';render();
+  try {
+    const token=await currentAccessToken();
+    await proveWalletOwnership({address,token});
+    if(state.account!==address || state.user?.id!==userId) return;
+    state.walletVerified=true;
+    state.ownershipMessage='Propiedad verificada. Esta billetera ya puede recibir cobros.';
+    notify(i18n('Propiedad de la billetera verificada.',state.locale));
+  } catch(error) {
+    if(state.account===address && state.user?.id===userId) {
+      state.ownershipError=error?.message||'No se pudo verificar la billetera.';
+    }
+  } finally {state.ownershipBusy=false;render();}
+}
 async function fundTestnetAccount() {
   if (state.fundingBusy || state.demo || !state.user || !isPublicKey(state.account)) return;
   const address=state.account;
   const userId=state.user.id;
   state.fundingBusy=true;state.fundingMessage='';state.fundingError='';render();
   try {
-    if (!auth.client?.auth?.getSession) throw new Error('Tu sesión no está disponible. Vuelve a iniciar sesión.');
-    const { data, error }=await auth.client.auth.getSession();
-    if(error || !data?.session?.access_token) throw new Error('Tu sesión expiró. Vuelve a iniciar sesión.');
-    const result=await requestTestnetFunding(address,data.session.access_token);
+    const result=await requestTestnetFunding(address,await currentAccessToken());
     if(state.account!==address || state.user?.id!==userId) return;
     if(result.status==='active') {
       state.fundingMessage='Esta cuenta ya está activa. Puedes recibir XLM desde otra billetera Testnet.';
@@ -470,8 +520,7 @@ async function connectWallet() {
   if(!canUseTools())return;
   try {
     const address=await connectTestnetWallet();
-    await activeStore().saveWallet(activeUserId(),address);
-    state.account=address;state.snapshot=null;state.fundingMessage='';state.fundingError='';
+    await linkWallet(address);
     notify(state.demo?'Billetera conectada en Testnet; dirección guardada en este navegador.':'Billetera conectada en Testnet; dirección guardada en tu cuenta.');
     await refreshAccount(address);
   } catch(err) {notify(err?.message||'No se pudo conectar la billetera.');}
@@ -555,7 +604,7 @@ document.addEventListener('click',async event => {
     if (action==='close-menu') {state.menu=false;}
     if (action==='details') {lastFocused=document.activeElement;state.activeRequest=button.dataset.id;}
     if (action==='close-modal') {state.activeRequest=null;}
-    if (action==='forget') {const old=state.account;try{if(canUseTools()&&old)await activeStore().removeWallet(activeUserId(),old);state.account='';state.snapshot=null;state.error='';notify('Dirección desvinculada.');}catch(err){notify(err.message||'No se pudo desvincular.');}}
+    if (action==='forget') {const old=state.account;try{if(canUseTools()&&old)await activeStore().removeWallet(activeUserId(),old);state.account='';state.snapshot=null;state.error='';resetOwnership();notify('Dirección desvinculada.');}catch(err){notify(err.message||'No se pudo desvincular.');}}
     render();
     if (!state.menu && !state.activeRequest) (lastFocused?.isConnected?lastFocused:document.querySelector('#menu-trigger'))?.focus();
     return;
@@ -567,6 +616,7 @@ document.addEventListener('click',async event => {
   if (action==='refresh') {await refreshAccount();return;}
   if (action==='wallet-connect') {await connectWallet();return;}
   if (action==='fund-testnet') {await fundTestnetAccount();return;}
+  if (action==='verify-ownership') {await verifyWalletOwnership();return;}
   if (action==='verify') {await checkRequest(button.dataset.id);return;}
   if (action==='sign-transfer') {
     if(!canUseTools()||state.sending||!state.sendUri||!state.account)return;
@@ -647,12 +697,13 @@ document.addEventListener('submit',async event => {
   if(form.id==='address-form') {
     const addr=String(data.get('address')||'').trim().toUpperCase();
     if(!isPublicKey(addr)) {notify('La direccion publica debe empezar con G y contener 56 caracteres.');return;}
-    try {await activeStore().saveWallet(activeUserId(),addr);state.account=addr;state.snapshot=null;state.fundingMessage='';state.fundingError='';await refreshAccount(addr);}
+    try {await linkWallet(addr);await refreshAccount(addr);}
     catch(err){notify(err.message||'No se pudo guardar la dirección.');}
     return;
   }
   if(form.id==='create-form') {
     if(!isPublicKey(state.account)) {notify('Vincula una direccion publica antes de cobrar.');return;}
+    if(needsVerifiedWallet()) {notify(i18n('Verifica la propiedad de tu billetera antes de cobrar.',state.locale));return;}
     const amount=cleanAmount(data.get('amount'));
     if(!amount) {notify('Ingresa un monto positivo con hasta siete decimales.');return;}
     const [assetCode,assetIssuer='']=String(data.get('asset')||'XLM:').split(':');
