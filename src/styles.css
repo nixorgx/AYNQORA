@@ -835,3 +835,62 @@ html, body, #app { max-width:100%; }
   .pos-key,.pos-clear,.ob-meter > span {transition:none;}
   .pos-check-disc,.pos-check-ring,.pos-paid-title,.pos-paid-amount,.pos-paid-sub,.pos-paid-link,.pos-paid-body .pos-fs-actions,.pos-pulse::after {animation:none;}
 }
+
+/* ---- Cobro con garantia (escrow) ---- */
+.escrow-section {margin-top:24px;}
+#create-form[data-kind="direct"] [data-escrow-only],#create-form[data-kind="escrow"] [data-direct-only] {display:none;}
+.escrow-kind {margin-bottom:20px;}
+.escrow-kind .pos-chips {gap:9px;}
+.escrow-kind .pos-chip span {min-width:0;min-height:44px;padding:0 16px;font-size:.84rem;}
+.escrow-lock {display:block;margin-top:8px;color:var(--muted);font-size:.76rem;}
+.escrow-create-note {margin-bottom:20px;background:#fffbf0;border-color:#eadab5;color:#6a5224;}
+.escrow-item {border:1px solid var(--line);border-radius:16px;}
+.btn-danger {border-color:#e3b3ad;color:#a3342a;}
+.btn-danger:hover {color:#a3342a;background:#fff4f2;}
+.escrow-card {position:relative;overflow:hidden;}
+.escrow-card::before {content:"";position:absolute;inset:0 0 auto 0;height:5px;background:linear-gradient(90deg,var(--ink),var(--teal) 60%,var(--gold));}
+.escrow-card[data-status="tampered"]::before,.escrow-card[data-status="disputed"]::before {background:linear-gradient(90deg,#a3342a,var(--gold));}
+.escrow-card[data-status="cancelled"]::before,.escrow-card[data-status="expired"]::before {background:var(--silver);}
+.escrow-timeline {list-style:none;margin:0;padding:0;display:grid;gap:0;}
+.escrow-step {position:relative;display:flex;align-items:center;gap:14px;min-height:40px;padding:6px 0;color:var(--muted);font-size:.86rem;}
+.escrow-step::before {content:"";position:absolute;left:11px;top:-50%;bottom:50%;width:2px;background:var(--line);}
+.escrow-step:first-child::before {display:none;}
+.escrow-step.is-done::before,.escrow-step.is-current::before {background:var(--teal);}
+.escrow-dot {position:relative;z-index:1;flex:none;display:grid;place-items:center;width:24px;height:24px;border-radius:99px;border:2px solid var(--line);background:#fff;font-size:.72rem;font-weight:800;color:#a3342a;}
+.escrow-step.is-done {color:var(--ink-2);}
+.escrow-step.is-done .escrow-dot {background:var(--teal);border-color:var(--teal);color:#fff;}
+.escrow-step.is-current {color:var(--ink);font-weight:700;}
+.escrow-step.is-current .escrow-dot {border-color:var(--teal);box-shadow:0 0 0 4px rgba(0,215,192,.16);}
+.escrow-step.is-current .escrow-dot::after {content:"";width:8px;height:8px;border-radius:99px;background:var(--teal);animation:escrow-pulse 1.6s ease-in-out infinite;}
+.escrow-step.is-alert {color:#a3342a;font-weight:700;}
+.escrow-step.is-alert .escrow-dot {border-color:#d98c84;background:#fde8e6;}
+@keyframes escrow-pulse {0%,100% {opacity:1;transform:scale(1);} 50% {opacity:.45;transform:scale(.7);}}
+.escrow-progress {display:flex;align-items:center;gap:14px;padding:16px 18px;border-radius:14px;background:#0b1f3e;color:#fff;}
+.escrow-progress > div {display:grid;gap:2px;min-width:0;}
+.escrow-progress strong {font-family:'Sora',sans-serif;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase;color:#7ff0e0;}
+.escrow-progress-stage {font-size:.82rem;color:#c9d6e2;}
+.escrow-panel-box {display:grid;gap:14px;padding:20px;border:1px solid var(--line);border-radius:18px;background:#fbfdfe;}
+.escrow-panel-box h2 {font-size:1.1rem;}
+.escrow-panel-box .field {margin-bottom:0;}
+.escrow-panel-box .form-buttons {margin-top:4px;}
+.escrow-explain {display:grid;gap:14px;padding-top:6px;border-top:1px solid var(--line);}
+.escrow-explain h2 {font-size:1.05rem;margin-top:14px;}
+.escrow-how-list {list-style:none;margin:0;padding:0;display:grid;gap:12px;counter-reset:escrow;}
+.escrow-how-list li {position:relative;display:grid;gap:2px;padding-left:44px;font-size:.84rem;color:var(--ink-2);line-height:1.5;counter-increment:escrow;}
+.escrow-how-list li::before {content:counter(escrow);position:absolute;left:0;top:0;display:grid;place-items:center;width:30px;height:30px;border-radius:10px;background:var(--ink);color:#fff;font-family:'Sora',sans-serif;font-weight:700;font-size:.82rem;box-shadow:inset 0 -3px 0 var(--gold);}
+.escrow-how-list strong {color:var(--ink);}
+.escrow-risks {border:1px solid #eadab5;border-radius:14px;background:#fffbf0;padding:0 16px;color:#6a5224;font-size:.82rem;}
+.escrow-risks summary {cursor:pointer;min-height:46px;display:flex;align-items:center;font-weight:800;}
+.escrow-risks summary:focus-visible {outline:3px solid #27cbbb;outline-offset:3px;border-radius:8px;}
+.escrow-risks ul {margin:0 0 14px;padding-left:18px;display:grid;gap:7px;line-height:1.5;}
+@media (max-width:640px) {
+  .escrow-card .form-buttons .btn {width:100%;justify-content:center;}
+  .escrow-item .request-actions {width:100%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}
+  .escrow-item .request-actions .btn {width:100%;justify-content:center;padding-inline:8px;white-space:normal;text-align:center;}
+  .escrow-item .request-actions .btn-primary,.escrow-item .request-actions .btn-soft {grid-column:1 / -1;}
+}
+@media (max-width:430px) {
+  .escrow-kind .pos-chips {gap:7px;}
+  .escrow-kind .pos-chip span {padding:0 12px;font-size:.78rem;}
+}
+@media (prefers-reduced-motion:reduce) {.escrow-step.is-current .escrow-dot::after {animation:none;}}

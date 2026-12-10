@@ -149,7 +149,7 @@ async function signReviewedAndSubmit({sdk,api,server,unsigned,source}) {
 // Testnet only, wallet account == source, signed hash == reviewed hash.
 export async function enableUsdcTrustline(params,opts={}) {
   const sdk=opts.sdk || await import(SDK_BROWSER_URL);
-  const api=opts.api || globalThis.freighterApi;
+  const api=opts.api || getActiveWalletApi();
   if(!api || typeof api.signTransaction!=='function') throw new Error('Se requiere una billetera Varial compatible para firmar.');
   const source=String(params.source||'');
   if(!checkAddress(sdk,source)) throw new Error('La dirección Stellar no es válida.');
@@ -171,4 +171,39 @@ export async function enableUsdcTrustline(params,opts={}) {
     .setTimeout(60).build();
   const result=await signReviewedAndSubmit({sdk,api,server,unsigned,source});
   return {hash:result.hash,ledger:result.ledger||null,alreadyEnabled:false,network:'testnet'};
+}
+
+const failWith=(code,message)=>Object.assign(new Error(message),{code});
+
+// Signs a transaction that a SERVER built (escrow actions) with the connected wallet. Nothing is submitted here:
+// the caller sends the signed XDR to the server. Same guarantees as signReviewedAndSubmit, plus the hash the
+// server announced must match BEFORE the wallet is even asked, and again on what the wallet returns.
+// Errors carry a `code`: xdr_mismatch | signer_mismatch | signature_rejected | no_wallet | bad_input.
+export async function signServerBuiltTransaction({xdr,expectedHash,signer},opts={}) {
+  if(typeof xdr!=='string'||!xdr||!/^[a-f0-9]{64}$/i.test(String(expectedHash||''))) throw failWith('bad_input','El servidor devolvió una transacción no válida. No la firmes.');
+  const sdk=opts.sdk || await import(SDK_BROWSER_URL);
+  let api=opts.api || getActiveWalletApi();
+  if(api && typeof api.signTransaction!=='function') throw failWith('no_wallet','Se requiere una billetera compatible para firmar.');
+  if(!checkAddress(sdk,String(signer||''))) throw failWith('bad_input','La cuenta que debe firmar no es válida.');
+  if(!api){
+    await connectTestnetWalletWithSelector();
+    api=getActiveWalletApi();
+  }
+  const walletAddress=await connectTestnetWallet(api);
+  if(walletAddress!==signer) throw failWith('signer_mismatch','La cuenta de la billetera no coincide con la cuenta que debe firmar esta operación.');
+  const expected=String(expectedHash).toLowerCase();
+  let unsigned;
+  try {unsigned=sdk.TransactionBuilder.fromXDR(xdr,sdk.Networks.TESTNET);}
+  catch {throw failWith('xdr_mismatch','El servidor devolvió una transacción no válida. No la firmes.');}
+  if(unsigned.hash().toString('hex')!==expected) throw failWith('xdr_mismatch','La transacción recibida no coincide con la anunciada. No se firmó.');
+  if(unsigned.source!==undefined && unsigned.source!==signer) throw failWith('xdr_mismatch','La transacción recibida pertenece a otra cuenta. No se firmó.');
+  const response=await api.signTransaction(xdr,{network:'TESTNET',address:signer});
+  if(response?.error) throw failWith('signature_rejected',response.error.message||'La firma fue rechazada.');
+  if(!response?.signedTxXdr) throw failWith('signature_rejected','La billetera no devolvió una firma válida.');
+  let signed;
+  try {signed=sdk.TransactionBuilder.fromXDR(response.signedTxXdr,sdk.Networks.TESTNET);}
+  catch {throw failWith('xdr_mismatch','La billetera devolvió una transacción no válida.');}
+  if(signed.hash().toString('hex')!==expected) throw failWith('xdr_mismatch','La billetera devolvió una transacción diferente a la revisada.');
+  if(!signedBySource(sdk,signed,signer)) throw failWith('signer_mismatch','La firma no corresponde a la cuenta remitente.');
+  return response.signedTxXdr;
 }

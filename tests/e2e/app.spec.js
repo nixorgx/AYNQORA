@@ -1,7 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { makeTestPublicKey, stubHorizon } from './helpers.js';
+import { ESCROW_ID, escrowServer, mockPayerAccount, mockPlatform } from './escrow-helpers.js';
 
 const TEST_ADDRESS = makeTestPublicKey();
+const PAYER_ADDRESS = makeTestPublicKey(9);
+const E2E_USER = { id: 'e2e-user', email: 'payer@example.com' };
 const TESTNET_PASSPHRASE = 'Test SDF Network ; September 2015';
 
 test.describe('AYNQORA E2E', () => {
@@ -197,6 +200,116 @@ test.describe('AYNQORA E2E', () => {
       await expect(page.locator('#toast')).toContainText('Hash de transacción inválido');
       await page.keyboard.press('Escape');
       await expect(page.locator('#pos-overlay')).toHaveCount(0);
+    });
+  });
+
+  test.describe('Cobro con garantía (escrow, con mocks: sin backend, billetera ni red reales)', () => {
+    const ESCROW_URL = `/#/escrow/${ESCROW_ID}`;
+
+    test('un visitante sin sesión ve el cobro, su línea de tiempo y solo puede iniciar sesión', async ({ page }) => {
+      await mockPlatform(page);
+      await escrowServer(page, TEST_ADDRESS, PAYER_ADDRESS);
+      await page.goto(ESCROW_URL);
+      await expect(page.getByRole('heading', { level: 1, name: 'Café Andino' })).toBeVisible();
+      await expect(page.locator('#escrow-status')).toHaveText('Borrador');
+      await expect(page.locator('.pay-amount')).toContainText('USDC');
+      await expect(page.locator('.escrow-timeline .escrow-step')).toHaveCount(5);
+      await expect(page.getByRole('heading', { name: 'Cómo funciona la garantía' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Fondear' })).toHaveCount(0);
+      await page.getByRole('button', { name: 'Iniciar sesión para continuar' }).click();
+      await expect(page).toHaveURL(/#\/login$/);
+      expect(await page.evaluate(() => sessionStorage.getItem('aynqora_return_hash'))).toContain(ESCROW_ID);
+    });
+
+    test('muestra cada estado con su mensaje y se traduce', async ({ page }) => {
+      await mockPlatform(page);
+      const server = await escrowServer(page, TEST_ADDRESS, PAYER_ADDRESS);
+      const states = [
+        [{ status: 'draft', expires_at: '2020-01-01T00:00:00Z' }, 'Vencido', /venció/],
+        [{ status: 'cancelled' }, 'Cancelado', /canceló este cobro/],
+        [{ status: 'disputed', contract_id: `C${'D'.repeat(55)}`, payer_address: PAYER_ADDRESS }, 'En disputa', /disputa abierta/],
+        [{ status: 'tampered', contract_id: `C${'D'.repeat(55)}` }, 'Revisión requerida', /cambios inesperados/],
+        [{ status: 'released', contract_id: `C${'D'.repeat(55)}`, payer_address: PAYER_ADDRESS }, 'Liberado', /pasaron al comercio/],
+      ];
+      for (const [row, tag, message] of states) {
+        server.row = { ...server.row, expires_at: '2099-01-01T00:00:00Z', ...row };
+        await page.goto('about:blank');
+        await page.goto(ESCROW_URL);
+        await expect(page.locator('#escrow-status')).toHaveText(tag);
+        await expect(page.locator('.escrow-card .notice').first()).toContainText(message);
+        await expect(page.getByRole('button', { name: 'Iniciar sesión para continuar' })).toHaveCount(0);
+      }
+      await page.locator('#language-select').selectOption('en');
+      await expect(page.locator('#escrow-status')).toHaveText('Released');
+      await expect(page.getByRole('heading', { name: 'How the escrow works' })).toBeVisible();
+    });
+
+    test('un enlace inválido o inexistente da un mensaje claro', async ({ page }) => {
+      await mockPlatform(page);
+      await page.goto('/#/escrow/no-es-un-uuid');
+      await expect(page.getByRole('heading', { level: 1, name: 'El enlace no es válido' })).toBeVisible();
+    });
+
+    test('el pagador con sesión fondea en dos firmas, confirma la entrega y la página se actualiza', async ({ page }) => {
+      await mockPlatform(page, { user: E2E_USER, payerAddress: PAYER_ADDRESS });
+      await mockPayerAccount(page, PAYER_ADDRESS);
+      const server = await escrowServer(page, TEST_ADDRESS, PAYER_ADDRESS);
+      await page.goto(ESCROW_URL);
+      await page.getByRole('button', { name: 'Fondear' }).click();
+      await expect(page.locator('#escrow-status')).toHaveText('Fondos en garantía', { timeout: 20_000 });
+      expect(server.calls.filter(([kind]) => kind !== 'sync').map(call => call.slice(0, 2).join(':')))
+        .toEqual(['action:deploy', 'submit:deploy', 'action:fund', 'submit:fund']);
+      expect(await page.evaluate(() => window.__signed)).toEqual(['xdr-deploy', 'xdr-fund']);
+
+      // Confirmar la entrega pide una confirmación explícita antes de firmar.
+      await page.getByRole('button', { name: 'Confirmar entrega' }).click();
+      await expect(page.getByText('no se pueden recuperar')).toBeVisible();
+      expect(await page.evaluate(() => window.__signed.length)).toBe(2);
+      await page.getByRole('button', { name: 'Sí, confirmar y liberar' }).click();
+      await expect(page.locator('#escrow-status')).toHaveText('Liberado', { timeout: 20_000 });
+      await expect(page.getByRole('button', { name: 'Disputar' })).toHaveCount(0);
+      expect(server.calls.at(-1).slice(0, 2)).toEqual(['submit', 'approve_release']);
+    });
+
+    test('la disputa exige un motivo y congela el cobro', async ({ page }) => {
+      await mockPlatform(page, { user: E2E_USER, payerAddress: PAYER_ADDRESS });
+      const server = await escrowServer(page, TEST_ADDRESS, PAYER_ADDRESS, { status: 'funded', contract_id: `C${'D'.repeat(55)}`, payer_address: PAYER_ADDRESS });
+      await page.goto(ESCROW_URL);
+      await page.getByRole('button', { name: 'Conectar mi billetera' }).click();
+      await page.getByRole('button', { name: 'Disputar' }).click();
+      await expect(page.locator('#escrow-dispute-reason')).toBeVisible();
+      await page.getByRole('button', { name: 'Abrir disputa' }).click(); // campo vacío: el navegador no envía el formulario
+      expect(server.calls.some(([kind]) => kind === 'action')).toBe(false);
+      await page.locator('#escrow-dispute-reason').fill('El pedido no llegó');
+      await page.getByRole('button', { name: 'Abrir disputa' }).click();
+      await expect(page.locator('#escrow-status')).toHaveText('En disputa', { timeout: 20_000 });
+    });
+
+    test('sin USDC habilitado ofrece Habilitar USDC y no pide ninguna firma', async ({ page }) => {
+      await mockPlatform(page, { user: E2E_USER, payerAddress: PAYER_ADDRESS });
+      await mockPayerAccount(page, PAYER_ADDRESS, { usdc: null });
+      const server = await escrowServer(page, TEST_ADDRESS, PAYER_ADDRESS);
+      await page.goto(ESCROW_URL);
+      await page.getByRole('button', { name: 'Fondear' }).click();
+      await expect(page.getByRole('button', { name: 'Habilitar USDC' })).toBeVisible();
+      expect(server.calls).toEqual([]);
+    });
+
+    test('sin overflow horizontal a 375px en la página pública', async ({ page }) => {
+      await page.setViewportSize({ width: 375, height: 812 });
+      await mockPlatform(page);
+      await escrowServer(page, TEST_ADDRESS, PAYER_ADDRESS);
+      await page.goto(ESCROW_URL);
+      await expect(page.getByRole('heading', { level: 1, name: 'Café Andino' })).toBeVisible();
+      const { scrollWidth, clientWidth } = await page.evaluate(() => ({ scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }));
+      expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+    });
+
+    test('en explore la opción "Cobro con garantía" está deshabilitada con una explicación', async ({ page }) => {
+      await page.goto('/#/explore/requests');
+      await expect(page.getByRole('radio', { name: 'Cobro con garantía' })).toBeDisabled();
+      await expect(page.locator('#escrow-kind-note')).toContainText('necesita una cuenta');
+      await expect(page.locator('#escrow-panel')).toContainText('Inicia sesión para usarlo');
     });
   });
 

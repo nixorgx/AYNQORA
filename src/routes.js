@@ -14,6 +14,11 @@ export function resolvePage(hash='',hasVerifiedUser=false,authStatus='anonymous'
     const id=path.slice(4).replace(/\/+$/,'');
     return {page:'pay',requested:null,payId:UUID_PATTERN.test(id)?id.toLowerCase():null};
   }
+  if(path.startsWith('escrow/')) {
+    // Public escrow ("cobro con garantia") page: viewable without a session; acting on it asks for one.
+    const id=path.slice(7).replace(/\/+$/,'');
+    return {page:'escrow',requested:null,escrowId:UUID_PATTERN.test(id)?id.toLowerCase():null};
+  }
   if(path.startsWith('explore/') || path.startsWith('demo/')) {
     const requested=path.slice(path.indexOf('/')+1);
     return {page:APP_PAGES.includes(requested)?requested:'overview',requested:null,guest:true};

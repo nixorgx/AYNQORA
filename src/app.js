@@ -6,7 +6,9 @@ import { readQrFromSource } from './qr-reader.js';
 import { getLanguage, setLanguage, applyLanguage, localeOptions, i18n } from './locale.js';
 import { createDataService } from './data.js';
 import { createGuestStore } from './demo-store.js';
-import { connectTestnetWalletWithSelector, sendTestnetPayment, enableUsdcTrustline } from './wallet.js';
+import { connectTestnetWalletWithSelector, sendTestnetPayment, enableUsdcTrustline, signServerBuiltTransaction } from './wallet.js';
+import { createEscrowController } from './escrow-controller.js';
+import { takeReturnHash } from './escrow.js';
 import { requestTestnetFunding, waitForTestnetAccount } from './funding.js';
 import { proveWalletOwnership } from './ownership.js';
 import { parseTestnetPaymentUri } from './qr.js';
@@ -62,7 +64,7 @@ const state = {
   pricingDownUntil:0, pricingMessage:PRICING_MESSAGES.unavailable,
   walletVerified:false, ownershipBusy:false, ownershipMessage:'', ownershipError:'',
   paymentReceived:null,
-  payId:'', pay:freshPayState(),
+  payId:'', pay:freshPayState(), escrowId:'',
   pos:freshPos(), onboarding:freshOnboarding(),
 };
 const WATCH_ROUTES=['overview','requests','charge'];
@@ -89,12 +91,14 @@ async function loadUserData() {
     state.requests = requests;
     state.business = business;
     if(state.account) void refreshAccount(state.account);
+    void escrow.loadMerchant();
   } catch(err) {
     if(state.user?.id===currentUser.id){state.error='No se pudo cargar la información privada: '+(err.message||'Error de base de datos');}
   } finally {state.dataLoading=false;render();}
 }
 function forgetUserData() {
   paymentWatcher.stop();
+  escrow.reset();
   state.paymentReceived = null;
   state.account = ''; state.requests = []; state.snapshot = null;
   state.error = ''; state.sendUri = ''; state.activeRequest = null; state.business=null; state.sendConfirmed=null; state.trustlineMessage=''; state.trustlineError='';
@@ -126,6 +130,7 @@ function route() {
   const resolved = resolvePage(location.hash, Boolean(state.user), state.authStatus);
   state.demo = resolved.guest === true;
   state.payId = resolved.payId || '';
+  state.escrowId = resolved.escrowId || '';
   if (resolved.requested) state.returnTo = resolved.requested;
   return resolved.page;
 }
@@ -335,19 +340,21 @@ function requests() {
     <div class="card form-panel"><div class="card-head"><h3>Nueva solicitud</h3><span class="tag">SEP-7</span></div>
       ${!state.account?`<div class="notice warning" style="margin-bottom:22px">${icon('info')} Primero <a class="text-link" href="#/app/wallet">vincula tu direcci&oacute;n p&uacute;blica</a> para indicar d&oacute;nde recibir los pagos.</div>`:''}
       ${state.account&&needsVerifiedWallet()?`<div class="notice warning" style="margin-bottom:22px">${icon('info')} Antes de cobrar, <a class="text-link" href="#/app/wallet">verifica la propiedad de tu billetera</a>.</div>`:''}
-      <form id="create-form">
+      <form id="create-form" data-kind="${escrow.kind}">
+        ${escrow.kindSwitchHtml()}
         <div class="field"><label for="receive-address">Direcci&oacute;n de destino</label><input id="receive-address" name="address" value="${e(state.account)}" readonly placeholder="Vincula una direccion primero" required /></div>
-        <div class="form-grid"><div class="field"><label for="request-amount">Monto</label><input id="request-amount" name="amount" inputmode="decimal" placeholder="Ej. 25.50" required maxlength="20" aria-describedby="price-preview" /></div><div class="field"><label for="request-asset">Activo</label><select id="request-asset" name="asset">${assetOptions()}</select></div></div>
-        <div class="field"><label for="request-currency">Ingresar el monto en</label><select id="request-currency" name="currency">${currencyOptions()}</select><small>El equivalente en el activo se calcula con el oráculo Reflector (Testnet) y la solicitud se guarda en el activo.</small></div>
-        <div class="notice price-preview${pricingDown()?' warning':''}" id="price-preview" role="status" aria-live="polite" ${pricingDown()?'':'hidden'}>${icon('info')}<span id="price-preview-text">${pricingDown()?e(state.pricingMessage):''}</span></div>
+        <div class="form-grid"><div class="field"><label for="request-amount">Monto</label><input id="request-amount" name="amount" inputmode="decimal" placeholder="Ej. 25.50" required maxlength="20" aria-describedby="price-preview" /></div><div class="field" data-direct-only><label for="request-asset">Activo</label><select id="request-asset" name="asset">${assetOptions()}</select></div></div>
+        <div class="field" data-direct-only><label for="request-currency">Ingresar el monto en</label><select id="request-currency" name="currency">${currencyOptions()}</select><small>El equivalente en el activo se calcula con el oráculo Reflector (Testnet) y la solicitud se guarda en el activo.</small></div>
+        <div class="notice price-preview${pricingDown()?' warning':''}" id="price-preview" data-direct-only role="status" aria-live="polite" ${pricingDown()?'':'hidden'}>${icon('info')}<span id="price-preview-text">${pricingDown()?e(state.pricingMessage):''}</span></div>
         <div class="field"><label for="request-concept">Concepto</label><input id="request-concept" name="concept" maxlength="90" placeholder="Ej. Pago de pedido" /><small>La referencia de conciliaci&oacute;n se generar&aacute; autom&aacute;ticamente.</small></div>
-        <button class="btn btn-primary full" type="submit" ${!state.account||needsVerifiedWallet()?'disabled':''}>${icon('plus',18)} Crear solicitud de cobro</button>
+        <button class="btn btn-primary full" type="submit" ${!state.account||needsVerifiedWallet()?'disabled':''}>${icon('plus',18)} <span data-direct-only>Crear solicitud de cobro</span><span data-escrow-only>Crear cobro con garantía</span></button>
       </form>
     </div>
     <div class="card panel"><div class="card-head"><h3>Mis solicitudes</h3><span class="tag gray">${list.length} registradas</span></div>
       ${list.length?`<div class="request-list">${list.slice(0,15).map(r=>`<article class="request-item${isExpiredPending(r)?' expired':''}" style="border:1px solid var(--line);border-radius:16px"><div>${requestTag(r,'Pago verificado')}<h3>${e(formatAmount(r.amount,2,7,state.locale))} ${e(r.assetCode)}</h3><p>${e(r.concept||'Solicitud de pago')}<br>${e(formatDate(r.createdAt,state.locale))}${expiryLine(r)}</p></div><div class="request-actions"><button class="btn btn-outline btn-small" data-action="details" data-id="${e(r.id)}">${icon('external',14)} Ver</button>${state.demo?'':`<button class="btn btn-outline btn-small" data-action="share" data-id="${e(r.id)}">${icon('send',14)} Compartir enlace</button>`}<button class="btn btn-soft btn-small" data-action="verify" data-id="${e(r.id)}" ${state.isVerifying===r.id?'disabled':''}>${state.isVerifying===r.id?'<span class="loader"></span>':icon('refresh',14)} Verificar</button></div></article>`).join('')}</div>`:empty(state.demo?'Crea una solicitud; se guardará en este navegador.':'Crea una solicitud y quedará guardada de forma privada en tu cuenta.','Sin solicitudes todav\u00eda')}
     </div>
-  </div>`;
+  </div>
+  <div class="escrow-section">${escrow.panelHtml()}</div>`;
 }
 function sendAssetOptions() {
   const options=['XLM'];
@@ -593,6 +600,21 @@ async function payWithWallet() {
     render();
   }
 }
+// ---- escrow ("cobro con garantia"): merchant panel + public page (#/escrow/<uuid>) ----
+const escrow=createEscrowController({
+  database,getToken:currentAccessToken,render:()=>render(),notify:message=>notify(message),copy:value=>copy(value),
+  tr:text=>i18n(text,state.locale),confirm:message=>confirm(i18n(message,state.locale)),newId:uniqueRequestId,
+  getState:()=>({user:state.user,demo:state.demo,locale:state.locale,route:state.route,escrowId:state.escrowId,account:state.account,walletVerified:state.walletVerified}),
+  publicClient:()=>payClient(),
+  connectWallet:()=>connectTestnetWalletWithSelector(),
+  signXdr:params=>signServerBuiltTransaction(params),
+  enableUsdc:params=>enableUsdcTrustline(params),
+  fetchSnapshot:address=>fetchAccountSnapshot(address),
+  getStorage:()=>globalThis.sessionStorage,
+  share:async data=>{if(typeof globalThis.navigator?.share!=='function')return false;try {await globalThis.navigator.share(data);return true;}catch(err){return err?.name==='AbortError';}},
+  queryForm:()=>document.querySelector('#create-form'),
+});
+const escrowPage=()=>escrow.pageHtml();
 async function shareRequestLink(id) {
   if(state.demo||!state.requests.some(r=>r.id===id)) {notify('Compartir enlaces de pago requiere una cuenta.');return;}
   const url=payLinkFor(id);
@@ -756,19 +778,20 @@ function newPosCharge() {
 function render() {
   state.route=route();
   syncPayRoute();
+  escrow.syncRoute();
   refreshOnboardingView();
   const views={landing,overview,charge:chargePage,requests,send:sendPage,scan:scanPage,transactions,wallet:walletPage,business:businessPage,
     login:()=>authPage('login'),register:()=>authPage('register'),forgot:()=>authPage('forgot'),reset:()=>authPage('reset'),
-    'auth-loading':authLoading,pay:payPage};
+    'auth-loading':authLoading,pay:payPage,escrow:escrowPage};
   const currentPage=(views[state.route]||landing)();
 
   const page=state.demo?currentPage.replaceAll('#/app/','#/explore/'):currentPage;
   const isPublic=state.route==='landing';
   const isAuth=['login','register','forgot','reset','auth-loading'].includes(state.route);
-  const isPay=state.route==='pay';
+  const isPay=state.route==='pay'||state.route==='escrow';
   app.innerHTML=header()+drawer()+(isPublic?page:isAuth?`<main class="main auth-main"><div class="container">${page}</div></main>`:isPay?`<main class="main pay-main"><div class="container">${page}</div></main>`:`<main class="main app-main"><div class="container">${page}</div></main>`)+(isPublic||isAuth||isPay?'':modal()+posOverlay());
   document.body.classList.toggle('no-scroll',state.menu || !!state.activeRequest || (state.route==='charge'&&posPhase()!=='entry'));
-  if (isPay && state.pay.request) drawPayQr(document.querySelector('#pay-qr'),state.pay.request);
+  if (state.route==='pay' && state.pay.request) drawPayQr(document.querySelector('#pay-qr'),state.pay.request);
   if (state.activeRequest && !isAuth && !isPublic && !isPay) {drawQr();document.querySelector('#request-modal')?.focus();}
   if (state.menu) document.querySelector('.drawer .nav-link')?.focus();
   afterPosRender();
@@ -795,8 +818,8 @@ async function synchronizeIdentity() {
     assignUser(user);
     if (user && new URLSearchParams(globalThis.location?.search || '').has('auth')) {
       if (typeof globalThis.history?.replaceState === 'function') {
-        globalThis.history.replaceState(null,'', `${location.pathname}#/app/overview`);
-      } else location.hash='#/app/overview';
+        globalThis.history.replaceState(null,'', `${location.pathname}${takeReturnHash()||'#/app/overview'}`);
+      } else location.hash=takeReturnHash()||'#/app/overview';
     }
     if (user && previousId !== user.id && state.account) void refreshAccount(state.account);
     render();
@@ -1049,6 +1072,7 @@ document.addEventListener('change',event=>{
   if (event.target?.id==='language-select') {
     state.locale=setLanguage(event.target.value);render();
   }
+  if (event.target?.name==='kind'&&event.target.closest?.('#create-form')) escrow.setKind(event.target.value);
   if (event.target?.id==='request-currency'||event.target?.id==='request-asset') refreshPricePreview();
   if (event.target?.name==='pos-asset') {
     state.pos={...state.pos,assetKey:event.target.value,quote:null,message:''};
@@ -1069,6 +1093,7 @@ document.addEventListener('click',async event => {
   const button=event.target.closest('[data-action]');
   if (!button) return;
   const action=button.dataset.action;
+  if (action.startsWith('escrow-') && await escrow.handleClick(action,button)) return;
   if (action==='google-login') {
     if (!auth.available || state.authBusy) return;
     state.authBusy=true;state.authError='';render();
@@ -1152,7 +1177,7 @@ document.addEventListener('keydown',event => {
 });
 document.addEventListener('submit',async event => {
   const form=event.target;
-  const privateForms=['address-form','create-form','send-form','business-form','qr-import-form','mainnet-lookup-form','pos-hash-form'];
+  const privateForms=['address-form','create-form','send-form','business-form','qr-import-form','mainnet-lookup-form','pos-hash-form','escrow-dispute-form'];
   const authForms=['login-form','register-form','forgot-form','reset-form'];
   if (![...privateForms,...authForms].includes(form.id)) return;
   event.preventDefault();
@@ -1171,14 +1196,14 @@ document.addEventListener('submit',async event => {
         const user=await auth.getUser();
         if (!user) throw new Error('No se pudo verificar tu sesión. Intenta nuevamente.');
         assignUser(user);
-        location.hash=`#/app/${state.returnTo||'overview'}`;
+        location.hash=takeReturnHash()||`#/app/${state.returnTo||'overview'}`;
         notify('Sesión iniciada.');
         if (state.account) void refreshAccount(state.account);
       } else if (form.id==='register-form') {
         const result=await auth.signUp(email,password);
         if (result.session) {
           const user=await auth.getUser();
-          if (user) {assignUser(user);location.hash='#/app/overview';notify('Cuenta creada.');}
+          if (user) {assignUser(user);location.hash=takeReturnHash()||'#/app/overview';notify('Cuenta creada.');}
         } else state.authInfo='Revisa tu correo para confirmar la cuenta. Después podrás iniciar sesión.';
       } else if (form.id==='forgot-form') {
         await auth.resetPassword(email);
@@ -1194,6 +1219,7 @@ document.addEventListener('submit',async event => {
     return;
   }
   if (!canUseTools()) {state.returnTo='overview';location.hash='#/login';notify('Inicia sesión o utiliza el espacio público.');return;}
+  if(form.id==='escrow-dispute-form') {await escrow.handleSubmit(form,data);return;}
   if(form.id==='pos-hash-form') {
     const hash=String(data.get('hash')||'').trim();
     if(!isTransactionHash(hash)) {notify('Hash de transacción inválido.');return;}
@@ -1218,6 +1244,10 @@ document.addEventListener('submit',async event => {
   if(form.id==='create-form') {
     if(!isPublicKey(state.account)) {notify('Vincula una direccion publica antes de cobrar.');return;}
     if(needsVerifiedWallet()) {notify(i18n('Verifica la propiedad de tu billetera antes de cobrar.',state.locale));return;}
+    if(data.get('kind')==='escrow') {
+      if(await escrow.create({address:state.account,amount:data.get('amount'),concept:data.get('concept')})) form.reset();
+      return;
+    }
     let amount=cleanAmount(data.get('amount'));
     if(!amount) {notify(tr('Ingresa un monto positivo con hasta siete decimales.'));return;}
     const [assetCode,assetIssuer='']=String(data.get('asset')||'XLM:').split(':');
