@@ -1,4 +1,4 @@
-export const APP_PAGES = Object.freeze(['overview','requests','send','scan','transactions','wallet','business']);
+export const APP_PAGES = Object.freeze(['overview','charge','requests','send','scan','transactions','wallet','business']);
 export const AUTH_PAGES = Object.freeze(['login','register','forgot','reset']);
 
 
