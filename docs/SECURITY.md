@@ -72,6 +72,15 @@ Database enforcement (migration `20261211010000_wallet_ownership.sql`):
 
 Residual risks: a user can still link (but not verify) any address, which is shown as "Sin verificar" and cannot be used for requests or funding; revoking ownership after a key compromise requires unlinking the wallet (deleting the row resets `verified_at`); `/api/fund-testnet` keeps its own fetch helper (Friendbot/Horizon calls do not use `redirect: 'error'`).
 
+## Public payment page (`#/pay/<uuid>`)
+
+Migration `20261211020000_public_pay_page.sql` (apply manually) adds `public.ayn_public_request(p_id uuid)`, `SECURITY DEFINER` with `search_path = ''`, executable by `anon` and `authenticated` only (`revoke all ... from public`).
+- It answers an exact id lookup only and returns zero rows for unknown ids; there is no list or search entry point. Request ids are UUID v4 (`gen_random_uuid()`), so they cannot be guessed: holding the link is the capability to see the request. Treat a shared link as public.
+- Returned fields: `business_name`, `amount` (text), `asset_code`, `asset_issuer`, `memo`, `concept`, `status`, `expires_at`, `wallet_address`, `network`, `wallet_verified`. Never returned: `user_id`, email, `transaction_hash`, `confirmed_at`, wallet label, business description.
+- `wallet_verified` is true only if the destination address has `ayn_wallets.verified_at` for the request owner. The page shows a "Billetera verificada" badge, or a neutral warning when false.
+- The browser uses a separate Supabase client with no persisted session. Live detection polls Horizon every 5 s for a successful text-memo transaction to the destination; it only shows "payment detected". `paid` always comes from the server status.
+- The function has no rate limit of its own; add Supabase/Vercel edge limits if abuse appears. No CSP change is needed (Supabase and Horizon are already in `connect-src`).
+
 ## Secrets
 
 Never collect or reveal wallet recovery phrases, seed phrases, secret signing keys, Google OAuth Client Secret, Supabase service role key, or database credentials. Only the **Supabase publishable key** may be exposed publicly; this is intended and remains subject to RLS enforcement.

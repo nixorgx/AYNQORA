@@ -5,8 +5,15 @@ export const AUTH_PAGES = Object.freeze(['login','register','forgot','reset']);
 
 
 
+export const UUID_PATTERN=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function resolvePage(hash='',hasVerifiedUser=false,authStatus='anonymous') {
   const path=String(hash).replace(/^#\/?/,'').split('?')[0];
+  if(path.startsWith('pay/')) {
+    // Public, no session required. An invalid id still renders the pay page (as "invalid link").
+    const id=path.slice(4).replace(/\/+$/,'');
+    return {page:'pay',requested:null,payId:UUID_PATTERN.test(id)?id.toLowerCase():null};
+  }
   if(path.startsWith('explore/') || path.startsWith('demo/')) {
     const requested=path.slice(path.indexOf('/')+1);
     return {page:APP_PAGES.includes(requested)?requested:'overview',requested:null,guest:true};

@@ -622,3 +622,21 @@ html, body, #app { max-width:100%; }
   .payment-banner {padding:16px;gap:12px;}
   .payment-banner-amount {font-size:1.25rem;}
 }
+/* Public payment page (#/pay/<uuid>) */
+.pay-main {padding:45px 0 92px;}
+.pay-page {max-width:560px;margin:0 auto;}
+.pay-card {padding:30px;display:grid;gap:18px;}
+.pay-card h1 {font-size:clamp(1.4rem,3vw,1.9rem);overflow-wrap:anywhere;}
+.pay-head {display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;}
+.pay-amount {font-family:Sora,Inter,sans-serif;display:flex;align-items:baseline;gap:10px;margin:0;}
+.pay-amount strong {font-size:clamp(2rem,7vw,2.8rem);line-height:1.1;overflow-wrap:anywhere;}
+.pay-amount span {font-size:1.1rem;font-weight:700;color:var(--muted);}
+.pay-details {margin:0;}
+.pay-trust {display:flex;gap:8px;flex-wrap:wrap;}
+.pay-qr {width:230px;height:230px;display:grid;place-items:center;border-radius:20px;padding:12px;border:1px solid var(--line);margin:0 auto;background:white;}
+.pay-qr img,.pay-qr canvas {max-width:100%;height:auto;}
+@media (max-width:640px) {
+  .pay-main {padding:24px 0 64px;}
+  .pay-card {padding:20px;}
+  .pay-card .form-buttons .btn {width:100%;justify-content:center;}
+}
