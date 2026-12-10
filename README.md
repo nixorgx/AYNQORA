@@ -46,6 +46,29 @@ A watch-only address is not proof of its owner's identity. The blockchain is the
 | Hosting | Vercel, GitHub `main` production deployments |
 | Testnet activation API | Vercel Function `POST /api/fund-testnet`; only for authenticated users and wallets associated with their profile; checks Horizon before calling official Friendbot |
 
+## Stellar tools used
+
+All usage is on **Stellar Testnet** unless stated otherwise; nothing here moves real funds.
+
+| Tool | How AYNQORA uses it |
+| --- | --- |
+| Horizon (`horizon-testnet.stellar.org`) | Reads account balances and payments, loads accounts for transaction building, and submits signed Testnet transactions. Mainnet Horizon is used only for a read-only account lookup. |
+| SEP-7 | Payment requests are shared as `web+stellar:pay` links and QR codes; the QR scanner parses them back and rejects wrong networks. |
+| Friendbot | The `POST /api/fund-testnet` function calls the official Friendbot to activate **new** Testnet accounts, after checking the user session, wallet ownership and that the account does not exist yet. |
+| `@stellar/stellar-sdk` | Pinned in-browser build (v16.4.1, loaded from esm.sh) to build transactions, encode and decode XDR, and call Soroban RPC. |
+| Wallet: Varial (formerly Freighter) | The user reviews and signs transactions in the extension; the site never sees a secret key. A multi-wallet kit is not part of this release. |
+| Soroban RPC (`soroban-testnet.stellar.org`) + Reflector | Optional price conversion in the payment-request form. The browser **simulates** read-only `lastprice` and `decimals` calls on a Reflector oracle contract; nothing is signed or submitted. See below. |
+
+### Reflector price conversion
+
+[Reflector](https://reflector.network) is a price oracle deployed as Soroban contracts. The payment-request form can take an amount in USD or BOB and shows the equivalent in the request asset (XLM) before the request is created. The request is stored in the asset amount only, so the database and `verify-payment` are unchanged.
+
+- **Contract:** the Testnet "External CEXs & DEXs" feed, `CCYOZJCOPG34LLQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63`, from the Stellar Developer Docs list of [oracle providers](https://developers.stellar.org/docs/data/oracles/oracle-providers). The same page lists a fiat feed (`CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W`) and a Stellar DEX feed. On Soroban Testnet RPC the crypto feed answered `decimals()` = 14, `resolution()` = 300 s and `lastprice` for XLM and USDC, quoted in USD. Testnet contracts can change after a network reset; override the address with `REFLECTOR_CONTRACT` at build time (emitted as `window.AYNQORA_CONFIG.reflectorContract`). If the oracle address is wrong or the oracle does not answer, the USD/BOB options are disabled with a message and the amount must be entered directly in the asset.
+- **Calls:** `lastprice(Asset::Other(Symbol))` returns `Option<{price: i128, timestamp: u64}>` and `decimals()` returns `u32`. The price is divided by `10^decimals`; AYNQORA keeps it as an integer and converts with BigInt arithmetic in 7-decimal units (round half up), never with floats.
+- **Safeguards:** 8 s timeout, 30 s in-memory cache, and prices older than 15 minutes are refused.
+- **BOB is not an oracle value.** The Reflector fiat feed has no BOB pair (checked on Testnet). BOB uses a manual reference constant, `USD_BOB_REFERENCE = 6.96` in `src/pricing.js` (Bolivia's official fixed rate). The market rate may differ; review it and override with `USD_BOB_RATE` at build time if needed. The form states that this rate does not come from the oracle.
+- **Limitations:** Testnet prices only; oracle values are informational and the conversion is not a quote or a guarantee. Not yet verified in a real browser session against the production CSP.
+
 The application uses only public `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in Vercel. Never commit the service-role key, database credentials, wallet secret keys or recovery phrases. Google OAuth Client Secret belongs only in Supabase dashboard, never in the website.
 
 ## Google sign-in configuration

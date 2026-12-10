@@ -9,6 +9,7 @@ import { createGuestStore } from './demo-store.js';
 import { connectTestnetWallet, sendTestnetPayment } from './wallet.js';
 import { requestTestnetFunding, waitForTestnetAccount } from './funding.js';
 import { parseTestnetPaymentUri } from './qr.js';
+import { createPricing, formatScaled, ORACLE_FAILURE_CODES, PRICING_MESSAGES } from './pricing.js';
 import {
   isPublicKey, isTransactionHash, cleanAmount, formatAmount, formatDate,
   shorten, escapeHtml as e, makePaymentUri, uniqueRequestId, makeMemo,
@@ -20,6 +21,7 @@ const toastNode = document.querySelector('#toast');
 const auth = createAuthService(window.AYNQORA_CONFIG || {}, window.supabase);
 const database = createDataService(auth);
 const guestStore = createGuestStore();
+const pricing = createPricing({contract:window.AYNQORA_CONFIG?.reflectorContract,usdToBob:window.AYNQORA_CONFIG?.usdToBobRate});
 const activeStore = () => state.demo ? guestStore : database;
 const canUseTools = () => state.demo || Boolean(state.user);
 const activeUserId = () => state.demo ? null : state.user?.id;
@@ -42,6 +44,7 @@ const state = {
   user:null, authStatus:auth.available?'checking':(auth.configured?'unavailable':'unconfigured'),
   authBusy:false, authError:'', authInfo:'', returnTo:'overview', recovering:false,
   fundingBusy:false, fundingMessage:'', fundingError:'',
+  pricingDownUntil:0, pricingMessage:PRICING_MESSAGES.unavailable,
 };
 let toastTimer;
 let lastFocused = null;
@@ -231,6 +234,13 @@ function overview() {
     </article>
   </div>`;
 }
+const PRICING_DOWN_MS=60000;
+const pricingDown=()=>Date.now()<state.pricingDownUntil;
+const tr=text=>i18n(text,state.locale);
+function currencyOptions() {
+  const off=pricingDown()?' disabled':'';
+  return `<option value="">Mismo activo de la solicitud</option><option value="USD"${off}>USD (dólares)</option><option value="BOB"${off}>BOB (bolivianos)</option>`;
+}
 function assetOptions() {
   const choices=[{code:'XLM',issuer:''}];
   const used=new Set();
@@ -245,7 +255,9 @@ function requests() {
       ${!state.account?`<div class="notice warning" style="margin-bottom:22px">${icon('info')} Primero <a class="text-link" href="#/app/wallet">vincula tu direcci&oacute;n p&uacute;blica</a> para indicar d&oacute;nde recibir los pagos.</div>`:''}
       <form id="create-form">
         <div class="field"><label for="receive-address">Direcci&oacute;n de destino</label><input id="receive-address" name="address" value="${e(state.account)}" readonly placeholder="Vincula una direccion primero" required /></div>
-        <div class="form-grid"><div class="field"><label for="request-amount">Monto</label><input id="request-amount" name="amount" inputmode="decimal" placeholder="Ej. 25.50" required maxlength="20" /></div><div class="field"><label for="request-asset">Activo</label><select id="request-asset" name="asset">${assetOptions()}</select></div></div>
+        <div class="form-grid"><div class="field"><label for="request-amount">Monto</label><input id="request-amount" name="amount" inputmode="decimal" placeholder="Ej. 25.50" required maxlength="20" aria-describedby="price-preview" /></div><div class="field"><label for="request-asset">Activo</label><select id="request-asset" name="asset">${assetOptions()}</select></div></div>
+        <div class="field"><label for="request-currency">Ingresar el monto en</label><select id="request-currency" name="currency">${currencyOptions()}</select><small>El equivalente en el activo se calcula con el oráculo Reflector (Testnet) y la solicitud se guarda en el activo.</small></div>
+        <div class="notice price-preview${pricingDown()?' warning':''}" id="price-preview" role="status" aria-live="polite" ${pricingDown()?'':'hidden'}>${icon('info')}<span id="price-preview-text">${pricingDown()?e(state.pricingMessage):''}</span></div>
         <div class="field"><label for="request-concept">Concepto</label><input id="request-concept" name="concept" maxlength="90" placeholder="Ej. Pago de pedido" /><small>La referencia de conciliaci&oacute;n se generar&aacute; autom&aacute;ticamente.</small></div>
         <button class="btn btn-primary full" type="submit" ${!state.account?'disabled':''}>${icon('plus',18)} Crear solicitud de cobro</button>
       </form>
@@ -521,10 +533,70 @@ async function startCamera() {
   };
   scanTimer=setTimeout(poll,300);
 }
+const setPricingOptionsDisabled=disabled=>{
+  for(const option of document.querySelectorAll?.('#request-currency option[value]:not([value=""])')||[]) option.disabled=disabled;
+};
+function showPriceNote(text,kind='') {
+  const note=document.querySelector('#price-preview'),span=document.querySelector('#price-preview-text');
+  if(!note||!span)return;
+  span.textContent=text;note.hidden=!text;
+  note.classList.toggle('warning',kind==='warning');note.classList.toggle('error',kind==='error');
+}
+function syncAmountLabel() {
+  const label=document.querySelector('label[for="request-amount"]');
+  const currency=document.querySelector('#request-currency')?.value;
+  if(label)label.textContent=currency?`${tr('Monto en')} ${currency}`:tr('Monto');
+}
+function markPricingDown(message) {
+  state.pricingDownUntil=Date.now()+PRICING_DOWN_MS;state.pricingMessage=message;
+  const select=document.querySelector('#request-currency');
+  if(select)select.value='';
+  setPricingOptionsDisabled(true);syncAmountLabel();
+  showPriceNote(tr(message),'warning');
+  setTimeout(()=>{if(!pricingDown()){setPricingOptionsDisabled(false);if(document.querySelector('#request-currency')?.value==='')showPriceNote('');}},PRICING_DOWN_MS+50);
+}
+function handlePricingFailure(err) {
+  if(ORACLE_FAILURE_CODES.includes(err?.code)){markPricingDown(err.message);notify(tr(err.message));return;}
+  notify(tr(err?.message||'No se pudo calcular el equivalente.'));
+}
+let priceTimer,priceSeq=0;
+async function refreshPricePreview() {
+  const select=document.querySelector('#request-currency');
+  if(!select)return;
+  syncAmountLabel();
+  const currency=select.value;
+  const seq=++priceSeq;
+  if(!currency){showPriceNote('');return;}
+  const amount=cleanAmount(document.querySelector('#request-amount')?.value);
+  if(!amount){showPriceNote(tr('Ingresa un monto para ver el equivalente.'));return;}
+  const asset=String(document.querySelector('#request-asset')?.value||'XLM:').split(':')[0];
+  showPriceNote(tr('Consultando precio en Reflector...'));
+  try {
+    const q=await pricing.quote({amount,currency,asset});
+    if(seq!==priceSeq)return;
+    const age=q.price.ageSeconds;
+    const lines=[
+      `${tr('Equivale a')} ≈ ${q.amount} ${q.asset}`,
+      `${tr('Precio del oráculo Reflector:')} 1 ${q.asset} = ${formatScaled(q.price.price,q.price.decimals,4)} USD · ${tr('antigüedad')} ${age<60?`${age} s`:`${Math.round(age/60)} min`}`,
+    ];
+    if(q.usdToBob)lines.push(`${tr('Referencia manual, no proviene del oráculo:')} 1 USD = ${q.usdToBob} BOB`);
+    lines.push(tr('La solicitud se guardará por este monto en el activo.'));
+    showPriceNote(lines.join('\n'));
+  } catch(err) {
+    if(seq!==priceSeq)return;
+    if(ORACLE_FAILURE_CODES.includes(err?.code))markPricingDown(err.message);
+    else showPriceNote(tr(err?.message||'No se pudo calcular el equivalente.'),'error');
+  }
+}
+document.addEventListener('input',event=>{
+  if(event.target?.id!=='request-amount'||!document.querySelector('#request-currency')?.value)return;
+  clearTimeout(priceTimer);priceTimer=setTimeout(refreshPricePreview,300);
+});
 document.addEventListener('change',event=>{
   if (event.target?.id==='language-select') {
     state.locale=setLanguage(event.target.value);render();
   }
+  if (event.target?.id==='request-currency'||event.target?.id==='request-asset') refreshPricePreview();
 });
 document.addEventListener('click',async event => {
   const nav=event.target.closest('a[data-nav]');
@@ -653,9 +725,15 @@ document.addEventListener('submit',async event => {
   }
   if(form.id==='create-form') {
     if(!isPublicKey(state.account)) {notify('Vincula una direccion publica antes de cobrar.');return;}
-    const amount=cleanAmount(data.get('amount'));
-    if(!amount) {notify('Ingresa un monto positivo con hasta siete decimales.');return;}
+    let amount=cleanAmount(data.get('amount'));
+    if(!amount) {notify(tr('Ingresa un monto positivo con hasta siete decimales.'));return;}
     const [assetCode,assetIssuer='']=String(data.get('asset')||'XLM:').split(':');
+    const currency=String(data.get('currency')||'');
+    if(currency) {
+      if(pricingDown()) {notify(tr(state.pricingMessage));return;}
+      try {amount=(await pricing.quote({amount,currency,asset:assetCode})).amount;}
+      catch(err) {handlePricingFailure(err);return;}
+    }
     const concept=String(data.get('concept')||'').trim().slice(0,90);
     const id=uniqueRequestId();
     try {

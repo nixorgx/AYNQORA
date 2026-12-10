@@ -10,10 +10,14 @@ export function loadPublicConfig(root) {
   if (key.startsWith('sb_secret_') || process.env.SUPABASE_SERVICE_ROLE_KEY === key && key !== '') {
     throw new Error('Nunca uses una clave secreta o service_role en el frontend.');
   }
-  return {
+  const config = {
     supabaseUrl: process.env.SUPABASE_URL || '',
     supabasePublishableKey: key,
   };
+  // Optional public overrides for pricing (contract ids and a manual rate are not secrets).
+  if (process.env.REFLECTOR_CONTRACT) config.reflectorContract = process.env.REFLECTOR_CONTRACT;
+  if (process.env.USD_BOB_RATE) config.usdToBobRate = process.env.USD_BOB_RATE;
+  return config;
 }
 export function toConfigJavaScript(config) {
   return `window.AYNQORA_CONFIG = ${JSON.stringify(config).replace(/</g, '\\u003c')};\n`;

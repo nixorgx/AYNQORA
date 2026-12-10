@@ -169,6 +169,8 @@ small,.small {font-size:.8rem;}
 .stellar-card p {line-height:1.75;font-size:.88rem;color:var(--muted);}
 .stellar-card .detail-line {margin-top:18px;padding:15px;background:#f0fafa;border:1px solid #d9f4ee;border-radius:14px;font-size:.8rem;line-height:1.6;color:#39546c;}
 .notice {border:1px solid #cfebe5;background:#f0fbf8;color:#255a5a;padding:15px 17px;border-radius:14px;line-height:1.55;font-size:.85rem;display:flex;gap:10px;align-items:flex-start;}
+.notice[hidden] {display:none;}
+.price-preview span {white-space:pre-line;overflow-wrap:anywhere;}
 .notice.warning {border-color:#eadab5;background:#fffbf0;color:#775d2c;}
 .notice.error {border-color:#f3c5c5;background:#fff0f0;color:#a13e3e;}
 .form-panel {max-width:850px;padding:32px;}
