@@ -1,4 +1,5 @@
 import { isPublicKey, cleanAmount, amountToUnits, PASS_PHRASE, HORIZON_ROOT } from './utils.js';
+import { getActiveWalletApi, setActiveWalletApi, openWalletSelector, KIT_UNAVAILABLE } from './wallet-kit.js';
 
 const SDK_BROWSER_URL='https://esm.sh/@stellar/stellar-sdk@16.4.1?bundle';
 const UNITS=10000000n,RESERVE_UNITS=UNITS/2n,MIN_CREATE_UNITS=UNITS;
@@ -27,10 +28,18 @@ export function describeHorizonError(err) {
   }
   return err?.message||'No se pudo enviar la transacción.';
 }
+// Si el SDK puede verificar firmas, al menos una debe ser válida para la clave del remitente.
+function signedBySource(sdk,tx,source) {
+  if(!Array.isArray(tx.signatures)) return true;
+  if(!tx.signatures.length) return false;
+  if(!sdk.Keypair?.fromPublicKey) return true;
+  const keypair=sdk.Keypair.fromPublicKey(source);const hash=tx.hash();
+  return tx.signatures.some(s=>{try {return keypair.verify(hash,s.signature());}catch{return false;}});
+}
 const isNotFound=err=>(err?.response?.status??err?.status)===404||err?.name==='NotFoundError';
 const checkAddress=(sdk,address)=> sdk.StrKey?.isValidEd25519PublicKey ? sdk.StrKey.isValidEd25519PublicKey(address) : isPublicKey(address);
 
-export async function connectTestnetWallet(api=globalThis.freighterApi) {
+export async function connectTestnetWallet(api=getActiveWalletApi()) {
   if(!api || typeof api.isConnected!=='function') throw new Error('Instala y desbloquea Varial (antes Freighter).');
   const c=await api.isConnected();
   if(!c?.isConnected) throw new Error('La extensión Varial no está disponible.');
@@ -45,17 +54,41 @@ export async function connectTestnetWallet(api=globalThis.freighterApi) {
   return access.address;
 }
 
+// Abre el selector de billeteras (Varial, xBull, Albedo, LOBSTR, WalletConnect) y aplica las mismas
+// comprobaciones de red y cuenta que connectTestnetWallet. Si el kit no carga, usa la extensión heredada.
+export async function connectTestnetWalletWithSelector(opts={}) {
+  let api=opts.api;
+  if(!api){
+    try {api=await openWalletSelector(opts);}
+    catch(err){
+      if(err?.code===KIT_UNAVAILABLE && globalThis.freighterApi) return connectTestnetWallet(globalThis.freighterApi);
+      throw err;
+    }
+  }
+  try {
+    const address=await connectTestnetWallet(api);
+    setActiveWalletApi(api);
+    return address;
+  } catch(err) {
+    await api.disconnect?.();
+    throw err;
+  }
+}
 
 export async function sendTestnetPayment(params,opts={}) {
   const sdk=opts.sdk || await import(SDK_BROWSER_URL);
-  const api=opts.api || globalThis.freighterApi;
-  if(!api || typeof api.signTransaction!=='function') throw new Error('Se requiere una billetera Varial compatible para firmar.');
+  let api=opts.api || getActiveWalletApi();
+  if(api && typeof api.signTransaction!=='function') throw new Error('Se requiere una billetera compatible para firmar.');
   const source=String(params.source||'');const destination=String(params.destination||'');
   const amount=cleanAmount(params.amount);const memo=String(params.memo||'').trim();
   if(!checkAddress(sdk,source)||!checkAddress(sdk,destination)) throw new Error('Una de las direcciones Stellar no es válida.');
   if(source===destination) throw new Error('No se permiten pagos a la misma cuenta.');
   if(!amount) throw new Error('El monto debe ser positivo y tener como máximo siete decimales.');
   if(new TextEncoder().encode(memo).length>28) throw new Error('El memo supera los 28 bytes permitidos.');
+  if(!api){
+    await connectTestnetWalletWithSelector();
+    api=getActiveWalletApi();
+  }
   const walletAddress=await connectTestnetWallet(api);
   if(walletAddress!==source) throw new Error('La cuenta de la billetera no coincide con el remitente seleccionado.');
   const Horizon=sdk.Horizon?.Server ? sdk.Horizon : {Server:sdk.Server};
@@ -95,6 +128,7 @@ export async function sendTestnetPayment(params,opts={}) {
   if(!response.signedTxXdr) throw new Error('La billetera no devolvió una firma válida.');
   const signed=sdk.TransactionBuilder.fromXDR(response.signedTxXdr,sdk.Networks.TESTNET);
   if(signed.hash().toString('hex')!==unsignedHash) throw new Error('La billetera devolvió una transacción diferente a la revisada.');
+  if(!signedBySource(sdk,signed,source)) throw new Error('La firma no corresponde a la cuenta remitente.');
   let result;
   try {result=await server.submitTransaction(signed);}catch(err){throw new Error(describeHorizonError(err));}
   if(result?.successful!==true||!/^[a-f0-9]{64}$/i.test(result.hash||'')) throw new Error('La red no confirmó la transferencia.');
