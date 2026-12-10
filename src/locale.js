@@ -466,6 +466,15 @@ const entries=[
 ['El monto equivalente es demasiado grande.','The equivalent amount is too large.','O valor equivalente é grande demais.','Le montant équivalent est trop élevé.'],
 ['Esta moneda o activo no admite conversión.','This currency or asset cannot be converted.','Esta moeda ou ativo não permite conversão.','Cette devise ou cet actif ne peut pas être converti.'],
 ['El tipo de cambio de referencia USD/BOB no es válido.','The USD/BOB reference rate is not valid.','A taxa de referência USD/BOB não é válida.','Le taux de référence USD/BOB n’est pas valide.'],
+['Pago recibido','Payment received','Pagamento recebido','Paiement reçu'],
+['Transacción','Transaction','Transação','Transaction'],
+['Cerrar aviso','Dismiss notice','Fechar aviso','Fermer l’avis'],
+['Vencida','Expired','Vencida','Expirée'],
+['Vence en {0} d','Expires in {0} d','Vence em {0} d','Expire dans {0} j'],
+['Vence en {0} h','Expires in {0} h','Vence em {0} h','Expire dans {0} h'],
+['Vence en {0} min','Expires in {0} min','Vence em {0} min','Expire dans {0} min'],
+['Vence en menos de 1 min','Expires in less than 1 min','Vence em menos de 1 min','Expire dans moins d’1 min'],
+['No se pudo confirmar el pago automáticamente. Pulsa Verificar para reintentarlo.','The payment could not be confirmed automatically. Press Verify to try again.','Não foi possível confirmar o pagamento automaticamente. Toque em Verificar para tentar novamente.','Le paiement n’a pas pu être confirmé automatiquement. Appuyez sur Vérifier pour réessayer.'],
 ];
 export const TRANSLATION_ENTRIES=entries;
 const map = new Map(entries.map(([es,en,pt,fr])=>[es,{en,pt,fr}]));

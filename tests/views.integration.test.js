@@ -80,3 +80,30 @@ test('demo opens without Supabase, exposes tools and does not unlock private pag
   assert.match(app.innerHTML,/Bienvenido de nuevo/);
   assert.doesNotMatch(app.innerHTML,/Nueva solicitud/);
 });
+
+test('requests view shows expiry, marks expired ones and only watches live requests until leaving the view',async()=>{
+  const {doc,app,listeners}=createDocument();
+  const address=`G${'A'.repeat(55)}`;
+  const base={address,amount:'5',assetCode:'XLM',assetIssuer:'',network:'testnet',status:'pending',hash:'',confirmedAt:''};
+  const workspace={address,business:null,requests:[
+    {...base,id:'live',memo:'AYN-LIVE',concept:'Cafe',createdAt:new Date(Date.now()-3600000).toISOString(),expiresAt:new Date(Date.now()+3*86400000+3600000).toISOString()},
+    {...base,id:'old',memo:'AYN-OLD',concept:'Viejo',createdAt:new Date(Date.now()-9*86400000).toISOString(),expiresAt:new Date(Date.now()-86400000).toISOString()},
+  ]};
+  const sources=[];
+  globalThis.EventSource=class{constructor(url){this.url=url;this.closed=false;sources.push(this);}close(){this.closed=true;}};
+  globalThis.fetch=async()=>({ok:false,status:404,json:async()=>({})});
+  globalThis.document=doc;
+  globalThis.location={hash:'#/explore/requests',origin:'http://127.0.0.1',pathname:'/'};
+  globalThis.window={AYNQORA_CONFIG:{},location:globalThis.location,scrollTo(){},addEventListener(type,cb){listeners[type]=cb;}};
+  globalThis.localStorage={getItem(){return JSON.stringify(workspace);},setItem(){},removeItem(){}};
+  try {
+    await import(`../src/app.js?watch=${Date.now()}`);
+    await new Promise(resolve=>setTimeout(resolve,40));
+    assert.match(app.innerHTML,/Vence en 3 d/);
+    assert.match(app.innerHTML,/tag expired">Vencida/);
+    assert.equal(sources.length,1);
+    assert.equal(sources[0].url,`https://horizon-testnet.stellar.org/accounts/${address}/payments?cursor=now`);
+    globalThis.location.hash='#/explore/wallet';listeners.hashchange();
+    assert.equal(sources[0].closed,true);
+  } finally {delete globalThis.EventSource;delete globalThis.fetch;}
+});

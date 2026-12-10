@@ -53,6 +53,20 @@ export function formatDate(value, lang = getLanguage()) {
   return new Intl.DateTimeFormat(localeTag(lang), {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}).format(date);
 }
 
+/** Human label for a request deadline; phrases are Spanish i18n keys. Null when the date is invalid. */
+export function describeExpiry(expiresAt, nowMs = Date.now()) {
+  const expiry = Date.parse(expiresAt);
+  if (!Number.isFinite(expiry)) return null;
+  const diff = expiry - nowMs;
+  if (diff <= 0) return {expired:true, label:'Vencida'};
+  const days = Math.floor(diff / 86400000);
+  if (days >= 1) return {expired:false, label:`Vence en ${days} d`};
+  const hours = Math.floor(diff / 3600000);
+  if (hours >= 1) return {expired:false, label:`Vence en ${hours} h`};
+  const minutes = Math.ceil(diff / 60000);
+  return {expired:false, label: minutes <= 1 ? 'Vence en menos de 1 min' : `Vence en ${minutes} min`};
+}
+
 export function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, char => ({
     '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
