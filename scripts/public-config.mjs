@@ -22,6 +22,11 @@ export function loadPublicConfig(root) {
   if (process.env.USD_BOB_RATE) config.usdToBobRate = process.env.USD_BOB_RATE;
   // Optional override of Circle's USDC Testnet issuer (public account id, not a secret). Default lives in src/utils.js.
   if (process.env.USDC_ISSUER) config.usdcIssuer = process.env.USDC_ISSUER;
+  // The Trustless Work API key is server-only (Vercel Functions). Abort if it would leak into window.AYNQORA_CONFIG.
+  const twKey = process.env.TRUSTLESS_WORK_API_KEY || '';
+  if (twKey && Object.values(config).some(value => String(value).includes(twKey))) {
+    throw new Error('Nunca expongas TRUSTLESS_WORK_API_KEY en el frontend.');
+  }
   return config;
 }
 export function toConfigJavaScript(config) {
