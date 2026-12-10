@@ -29,7 +29,7 @@ test('public landing renders normally and a direct private URL displays login',a
   listeners.hashchange();
   assert.match(app.innerHTML,/Bienvenido de nuevo/);
   assert.doesNotMatch(app.innerHTML,/Nueva solicitud/);
-  assert.match(app.innerHTML,/El acceso aún no está habilitado/);
+  assert.match(app.innerHTML,/Las cuentas por correo requieren la conexión segura/);
 });
 
 test('valid user unlocks private routes while preserving public landing',async()=>{
@@ -58,4 +58,23 @@ test('valid user unlocks private routes while preserving public landing',async()
   globalThis.location.hash='#/';
   listeners.hashchange();
   assert.match(app.innerHTML,/Tus pagos,/);
+});
+
+test('demo opens without Supabase, exposes tools and does not unlock private pages',async()=>{
+  const {doc,app,listeners}=createDocument();
+  globalThis.document=doc;
+  globalThis.location={hash:'#/demo/overview',origin:'http://127.0.0.1',pathname:'/'};
+  globalThis.window={AYNQORA_CONFIG:{},location:globalThis.location,scrollTo(){},addEventListener(type,cb){listeners[type]=cb;}};
+  globalThis.localStorage={getItem(){return null;},setItem(){},removeItem(){}};
+  await import(`../src/app.js?demo=${Date.now()}`);
+  await new Promise(resolve=>setTimeout(resolve,25));
+  assert.match(app.innerHTML,/Demo pública en Stellar Testnet/);
+  assert.match(app.innerHTML,/Cobrar/);
+  assert.match(app.innerHTML,/#\/demo\/wallet/);
+  assert.doesNotMatch(app.innerHTML,/El acceso aún no está habilitado/);
+  globalThis.location.hash='#/demo/requests';listeners.hashchange();
+  assert.match(app.innerHTML,/Nueva solicitud/);
+  globalThis.location.hash='#/app/requests';listeners.hashchange();
+  assert.match(app.innerHTML,/Bienvenido de nuevo/);
+  assert.doesNotMatch(app.innerHTML,/Nueva solicitud/);
 });

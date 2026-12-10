@@ -52,3 +52,19 @@ export async function verifyRequest(request, fetcher = fetch) {
   }
   return null;
 }
+
+/** Public Testnet check for the guest workspace; NO trusted server-side receipt. */
+export async function verifyTestnetPayment(request,hash,fetcher=fetch) {
+  const { isTransactionHash, cleanAmount }=await import('./utils.js');
+  if(!isTransactionHash(hash)||!isPublicKey(request.address)||!cleanAmount(request.amount)) throw new Error('Solicitud o hash inválido.');
+  if(request.network!=='testnet'||request.assetCode!=='XLM'||request.assetIssuer) throw new Error('Solo se verifican pagos XLM en Testnet.');
+  const tx=await getJson(`/transactions/${encodeURIComponent(hash.toLowerCase())}`,fetcher);
+  if(tx.successful!==true || String(tx.hash||'').toLowerCase()!==hash.toLowerCase()) throw new Error('Stellar no confirmó esa transacción.');
+  if(tx.memo_type!=='text'||tx.memo!==request.memo)throw new Error('El memo de la transacción no coincide con esta solicitud.');
+  const date=Date.parse(tx.created_at),created=Date.parse(request.createdAt),expiry=Date.parse(request.expiresAt);
+  if(!Number.isFinite(date)||!Number.isFinite(created)||!Number.isFinite(expiry)||date<created-120000||date>expiry)throw new Error('Pago fuera del período de validez.');
+  const ops=await getJson(`/transactions/${encodeURIComponent(hash.toLowerCase())}/operations?limit=200`,fetcher);
+  const matches=(ops._embedded?.records||[]).some(op=>op.type==='payment'&&op.to===request.address&&op.asset_type==='native'&&amountToUnits(op.amount)===amountToUnits(request.amount));
+  if(!matches)throw new Error('No coincide el destinatario, el activo o el monto.');
+  return {hash:hash.toLowerCase(),confirmedAt:tx.created_at,network:'testnet',confirmed:true};
+}

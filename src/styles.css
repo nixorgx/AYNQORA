@@ -372,3 +372,9 @@ small,.small {font-size:.8rem;}
 #qr-file {background:#fff;border:1px dashed #bed2d9;padding:12px;border-radius:12px;width:100%;}
 @media(max-width:760px){.transfer-review .form-buttons{display:grid;grid-template-columns:1fr;}.dashboard-bottom{grid-template-columns:1fr!important;}}
 @media(prefers-reduced-motion:reduce){.drawer,.btn,.card,.feature,.request-preview {transition:none!important;animation:none!important;}html{scroll-behavior:auto;}}
+
+/* Public Testnet workspace: clear opt-in and honest status, without pretending to be a user account. */
+.guest-notice {border:1px solid #b1e6df;background:linear-gradient(115deg,#e9faf7,#fff);color:#2a5361;box-shadow:0 9px 23px rgba(11,31,62,.07);}
+.auth-alert .text-link {display:inline-flex;margin-top:7px;}
+.header-actions .btn-primary {box-shadow:0 8px 20px rgba(0,160,143,.17);}
+@media (prefers-reduced-motion: reduce) { .drawer {animation:none;} }

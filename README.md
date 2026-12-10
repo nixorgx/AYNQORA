@@ -2,13 +2,14 @@
 
 ![Original AYNQORA interlocking ribbons logo](./assets/aynqora-original-mark.png)
 
-**AYNQORA v0.3** is an open-source hackathon MVP for merchant payment requests and noncustodial transfers using **Stellar Testnet**. It gives LATAM small businesses a simple way to request a payment, share a SEP-7 QR, authorize a signed transfer and verify an actual on-chain receipt.
+**AYNQORA v0.4** is an open-source hackathon MVP for merchant payment requests and noncustodial transfers using **Stellar Testnet**. It gives LATAM small businesses a simple way to request a payment, share a SEP-7 QR, authorize a signed transfer and verify an actual on-chain receipt.
 
-**Status:** Implementation and unit tests are available. The Supabase migration, Edge Function, live user sign-up, wallet signing and on-chain end-to-end demo are **not yet deployed or verified**. Do not use with actual funds.
+**Status:** A public no-account Testnet workspace and unit/integration tests are available. The Supabase migration, Edge Function, live user sign-up, wallet signing and on-chain end-to-end demo are **not yet deployed or verified**. Do not use with actual funds.
 
 ## Public and private experiences
 
 - Public landing `#/`: explains the product, payments, transparency, Stellar and how to start.
+- Public Testnet workspace `#/demo/overview`: opens immediately **without Supabase or an account**. Can inspect public balances/history, create SEP-7 XLM payment requests and QR, prepare noncustodial transfers and check a payment hash directly against Stellar Horizon. Address, requests and merchant details persist only in the local browser and are not trustworthy accounting records. See [`docs/TESTNET-DEMO.md`](./docs/TESTNET-DEMO.md).
 - Authentication `#/register`, `#/login`, `#/forgot`, `#/reset`: Supabase email/password and recovery, with server-verified identity.
 - Private workspace `#/app/overview`: real Testnet balances, live payment history and request summary; all routes require sign-in.
 - Receive `#/app/requests`: SEP-7 requests and QR codes; invoice metadata is stored in PostgreSQL with RLS, not in localStorage.
@@ -51,7 +52,7 @@ npm test
 npm run build
 ```
 
-Vercel deployment reads `vercel.json` and builds to `dist/`. The static site works without Supabase; **registration, login and all private views remain locked** until `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` point to a dedicated project.
+Vercel deployment reads `vercel.json` and builds to `dist/`. The public landing **and demo workspace** work without Supabase. **Email registration/login and all private account views remain locked** until `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` point to a dedicated project. The demo is not an account, does not bypass RLS, and makes no promises of private or cross-device storage.
 
 ## Supabase setup (pending project cost authorization)
 
@@ -77,7 +78,7 @@ Once a dedicated project is approved:
 - The web app never holds or requests seed phrases or secret keys.
 - The dedicated backend and real-wallet flow are **pending**, not passed off as complete.
 
-For a technical threat model see [`docs/SECURITY.md`](./docs/SECURITY.md). For hackathon evidence and presentation steps see [`docs/HACKATHON.md`](./docs/HACKATHON.md).
+For public access without paid services see [`docs/TESTNET-DEMO.md`](./docs/TESTNET-DEMO.md). For a technical threat model see [`docs/SECURITY.md`](./docs/SECURITY.md). For hackathon evidence and presentation steps see [`docs/HACKATHON.md`](./docs/HACKATHON.md).
 
 ## License
 
