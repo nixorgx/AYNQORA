@@ -7,6 +7,7 @@ import { getLanguage, setLanguage, applyLanguage, localeOptions, i18n } from './
 import { createDataService } from './data.js';
 import { createGuestStore } from './demo-store.js';
 import { connectTestnetWallet, sendTestnetPayment } from './wallet.js';
+import { requestTestnetFunding, waitForTestnetAccount } from './funding.js';
 import { parseTestnetPaymentUri } from './qr.js';
 import {
   isPublicKey, isTransactionHash, cleanAmount, formatAmount, formatDate,
@@ -40,6 +41,7 @@ const state = {
   locale:getLanguage(), publicLookup:'', publicSnapshot:null, publicLoading:false, publicError:'',
   user:null, authStatus:auth.available?'checking':(auth.configured?'unavailable':'unconfigured'),
   authBusy:false, authError:'', authInfo:'', returnTo:'overview', recovering:false,
+  fundingBusy:false, fundingMessage:'', fundingError:'',
 };
 let toastTimer;
 let lastFocused = null;
@@ -70,6 +72,7 @@ async function loadUserData() {
 function forgetUserData() {
   state.account = ''; state.requests = []; state.snapshot = null;
   state.error = ''; state.sendUri = ''; state.activeRequest = null; state.business=null; state.sendConfirmed=null;
+  state.fundingBusy=false;state.fundingMessage='';state.fundingError='';
 }
 function assignUser(user) {
   if (user && state.user?.id === user.id) { state.authStatus='authenticated'; return; }
@@ -292,6 +295,23 @@ function transactions() {
     <article class="card panel"><div class="card-head"><h3>Pagos registrados en la red</h3><span class="tag gray">${state.snapshot?.payments?.length??0} movimientos consultados</span></div>${txRows(25)}</article>
     <p class="tiny" style="margin-top:15px">Se muestran hasta 25 operaciones de tipo pago asociadas a la cuenta. La consulta no incluye todas las operaciones de contratos, trades o ajustes de red.</p>`;
 }
+
+function fundingPanel() {
+  return `<section class="card panel funding-panel" aria-label="Fondos de Stellar Testnet">
+    <div class="card-head"><div><span class="kicker">Stellar Testnet</span><h3>Añadir fondos de prueba</h3></div><span class="tag">XLM de Testnet</span></div>
+    <p class="tiny funding-intro">Friendbot activa una cuenta nueva con XLM sin valor monetario. Las cuentas que ya existen no pueden recargarse con Friendbot.</p>
+    ${!state.account ? `<div class="notice">${icon('info',18)} Primero vincula una dirección pública Stellar en Billetera.</div>`
+      : state.demo ? `<div class="notice">${icon('info',18)} Para solicitar fondos, inicia sesión y vincula esta dirección a tu cuenta.</div><a class="btn btn-outline funding-signin" href="#/login">Iniciar sesión</a>`
+      : `<div class="funding-actions">
+          ${state.snapshot ? `<span class="tag confirmed">${icon('check',15)} Cuenta activa</span>`
+             : `<button class="btn btn-primary" type="button" data-action="fund-testnet" ${state.fundingBusy || state.isLoading ? 'disabled' : ''}>${state.fundingBusy ? '<span class="loader"></span>' : icon('wallet',18)} ${state.fundingBusy ? 'Activando cuenta...' : 'Solicitar XLM gratis'}</button>`}
+          <button class="btn btn-outline" type="button" data-action="refresh" ${state.fundingBusy || state.isLoading ? 'disabled' : ''}>${icon('refresh',16)} Actualizar saldo</button>
+        </div>`}
+    ${state.fundingMessage ? `<p class="funding-feedback" role="status">${icon('check',17)} ${e(state.fundingMessage)}</p>` : ''}
+    ${state.fundingError ? `<p class="funding-feedback funding-error" role="alert">${icon('info',17)} ${e(state.fundingError)}</p>` : ''}
+    <p class="tiny funding-footnote">Para recibir XLM de otra cuenta, comparte tu dirección pública G... Nunca introduzcas claves secretas ni frases de recuperación.</p>
+  </section>`;
+}
 function walletPage() {
   const balances=state.snapshot?.balances||[];
   return `${pageHeader('Billetera','Tu cuenta en Stellar','Vincula una direcci&oacute;n p&uacute;blica para consultar balances y operaciones sin entregar claves secretas.')}
@@ -307,6 +327,7 @@ function walletPage() {
         <div class="notice" style="margin-top:15px">${icon('shield',20)} La clave p&uacute;blica permite ver informaci&oacute;n de la cuenta, pero nunca autoriza por s&iacute; sola a mover sus fondos.</div>
       </div>
     </div>
+    ${fundingPanel()}
     <section class="mainnet-section card panel">
       <div class="card-head"><div><span class="kicker">Stellar Mainnet</span><h3>Consultar cuenta de la red pública</h3></div><span class="tag gold">Solo lectura</span></div>
       <p class="tiny mainnet-note">Consulta los saldos de una dirección Stellar real sin firmar transacciones ni transferir fondos. Esta vista no vincula una billetera para pagos.</p>
@@ -414,12 +435,43 @@ async function copy(value) {
   try {await navigator.clipboard.writeText(value);notify('Copiado al portapapeles.');}
   catch {notify('No se pudo copiar. Selecciona el texto manualmente.');}
 }
+
+async function fundTestnetAccount() {
+  if (state.fundingBusy || state.demo || !state.user || !isPublicKey(state.account)) return;
+  const address=state.account;
+  const userId=state.user.id;
+  state.fundingBusy=true;state.fundingMessage='';state.fundingError='';render();
+  try {
+    if (!auth.client?.auth?.getSession) throw new Error('Tu sesión no está disponible. Vuelve a iniciar sesión.');
+    const { data, error }=await auth.client.auth.getSession();
+    if(error || !data?.session?.access_token) throw new Error('Tu sesión expiró. Vuelve a iniciar sesión.');
+    const result=await requestTestnetFunding(address,data.session.access_token);
+    if(state.account!==address || state.user?.id!==userId) return;
+    if(result.status==='active') {
+      state.fundingMessage='Esta cuenta ya está activa. Puedes recibir XLM desde otra billetera Testnet.';
+      await refreshAccount(address);
+    } else {
+      const confirmed=await waitForTestnetAccount(address);
+      if(state.account!==address || state.user?.id!==userId) return;
+      if(confirmed) {
+        state.fundingMessage='Cuenta activada. El saldo de XLM de prueba ya está disponible.';
+        await refreshAccount(address);
+      } else {
+        state.fundingMessage='Friendbot recibió la solicitud. Pulsa Actualizar saldo en unos segundos para verificarla.';
+      }
+    }
+  } catch(error) {
+    if(state.account===address && state.user?.id===userId) {
+      state.fundingError=error?.message||'No se pudo activar la cuenta de Testnet.';
+    }
+  } finally {state.fundingBusy=false;render();}
+}
 async function connectWallet() {
   if(!canUseTools())return;
   try {
     const address=await connectTestnetWallet();
     await activeStore().saveWallet(activeUserId(),address);
-    state.account=address;state.snapshot=null;
+    state.account=address;state.snapshot=null;state.fundingMessage='';state.fundingError='';
     notify(state.demo?'Billetera conectada en Testnet; dirección guardada en este navegador.':'Billetera conectada en Testnet; dirección guardada en tu cuenta.');
     await refreshAccount(address);
   } catch(err) {notify(err?.message||'No se pudo conectar la billetera.');}
@@ -514,6 +566,7 @@ document.addEventListener('click',async event => {
   if (action==='copy') {await copy(button.dataset.copy||'');return;}
   if (action==='refresh') {await refreshAccount();return;}
   if (action==='wallet-connect') {await connectWallet();return;}
+  if (action==='fund-testnet') {await fundTestnetAccount();return;}
   if (action==='verify') {await checkRequest(button.dataset.id);return;}
   if (action==='sign-transfer') {
     if(!canUseTools()||state.sending||!state.sendUri||!state.account)return;
@@ -594,7 +647,7 @@ document.addEventListener('submit',async event => {
   if(form.id==='address-form') {
     const addr=String(data.get('address')||'').trim().toUpperCase();
     if(!isPublicKey(addr)) {notify('La direccion publica debe empezar con G y contener 56 caracteres.');return;}
-    try {await activeStore().saveWallet(activeUserId(),addr);state.account=addr;state.snapshot=null;await refreshAccount(addr);}
+    try {await activeStore().saveWallet(activeUserId(),addr);state.account=addr;state.snapshot=null;state.fundingMessage='';state.fundingError='';await refreshAccount(addr);}
     catch(err){notify(err.message||'No se pudo guardar la dirección.');}
     return;
   }
