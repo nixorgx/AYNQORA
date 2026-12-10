@@ -105,6 +105,7 @@ async function loadUserData() {
 }
 function forgetUserData() {
   dataLoadSeq++;state.dataLoading=false;
+  dropWalletSession();
   paymentWatcher.stop();
   escrow.reset();
   state.paymentReceived = null;
@@ -114,6 +115,12 @@ function forgetUserData() {
   state.pos=freshPos();state.onboarding=freshOnboarding();
   drafts.clear();
   resetOwnership();
+}
+// The wallet session (kit adapter) is module-global: it must not outlive the user context that opened it.
+function dropWalletSession() {
+  const wallet=getActiveWalletApi();
+  setActiveWalletApi(null);
+  try {Promise.resolve(wallet?.disconnect?.()).catch(()=>{});} catch {/* a wallet that cannot disconnect is simply dropped */}
 }
 function resetOwnership(verified=false) {
   state.walletVerified=verified;state.ownershipBusy=false;state.ownershipMessage='';state.ownershipError='';
