@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { resolvePage } from '../src/routes.js';
 import {
   createPublicClient, normalizePublicRequest, loadPublicRequest, effectiveStatus, renderPayView,
-  payLinkFor, payUri, findPaymentByMemo, createPayWatcher, drawPayQr,
+  payLinkFor, payUri, findPaymentByRequest, createPayWatcher, drawPayQr,
 } from '../src/pay.js';
 import { TRANSLATION_ENTRIES, i18n } from '../src/locale.js';
 import { PASS_PHRASE } from '../src/utils.js';
@@ -216,16 +216,58 @@ test('drawPayQr uses the QR library when present and degrades with a clear messa
 
 // ---------------------------------------------------------------- live detection
 
-const horizon = records => async () => ({ ok: true, status: 200, json: async () => ({ _embedded: { records } }) });
+const REQUEST = { address: PUB, memo: MEMO, amount: '25.5', assetCode: 'XLM', assetIssuer: '' };
+const ISSUER = 'G' + 'B'.repeat(55);
 const tx = (over = {}) => ({ successful: true, memo_type: 'text', memo: MEMO, hash: HASH, ...over });
+const op = (over = {}) => ({ type: 'payment', to: PUB, amount: '25.5000000', asset_type: 'native', ...over });
+// Horizon stub: /accounts/<pub>/transactions lists `records`; /transactions/<hash>/operations lists `ops` (per hash or for all).
+const horizon = (records, ops = [op()]) => async url => {
+  const hash = /\/transactions\/([a-f0-9]{64})\/operations/.exec(url)?.[1];
+  const list = hash ? (Array.isArray(ops) ? ops : ops[hash] || []) : records;
+  return { ok: true, status: 200, json: async () => ({ _embedded: { records: list } }) };
+};
 
-test('findPaymentByMemo matches only successful text-memo transactions with the exact memo', async () => {
-  assert.deepEqual(await findPaymentByMemo(PUB, MEMO, horizon([tx({ memo: 'OTHER' }), tx()])), { hash: HASH });
-  assert.equal(await findPaymentByMemo(PUB, MEMO, horizon([tx({ successful: false })])), null);
-  assert.equal(await findPaymentByMemo(PUB, MEMO, horizon([tx({ memo_type: 'id' })])), null);
-  assert.equal(await findPaymentByMemo(PUB, MEMO, horizon([])), null);
-  assert.equal(await findPaymentByMemo(PUB, MEMO, async () => ({ ok: false, status: 404 })), null);
-  await assert.rejects(findPaymentByMemo(PUB, MEMO, async () => ({ ok: false, status: 503 })), /horizon_503/);
+test('findPaymentByRequest matches only successful text-memo transactions with the exact memo', async () => {
+  assert.deepEqual(await findPaymentByRequest(REQUEST, horizon([tx({ memo: 'OTHER' }), tx()])), { hash: HASH });
+  assert.equal(await findPaymentByRequest(REQUEST, horizon([tx({ successful: false })])), null);
+  assert.equal(await findPaymentByRequest(REQUEST, horizon([tx({ memo_type: 'id' })])), null);
+  assert.equal(await findPaymentByRequest(REQUEST, horizon([])), null);
+  assert.equal(await findPaymentByRequest(REQUEST, async () => ({ ok: false, status: 404 })), null);
+  await assert.rejects(findPaymentByRequest(REQUEST, async () => ({ ok: false, status: 503 })), /horizon_503/);
+});
+
+test('a public 1-stroop transaction carrying the memo is NOT detected as the payment', async () => {
+  const dust = [op({ amount: '0.0000001' })];
+  assert.equal(await findPaymentByRequest(REQUEST, horizon([tx()], dust)), null);
+});
+
+test('detection also requires the destination, the exact amount and the asset of the request', async () => {
+  const records = [tx()];
+  assert.equal(await findPaymentByRequest(REQUEST, horizon(records, [op({ to: 'G' + 'C'.repeat(55) })])), null, 'other destination');
+  assert.equal(await findPaymentByRequest(REQUEST, horizon(records, [op({ amount: '25.4999999' })])), null, 'other amount');
+  assert.equal(await findPaymentByRequest(REQUEST, horizon(records, [op({ type: 'create_account' })])), null, 'not a payment');
+  assert.equal(await findPaymentByRequest(REQUEST, horizon(records, [op({ asset_type: 'credit_alphanum4', asset_code: 'USDC', asset_issuer: ISSUER })])), null, 'other asset');
+  const usdc = { ...REQUEST, assetCode: 'USDC', assetIssuer: ISSUER };
+  assert.equal(await findPaymentByRequest(usdc, horizon(records, [op()])), null, 'XLM does not pay a USDC request');
+  assert.deepEqual(
+    await findPaymentByRequest(usdc, horizon(records, [op({ asset_type: 'credit_alphanum4', asset_code: 'USDC', asset_issuer: ISSUER })])),
+    { hash: HASH },
+  );
+  assert.equal(await findPaymentByRequest(usdc, horizon(records, [op({ asset_type: 'credit_alphanum4', asset_code: 'USDC', asset_issuer: 'G' + 'D'.repeat(55) })])), null, 'forged issuer');
+});
+
+test('a dust transaction does not hide the real payment that also carries the memo', async () => {
+  const dustHash = 'b'.repeat(64);
+  const records = [tx({ hash: dustHash }), tx({ hash: HASH })];
+  const found = await findPaymentByRequest(REQUEST, horizon(records, { [dustHash]: [op({ amount: '0.0000001' })], [HASH]: [op()] }));
+  assert.deepEqual(found, { hash: HASH });
+});
+
+test('an operations lookup failure surfaces as an error instead of a false detection', async () => {
+  const fetcher = async url => (url.includes('/operations')
+    ? { ok: false, status: 500 }
+    : { ok: true, status: 200, json: async () => ({ _embedded: { records: [tx()] } }) });
+  await assert.rejects(findPaymentByRequest(REQUEST, fetcher), /horizon_500/);
 });
 
 function fakeTimers() {
@@ -243,9 +285,9 @@ test('watcher polls, stops on detection and reports it once', async () => {
   const detected = [];
   const urls = [];
   let records = [];
-  const fetcher = async url => { urls.push(url); return horizon(records)(); };
+  const fetcher = async url => { urls.push(url); return horizon(records)(url); };
   const watcher = createPayWatcher({
-    address: PUB, memo: MEMO, expiresAt: FUTURE, onDetected: f => detected.push(f), fetcher,
+    ...REQUEST, expiresAt: FUTURE, onDetected: f => detected.push(f), fetcher,
     setTimer: timers.setTimer, clearTimer: timers.clearTimer, intervalMs: 5000,
   });
   await wait(5);
@@ -268,7 +310,7 @@ test('watcher stops at expiry without querying Horizon and reports it', async ()
   let expired = 0;
   let calls = 0;
   const watcher = createPayWatcher({
-    address: PUB, memo: MEMO, expiresAt: PAST, onExpired: () => { expired += 1; }, fetcher: async () => { calls += 1; return horizon([])(); },
+    ...REQUEST, expiresAt: PAST, onExpired: () => { expired += 1; }, fetcher: async url => { calls += 1; return horizon([])(url); },
     setTimer: timers.setTimer, clearTimer: timers.clearTimer,
   });
   await wait(5);
@@ -282,8 +324,8 @@ test('watcher reports network errors and recovers on the next tick', async () =>
   const errors = [];
   let fail = true;
   const watcher = createPayWatcher({
-    address: PUB, memo: MEMO, expiresAt: FUTURE, onError: err => errors.push(err),
-    fetcher: async () => { if (fail) throw new TypeError('offline'); return horizon([])(); },
+    ...REQUEST, expiresAt: FUTURE, onError: err => errors.push(err),
+    fetcher: async url => { if (fail) throw new TypeError('offline'); return horizon([])(url); },
     setTimer: timers.setTimer, clearTimer: timers.clearTimer,
   });
   await wait(5);
@@ -417,10 +459,18 @@ test('pay page shows paid, expired, cancelled, not-found, invalid, unconfigured 
 });
 
 test('a payment seen on Horizon is shown as detected but never as paid', async () => {
-  await withPayPage({ hash: `#/pay/${ID}`, horizon: async () => horizon([tx()])() }, async env => {
+  await withPayPage({ hash: `#/pay/${ID}`, horizon: async url => horizon([tx()])(url) }, async env => {
     assert.match(env.app.innerHTML, /Pago detectado en Stellar/);
     assert.match(env.app.innerHTML, /id="pay-status">Pendiente de pago</);
     assert.ok(env.rpcCalls.length >= 2, 'status is re-read from the server after detection');
+  });
+});
+
+test('a 1-stroop transaction with the public memo does not mark the page as detected', async () => {
+  const dust = [op({ amount: '0.0000001' })];
+  await withPayPage({ hash: `#/pay/${ID}`, horizon: async url => horizon([tx()], dust)(url) }, async env => {
+    assert.doesNotMatch(env.app.innerHTML, /Pago detectado en Stellar/);
+    assert.match(env.app.innerHTML, /id="pay-status">Pendiente de pago</);
   });
 });
 

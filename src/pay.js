@@ -1,5 +1,6 @@
 import { validatePublicConfig } from './auth.js';
 import { amountFromRow } from './data.js';
+import { paymentMatchesRequest } from './payment-watcher.js';
 import {
   HORIZON_ROOT, isPublicKey, makePaymentUri, escapeHtml as e, formatAmount, formatDate,
   shorten, explorerAccount, explorerTx, isTransactionHash,
@@ -71,20 +72,31 @@ export function effectiveStatus(request, now = Date.now()) {
 
 // ---- live detection (light Horizon polling, independent from the server status) ----
 
-export async function findPaymentByMemo(address, memo, fetcher = fetch, timeoutMs = 8000) {
+const MAX_MEMO_CANDIDATES = 5;
+
+// The memo of a transaction is public, so it proves nothing by itself: anyone can send 1 stroop with it.
+// A transaction counts only if one of its operations pays this request's destination, amount and asset.
+// `request`: { address, memo, amount, assetCode, assetIssuer }.
+export async function findPaymentByRequest(request, fetcher = fetch, timeoutMs = 8000) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const res = await fetcher(
-      `${HORIZON_ROOT}/accounts/${encodeURIComponent(address)}/transactions?order=desc&limit=15`,
-      { headers: { Accept: 'application/json' }, signal: ctrl.signal },
-    );
+  const getJson = async path => {
+    const res = await fetcher(`${HORIZON_ROOT}${path}`, { headers: { Accept: 'application/json' }, signal: ctrl.signal });
     if (res.status === 404) return null; // destination account not active yet: nothing to find
     if (!res.ok) throw new Error(`horizon_${res.status}`);
-    const body = await res.json();
-    const tx = (body._embedded?.records || []).find(t =>
-      t.successful === true && t.memo_type === 'text' && t.memo === memo && isTransactionHash(t.hash));
-    return tx ? { hash: tx.hash.toLowerCase() } : null;
+    return res.json();
+  };
+  try {
+    const body = await getJson(`/accounts/${encodeURIComponent(request.address)}/transactions?order=desc&limit=15`);
+    if (!body) return null;
+    const candidates = (body._embedded?.records || []).filter(t =>
+      t.successful === true && t.memo_type === 'text' && t.memo === request.memo && isTransactionHash(t.hash));
+    for (const tx of candidates.slice(0, MAX_MEMO_CANDIDATES)) {
+      const hash = tx.hash.toLowerCase();
+      const ops = await getJson(`/transactions/${hash}/operations?limit=200`);
+      if ((ops?._embedded?.records || []).some(op => paymentMatchesRequest(op, request))) return { hash };
+    }
+    return null;
   } finally {
     clearTimeout(timer);
   }
@@ -92,7 +104,7 @@ export async function findPaymentByMemo(address, memo, fetcher = fetch, timeoutM
 
 // Calls onDetected once and stops; stops silently-but-notifies via onExpired when the request expires.
 export function createPayWatcher({
-  address, memo, expiresAt, onDetected, onExpired, onError,
+  address, memo, amount, assetCode, assetIssuer = '', expiresAt, onDetected, onExpired, onError,
   fetcher = fetch, intervalMs = PAY_POLL_MS, now = () => Date.now(),
   setTimer = setInterval, clearTimer = clearInterval,
 }) {
@@ -109,7 +121,7 @@ export function createPayWatcher({
     if (Number.isFinite(expiry) && now() >= expiry) { stop(); onExpired?.(); return; }
     inflight = true;
     try {
-      const found = await findPaymentByMemo(address, memo, fetcher);
+      const found = await findPaymentByRequest({ address, memo, amount, assetCode, assetIssuer }, fetcher);
       if (stopped) return;
       if (found) { stop(); onDetected?.(found); }
       else onError?.(null);

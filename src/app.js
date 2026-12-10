@@ -565,7 +565,7 @@ function startPayWatcher() {
   const id=p.id;
   const current=()=>state.route==='pay'&&state.pay.id===id;
   payWatcher=createPayWatcher({
-    address:request.address,memo:request.memo,expiresAt:request.expiresAt,
+    address:request.address,memo:request.memo,amount:request.amount,assetCode:request.assetCode,assetIssuer:request.assetIssuer,expiresAt:request.expiresAt,
     onDetected:found=>{if(!current())return;state.pay.detected=found;state.pay.watchError=false;render();void loadPayRequest({keep:true});},
     onExpired:()=>{if(!current())return;state.pay.watchError=false;render();},
     onError:err=>{if(!current())return;const failed=Boolean(err);if(failed!==state.pay.watchError){state.pay.watchError=failed;render();}},
