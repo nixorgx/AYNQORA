@@ -18,6 +18,18 @@ export function virtualCardPayUrl(id, origin = 'https://aynqora.vercel.app') {
   return parsed.origin + '/#/pay/' + id;
 }
 
+export function parseVirtualCardQr(input, origin = 'https://aynqora.vercel.app') {
+  const value=String(input||'').trim();
+  if(isVirtualCardId(value))return value;
+  let url;
+  try {url=new URL(value);}catch{return null;}
+  if(!['https:','http:'].includes(url.protocol))return null;
+  const trusted=new URL(origin).origin;
+  if(url.origin!==trusted&&url.origin!=='https://aynqora.vercel.app')return null;
+  const match=/^#\/pay\/(AYN-[0-9A-F]{20})$/i.exec(url.hash);
+  return match?match[1].toUpperCase():null;
+}
+
 export function createVirtualCardService(auth) {
   const client = auth.client;
   function requireClient() {
