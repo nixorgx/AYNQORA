@@ -1,4 +1,4 @@
-export const APP_PAGES = Object.freeze(['overview','requests','send','scan','transactions','wallet','business','card']);
+export const APP_PAGES = Object.freeze(['overview','receive','requests','send','scan','transactions','wallet','business','card']);
 export const AUTH_PAGES = Object.freeze(['login','register','forgot','reset']);
 
 
@@ -8,6 +8,7 @@ export const AUTH_PAGES = Object.freeze(['login','register','forgot','reset']);
 export function resolvePage(hash='',hasVerifiedUser=false,authStatus='anonymous') {
   const path=String(hash).replace(/^#\/?/,'').split('?')[0];
   if(path.startsWith('pay/')) return {page:'pay-card',requested:null,guest:false};
+  if(path.startsWith('pay-wallet/')) return {page:'pay-wallet',requested:null,guest:false};
   if(path.startsWith('explore/') || path.startsWith('demo/')) {
     const requested=path.slice(path.indexOf('/')+1);
     return {page:APP_PAGES.includes(requested)?requested:'overview',requested:null,guest:true};
