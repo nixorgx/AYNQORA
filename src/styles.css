@@ -589,3 +589,49 @@ html, body, #app { max-width:100%; }
   .funding-actions .btn {width:100%;white-space:normal;}
   .funding-actions .tag {justify-content:center;}
 }
+
+
+.ayn-card-grid{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,.92fr);align-items:start;gap:24px;margin-bottom:32px}
+.ayn-card-panel{display:grid;gap:17px;align-content:start;padding:30px;min-width:0}
+.ayn-card-panel .eyebrow{letter-spacing:.14em}
+.ayn-card-panel h2{font-family:Sora,Inter,sans-serif;font-size:clamp(1.24rem,2vw,1.7rem);letter-spacing:-.045em;line-height:1.3;margin:0}
+.ayn-card-panel .tiny{line-height:1.7;max-width:62ch}
+.ayn-card-actions{display:flex;gap:10px;flex-wrap:wrap}
+.ayn-card-actions .btn{min-width:0;white-space:normal}
+.ayn-card-linked{display:grid;gap:9px;padding:14px 16px;border-radius:13px;background:#f0f6f8;border:1px solid #dbe8ed;min-width:0}
+.ayn-card-linked span{font-size:.77rem;color:#516878;font-weight:700}
+.ayn-card-linked code{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.83rem;color:#19364a;line-height:1.6;overflow-wrap:anywhere;word-break:break-all;user-select:all}
+.ayn-issue-button{width:100%;min-height:53px;font-size:.87rem;letter-spacing:.04em}
+.ayn-card-disclaimer{font-size:.78rem;border-top:1px solid var(--line);padding-top:15px}
+.ayn-card-display{display:grid;gap:19px;min-width:0}
+.ayn-card-visual{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;gap:40px;width:100%;min-height:260px;padding:29px;border-radius:23px;background:linear-gradient(125deg,#102d43 0%,#153e51 57%,#096c6b 120%);box-shadow:0 24px 55px rgba(15,48,67,.22);color:#fff}
+.ayn-card-visual:before{content:"";position:absolute;z-index:-1;left:-80px;bottom:-110px;width:260px;height:220px;border-radius:50%;background:radial-gradient(circle,rgba(87,224,204,.15) 0,transparent 70%);pointer-events:none}
+.ayn-card-visual-decoration{position:absolute;z-index:-1;right:-110px;top:-140px;width:310px;height:310px;border:54px solid rgba(111,234,212,.095);border-radius:50%;transform:rotate(-20deg);pointer-events:none}
+.ayn-card-visual-head,.ayn-card-visual-bottom{display:flex;justify-content:space-between;gap:14px;align-items:flex-start;min-width:0;position:relative;z-index:1}
+.ayn-card-wordmark{display:inline-flex;align-items:center;gap:9px;font-family:Sora,Inter,sans-serif;font-size:1.1rem;font-weight:700;letter-spacing:.015em}
+.ayn-card-wordmark svg{color:#84efdb}
+.ayn-card-network{font-size:.65rem;border:1px solid rgba(215,250,242,.3);background:rgba(255,255,255,.085);padding:8px 9px;border-radius:7px;letter-spacing:.11em;font-weight:750}
+.ayn-card-visual-mid{display:grid;gap:10px;position:relative;z-index:1;min-width:0}
+.ayn-card-visual-mid span,.ayn-card-visual-bottom span{display:block;color:#a9ced2;font-size:.62rem;letter-spacing:.11em;font-weight:700}
+.ayn-card-visual-mid strong{font-family:Sora,Inter,sans-serif;font-size:clamp(.93rem,1.5vw,1.28rem);letter-spacing:.045em;line-height:1.55;overflow-wrap:anywhere;font-weight:600;white-space:normal}
+.ayn-card-visual-bottom strong{display:block;margin-top:7px;color:#fff;font-size:.76rem;font-weight:600;overflow-wrap:anywhere}
+.ayn-card-visual.not-issued{opacity:.83}
+.ayn-card-hint{font-size:.8rem;text-align:center;color:var(--muted);max-width:55ch;margin:0 auto}
+.ayn-qr-panel{display:grid;grid-template-columns:174px minmax(0,1fr);gap:19px;align-items:center;padding:21px;min-width:0}
+.ayn-qr-panel strong{font-size:.98rem}
+.ayn-qr-panel .tiny{margin:8px 0 10px;line-height:1.65}
+.ayn-qr-frame{display:flex;justify-content:center;align-items:center;width:174px;min-height:174px;padding:1px;background:white;border:1px solid #e6ecee;border-radius:10px;overflow:hidden;font-size:.8rem;text-align:center}
+.ayn-qr-frame img,.ayn-qr-frame canvas{max-width:100%;height:auto}
+.ayn-pay-panel{max-width:730px;display:grid;gap:20px;padding:32px}
+.ayn-pay-panel h2{font-family:Sora,Inter,sans-serif;font-size:clamp(1.25rem,2.5vw,1.85rem);letter-spacing:-.03em;overflow-wrap:anywhere}
+.ayn-pay-panel form{display:grid;gap:2px;max-width:420px}
+.ayn-pay-panel form .btn{justify-self:start}
+.ayn-pay-panel .tiny{line-height:1.65}
+.ayn-card-lookup{padding:15px 17px;border:1px solid #d7ebe7;border-radius:13px;background:#f8fcfb;margin-bottom:20px}
+.ayn-card-lookup-row{display:flex;gap:11px;align-items:stretch}
+.ayn-card-lookup-row input{flex:1;min-width:0;text-transform:uppercase}
+.ayn-card-lookup-row .btn{white-space:normal}
+.ayn-card-lookup small{line-height:1.6}
+@media(max-width:940px){.ayn-card-grid{grid-template-columns:minmax(0,1fr)}.ayn-card-visual{max-width:650px}.ayn-card-display{width:100%}}
+@media(max-width:610px){.ayn-card-grid{gap:16px}.ayn-card-panel,.ayn-pay-panel{padding:21px 17px;gap:15px}.ayn-card-visual{min-height:218px;padding:22px;border-radius:19px;gap:30px}.ayn-card-visual-mid strong{font-size:clamp(.88rem,3.2vw,1.16rem);letter-spacing:0}.ayn-card-visual-bottom strong{font-size:.7rem}.ayn-qr-panel{grid-template-columns:minmax(0,1fr);justify-items:center;text-align:center;padding:18px}.ayn-card-actions{display:grid;grid-template-columns:minmax(0,1fr)}.ayn-card-actions .btn{width:100%}.ayn-card-lookup-row{flex-direction:column;align-items:stretch}.ayn-pay-panel form .btn{width:100%;justify-self:stretch}}
+@media(max-width:355px){.ayn-card-wordmark{font-size:.96rem}.ayn-card-visual{padding:17px;min-height:205px}.ayn-card-visual-mid strong{font-size:.84rem}.ayn-card-visual-bottom strong{font-size:.63rem}}
