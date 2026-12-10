@@ -1,5 +1,5 @@
 # AYNQORA — Traspaso para el equipo
-**Estado a 9 de diciembre de 2026 · versión 0.6 · rama main**
+**Estado a 9 de diciembre de 2026 · versión 0.7 · rama main**
 
 ## Accesos y fuentes de verdad
 - Repositorio: https://github.com/nixorgx/AYNQORA (rama principal: `main`).
@@ -14,11 +14,17 @@
 - Español, inglés, portugués y francés; menú hamburguesa y logotipo original.
 - Billeteras de dirección pública/watch-only y conexión externa Varial; transferencias **Stellar Testnet** firmadas por el titular previstas en el frontend.
 - Solicitudes de cobro en XLM y enlaces/QR SEP-7; lectura de cámara o imagen; historial de Horizon.
-- Siete tablas PostgreSQL con RLS, Edge Function `verify-payment` y RPC confirm-only con permisos de servicio.
+- Ocho tablas PostgreSQL con RLS, Edge Function `verify-payment` y RPC confirm-only con permisos de servicio.
 - Activación inicial de cuentas nuevas Stellar Testnet mediante Friendbot, con servidor que comprueba sesión Supabase, dirección vinculada y estado previo en Horizon. El servicio no recarga cuentas activas.
+- Nueva sección Tarjeta virtual: una única emisión por usuario verificada por clave primaria en Supabase; identificador AYNQORA aleatorio e inmutable, vinculado permanentemente a la dirección pública Testnet seleccionada.
+- Cobro por tarjeta: número público y QR conducen a `#/pay/AYN-...`; un RPC limitado resuelve la dirección y permite preparar la transferencia firmada por Varial. También se admite introducir el ID en Enviar pago.
 - Inspección de cuentas Stellar **Mainnet solo lectura**. No se admiten pagos de valor real, banca/fiat ni custodia.
 
 ## Lo que el equipo debe cerrar antes de la demostración
+- [ ] **Tarjeta de un solo uso:** crear una con usuario y billetera vinculada, volver a iniciar sesión y comprobar persistencia; en otra sesión del mismo usuario el botón no debe aparecer. Intentar solicitudes duplicadas en paralelo y confirmar que SQL solo permite una fila por `user_id`.
+- [ ] **Pago por tarjeta:** escanear el QR en un móvil, comprobar destino, introducir XLM, conectar billetera del remitente y firmar en Varial; probar el identificador manualmente en Enviar pago.
+- [ ] **Seguridad del identificador:** comprobar permisos de RLS, que la búsqueda pública no exponga emails ni user_id, entradas inválidas y tarjetas inexistentes; validar que la billetera del receptor realmente le pertenezca mediante firma antes de uso financiero real.
+- [ ] **PIN adicional:** sigue pendiente. No permitir ni presentar movimientos autorizados solo mediante un código de tarjeta. Actualmente se requiere la firma de Varial.
 - [ ] **Alta de billetera nueva:** verificar desde la web de producción con un usuario real, dirección pública de Varial sin activar, botón Solicitar XLM gratis, confirmación por Horizon y saldo actualizado. Comprobar rechazo sin sesión, otras direcciones, fallos Friendbot y cuenta ya activa.
 - [ ] **Pago real end-to-end en Testnet:** dos usuarios con cuentas y billeteras financiadas; crear solicitud, escanear QR, firmar en Varial, enviar, esperar confirmación de red y mostrar hash en Stellar Explorer.
 - [ ] **Cobro y conciliación:** probar que la factura queda `paid` solo si se valida su memo, cantidad, activo, dirección, hash y ventana temporal por `verify-payment`; probar hash inválido, duplicado, vencimiento y errores de Horizon.
@@ -46,6 +52,6 @@ Crea `.env.local` desde `.env.example` con solo `SUPABASE_URL` y `SUPABASE_PUBLI
 Invitar al equipo desde **GitHub → repositorio AYNQORA → Settings → Collaborators** con permisos de escritura según necesidad. El acceso a GitHub **no** otorga por sí solo acceso al panel de Supabase, Vercel o Google Cloud: conceder los permisos mínimos necesarios de forma independiente.
 
 ## Notas de alcance
-La versión 0.5 es un MVP no custodial. **Testnet** no mueve dinero de valor real. No afirmar que hay pagos Mainnet o integración con bancos; solo hay consultas Mainnet de lectura. El código y las verificaciones aún no constituyen una auditoría financiera independiente.
+La versión 0.7 es un MVP no custodial. **Testnet** no mueve dinero de valor real. No afirmar que hay pagos Mainnet o integración con bancos; solo hay consultas Mainnet de lectura. El código y las verificaciones aún no constituyen una auditoría financiera independiente.
 
 Consultar además `README.md`, `docs/SECURITY.md`, `docs/GOOGLE_OAUTH.md` y `docs/HACKATHON.md`.
