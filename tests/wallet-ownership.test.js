@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign as cryptoSign } from 'node:crypto';
 import {
-  createChallenge, parseChallengeMessage, evaluateChallenge, verifySep53Signature, sep53Digest, hashNonce,
+  createChallenge as rawCreateChallenge, parseChallengeMessage, evaluateChallenge, verifySep53Signature, sep53Digest, hashNonce,
   decodeStellarPublicKey, encodeStellarPublicKey, isValidStellarPublicKey, decodeSignature, CHALLENGE_TTL_MS,
+  accountLabel, isWeakEd25519Key, isOwnershipKey, ISSUED_AT_TOLERANCE_MS,
 } from '../api/_lib/wallet-ownership.js';
-import { serverConfig, serviceHeaders, expectedDomain } from '../api/_lib/server.js';
+import { serverConfig, serviceHeaders, expectedDomain, DOMAIN_MISSING_MESSAGE } from '../api/_lib/server.js';
 import challengeHandler from '../api/wallet-challenge.js';
 import verifyHandler from '../api/verify-wallet.js';
-import { normalizeSignature, proveWalletOwnership, signOwnershipChallenge } from '../src/ownership.js';
+import { normalizeSignature, proveWalletOwnership, signOwnershipChallenge, challengeSummary } from '../src/ownership.js';
 
 const USER = '12345678-1234-4234-8234-123456789012';
 const OTHER_USER = '87654321-4321-4321-8321-210987654321';
@@ -17,7 +18,14 @@ const SERVICE_KEY = 'sb_secret_' + 'z'.repeat(30);
 const DOMAIN = 'aynqora.vercel.app';
 const NOW = Date.parse('2026-12-10T12:00:00.000Z');
 const PASSPHRASE = 'Test SDF Network ; September 2015';
+const EMAIL = 'Owner@Example.com';
+const ACCOUNT = 'owner@example.com';
+const P = 2n ** 255n - 19n;
+const createChallenge = opts => rawCreateChallenge({ account: ACCOUNT, ...opts });
 
+function rawFromY(y) {
+  return Buffer.from(y.toString(16).padStart(64, '0'), 'hex').reverse();
+}
 function makeWallet() {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
   const raw = Buffer.from(publicKey.export({ format: 'jwk' }).x, 'base64url');
@@ -39,7 +47,7 @@ test('StrKey round-trips and rejects bad checksums or secret seeds', () => {
   assert.equal(isValidStellarPublicKey('S' + address.slice(1)), false);
 });
 
-test('challenge contains domain, user, address, random nonce and a 5 minute expiry', () => {
+test('challenge contains domain, account, user, address, random nonce and a 5 minute expiry', () => {
   const { address } = makeWallet();
   const challenge = createChallenge({ domain: DOMAIN, userId: USER, address, now: NOW });
   assert.match(challenge.nonce, /^[a-f0-9]{64}$/);
@@ -47,11 +55,14 @@ test('challenge contains domain, user, address, random nonce and a 5 minute expi
   assert.notEqual(challenge.nonceHash, challenge.nonce);
   assert.equal(Date.parse(challenge.expiresAt) - NOW, CHALLENGE_TTL_MS);
   assert.equal(CHALLENGE_TTL_MS, 5 * 60 * 1000);
-  for (const part of [DOMAIN, USER, address, challenge.nonce, challenge.expiresAt]) assert.ok(challenge.message.includes(part));
+  for (const part of [DOMAIN, 'Account: ' + ACCOUNT, USER, address, challenge.nonce, challenge.expiresAt]) {
+    assert.ok(challenge.message.includes(part));
+  }
   const again = createChallenge({ domain: DOMAIN, userId: USER, address, now: NOW });
   assert.notEqual(again.nonce, challenge.nonce, 'nonces come from crypto.randomBytes');
   assert.deepEqual(parseChallengeMessage(challenge.message), {
-    domain: DOMAIN, userId: USER, address, nonce: challenge.nonce, issuedAt: challenge.issuedAt, expiresAt: challenge.expiresAt,
+    domain: DOMAIN, account: ACCOUNT, userId: USER, address, nonce: challenge.nonce,
+    issuedAt: challenge.issuedAt, expiresAt: challenge.expiresAt,
   });
 });
 
@@ -61,6 +72,7 @@ test('challenge creation rejects invalid inputs and short randomness', () => {
   assert.throws(() => createChallenge({ domain: DOMAIN, userId: 'nope', address }), /invalid_user/);
   assert.throws(() => createChallenge({ domain: DOMAIN, userId: USER, address: 'G' + 'A'.repeat(55) }), /invalid_address/);
   assert.throws(() => createChallenge({ domain: DOMAIN, userId: USER, address, randomBytes: () => fixedBytes(8) }), /invalid_nonce/);
+  assert.throws(() => createChallenge({ domain: DOMAIN, userId: USER, address, account: 'evil\nDomain: x' }), /invalid_account/);
 });
 
 test('parser rejects tampered or non-canonical messages', () => {
@@ -70,15 +82,30 @@ test('parser rejects tampered or non-canonical messages', () => {
   assert.equal(parseChallengeMessage(message.replace('Network: Stellar Testnet', 'Network: Stellar Mainnet')), null);
   assert.equal(parseChallengeMessage(message.replace('Domain: ', 'Domain:  ')), null);
   assert.equal(parseChallengeMessage(message.replace(/Nonce: [a-f0-9]+/, 'Nonce: 1234')), null);
+  assert.equal(parseChallengeMessage(message.replace('Account: ' + ACCOUNT, 'Account: Bad Name')), null);
+  assert.equal(parseChallengeMessage(message.replace('Account: ' + ACCOUNT + '\n', '')), null);
   assert.equal(parseChallengeMessage('x'.repeat(5000)), null);
   assert.equal(parseChallengeMessage(undefined), null);
 });
 
-test('evaluateChallenge enforces owner, address, nonce, single use and expiry', () => {
+test('account label uses a safe lowercase email or an id-based alias', () => {
+  assert.equal(accountLabel(EMAIL, USER), ACCOUNT);
+  assert.equal(accountLabel('', USER), 'account-12345678');
+  assert.equal(accountLabel('weird name <x@y.z>', USER), 'account-12345678');
+  assert.equal(accountLabel('a@b.c\nDomain: evil', USER), 'account-12345678');
+  const { address } = makeWallet();
+  const alias = createChallenge({ domain: DOMAIN, userId: USER, address, account: accountLabel(null, USER) });
+  assert.equal(parseChallengeMessage(alias.message).account, 'account-12345678');
+});
+
+test('evaluateChallenge enforces owner, address, nonce, issue time, single use and expiry', () => {
   const { address } = makeWallet();
   const c = createChallenge({ domain: DOMAIN, userId: USER, address, now: NOW });
-  const row = { user_id: USER, public_key: address, nonce_hash: c.nonceHash, expires_at: c.expiresAt, used_at: null };
-  const ctx = { userId: USER, address, nonce: c.nonce, expiresAt: c.expiresAt, now: NOW + 1000 };
+  const row = {
+    user_id: USER, public_key: address, nonce_hash: c.nonceHash, created_at: new Date(NOW + 400).toISOString(),
+    expires_at: c.expiresAt, used_at: null,
+  };
+  const ctx = { userId: USER, address, nonce: c.nonce, issuedAt: c.issuedAt, expiresAt: c.expiresAt, now: NOW + 1000 };
   assert.deepEqual(evaluateChallenge(row, ctx), { ok: true });
   assert.equal(evaluateChallenge(null, ctx).reason, 'not_found');
   assert.equal(evaluateChallenge({ ...row, user_id: OTHER_USER }, ctx).reason, 'wrong_user');
@@ -88,6 +115,11 @@ test('evaluateChallenge enforces owner, address, nonce, single use and expiry', 
   assert.equal(evaluateChallenge({ ...row, used_at: new Date(NOW).toISOString() }, ctx).reason, 'used');
   assert.equal(evaluateChallenge(row, { ...ctx, now: NOW + CHALLENGE_TTL_MS }).reason, 'expired');
   assert.equal(evaluateChallenge(row, { ...ctx, now: NOW + CHALLENGE_TTL_MS + 1 }).reason, 'expired');
+  // L2: Issued At must match the database created_at within the tolerance.
+  const late = new Date(NOW + ISSUED_AT_TOLERANCE_MS + 1).toISOString();
+  assert.equal(evaluateChallenge({ ...row, created_at: late }, ctx).reason, 'issued_mismatch');
+  assert.equal(evaluateChallenge({ ...row, created_at: null }, ctx).reason, 'issued_mismatch');
+  assert.equal(evaluateChallenge({ ...row, created_at: new Date(NOW - ISSUED_AT_TOLERANCE_MS).toISOString() }, ctx).ok, true);
 });
 
 test('SEP-53 signature verifies only for the right key and exact message', () => {
@@ -110,6 +142,42 @@ test('SEP-53 signature verifies only for the right key and exact message', () =>
   assert.equal(decodeSignature('A'.repeat(10)), null);
 });
 
+test('only canonical signature encodings are accepted (base64 round-trip, lowercase hex)', () => {
+  const bytes = Buffer.from(Array.from({ length: 64 }, (_, i) => (i * 37 + 250) % 256));
+  const signature = bytes.toString('base64');
+  assert.equal(signature.length, 88);
+  assert.match(signature, /[+/]/, 'fixture exercises the non url-safe alphabet');
+  assert.ok(decodeSignature(signature));
+  assert.equal(decodeSignature(signature.slice(0, 86)), null, 'unpadded');
+  assert.equal(decodeSignature(bytes.toString('base64url') + '=='), null, 'url-safe alphabet');
+  assert.equal(decodeSignature(' ' + signature), null, 'whitespace');
+  assert.equal(decodeSignature(bytes.toString('hex').toUpperCase()), null, 'uppercase hex');
+  assert.equal(decodeSignature(bytes), null, 'non-string');
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  const malleable = signature.slice(0, 85) + alphabet[alphabet.indexOf(signature[85]) ^ 1] + '==';
+  assert.deepEqual(Buffer.from(malleable, 'base64'), bytes, 'Node decodes both to the same bytes');
+  assert.equal(decodeSignature(malleable), null, 'non-zero padding bits');
+
+  const wallet = makeWallet();
+  const { message } = createChallenge({ domain: DOMAIN, userId: USER, address: wallet.address, now: NOW });
+  const real = wallet.sign(message);
+  const realMalleable = real.slice(0, 85) + alphabet[alphabet.indexOf(real[85]) ^ 1] + '==';
+  assert.equal(verifySep53Signature(wallet.address, message, real), true);
+  assert.equal(verifySep53Signature(wallet.address, message, realMalleable), false);
+});
+
+test('small-order public keys (identity and torsion points) are rejected', () => {
+  for (const raw of [rawFromY(1n), rawFromY(0n), rawFromY(P - 1n)]) {
+    assert.equal(isWeakEd25519Key(raw), true);
+    const address = encodeStellarPublicKey(raw);
+    assert.equal(isValidStellarPublicKey(address), true, 'the StrKey itself is well formed');
+    assert.equal(isOwnershipKey(address), false);
+    assert.equal(verifySep53Signature(address, 'm', Buffer.alloc(64).toString('base64')), false);
+  }
+  assert.equal(isWeakEd25519Key(rawFromY(P + 1n)), true, 'non-canonical y >= p');
+  for (let i = 0; i < 5; i++) assert.equal(isOwnershipKey(makeWallet().address), true);
+});
+
 test('server config requires a distinct service-role key and sends sb_secret only as apikey', () => {
   const base = { SUPABASE_URL: 'https://valid-project.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_abcdefghijklmnop' };
   assert.equal(serverConfig(base), null);
@@ -122,16 +190,29 @@ test('server config requires a distinct service-role key and sends sb_secret onl
   assert.equal(expectedDomain({ headers: { host: 'preview.vercel.app' } }, { AYNQORA_APP_DOMAIN: DOMAIN }), DOMAIN);
 });
 
+test('production requires AYNQORA_APP_DOMAIN; preview and dev fall back to the host', () => {
+  assert.equal(expectedDomain({ headers: { host: DOMAIN } }, { VERCEL_ENV: 'production' }), '');
+  assert.equal(expectedDomain({ headers: { host: DOMAIN } }, { VERCEL_ENV: 'production', AYNQORA_APP_DOMAIN: DOMAIN }), DOMAIN);
+  assert.equal(expectedDomain({ headers: { host: 'x.vercel.app' } }, { VERCEL_ENV: 'preview' }), 'x.vercel.app');
+  assert.equal(expectedDomain({ headers: { host: 'localhost:3000' } }, {}), 'localhost:3000');
+});
+
 // ---------- endpoints ----------
 
-async function run(handler, { body, auth = 'Bearer ' + TOKEN, origin = 'https://' + DOMAIN, method = 'POST', fetcher, serviceKey = SERVICE_KEY } = {}) {
+async function run(handler, { body, auth = 'Bearer ' + TOKEN, origin = 'https://' + DOMAIN, method = 'POST', fetcher, serviceKey = SERVICE_KEY, env = {} } = {}) {
   const saved = { ...process.env };
   const oldFetch = globalThis.fetch;
   process.env.SUPABASE_URL = 'https://valid-project.supabase.co';
   process.env.SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_abcdefghijklmnopqrstuvwxyz';
   if (serviceKey) process.env.SUPABASE_SERVICE_ROLE_KEY = serviceKey; else delete process.env.SUPABASE_SERVICE_ROLE_KEY;
   delete process.env.AYNQORA_APP_DOMAIN;
-  globalThis.fetch = fetcher || (async () => { throw Error('Unexpected fetch'); });
+  delete process.env.VERCEL_ENV;
+  Object.assign(process.env, env);
+  const inner = fetcher || (async () => { throw Error('Unexpected fetch'); });
+  globalThis.fetch = async (url, options = {}) => {
+    assert.equal(options.redirect, 'error', 'every upstream call refuses redirects');
+    return inner(url, options);
+  };
   const res = { statusCode: 0, headers: {}, setHeader(k, v) { this.headers[k] = v; }, end(text) { this.body = JSON.parse(text); } };
   try {
     await handler({ method, headers: { authorization: auth, origin, host: DOMAIN }, body }, res);
@@ -143,7 +224,7 @@ async function run(handler, { body, auth = 'Bearer ' + TOKEN, origin = 'https://
   }
 }
 
-test('wallet-challenge rejects without session, bad method, foreign origin or missing server key, before any fetch', async () => {
+test('wallet-challenge rejects without session, bad method, foreign origin, weak key or missing config, before any fetch', async () => {
   const { address } = makeWallet();
   let calls = 0;
   const fetcher = async () => { calls++; return response(200); };
@@ -151,7 +232,11 @@ test('wallet-challenge rejects without session, bad method, foreign origin or mi
   assert.equal((await run(challengeHandler, { body: { address }, method: 'GET', fetcher })).statusCode, 405);
   assert.equal((await run(challengeHandler, { body: { address }, origin: 'https://attacker.invalid', fetcher })).statusCode, 403);
   assert.equal((await run(challengeHandler, { body: { address: 'G' + 'A'.repeat(55) }, fetcher })).statusCode, 400);
+  assert.equal((await run(challengeHandler, { body: { address: encodeStellarPublicKey(rawFromY(1n)) }, fetcher })).statusCode, 400);
   assert.equal((await run(challengeHandler, { body: { address }, serviceKey: '', fetcher })).statusCode, 503);
+  const prodNoDomain = await run(challengeHandler, { body: { address }, env: { VERCEL_ENV: 'production' }, fetcher });
+  assert.equal(prodNoDomain.statusCode, 503);
+  assert.equal(prodNoDomain.body.message, DOMAIN_MISSING_MESSAGE);
   assert.equal(calls, 0);
 });
 
@@ -170,51 +255,74 @@ test('wallet-challenge rejects an invalid JWT and unlinked wallets', async () =>
   assert.equal(unlinked.statusCode, 403);
 });
 
-test('wallet-challenge stores only the nonce hash with the service key and enforces a rate limit', async () => {
+function challengeFetcher({ claims = [], insert } = {}) {
+  return async (url, options = {}) => {
+    if (url.includes('/auth/v1/user')) return response(200, { id: USER, email: EMAIL });
+    if (url.includes('/rest/v1/ayn_wallets') && url.includes('user_id=neq.')) {
+      assert.equal(options.headers.apikey, SERVICE_KEY);
+      assert.match(url, /verified_at=not\.is\.null/);
+      return response(200, claims);
+    }
+    if (url.includes('/rest/v1/ayn_wallets')) return response(200, [{ id: 'w', verified_at: null }]);
+    if (url.includes('/rest/v1/ayn_wallet_challenges') && options.method === 'POST') return insert(url, options);
+    throw Error('Unexpected fetch ' + url);
+  };
+}
+
+test('wallet-challenge stores only the nonce hash with the service key and includes the account line', async () => {
   const { address } = makeWallet();
   let stored;
-  const res = await run(challengeHandler, { body: { address }, fetcher: async (url, options = {}) => {
-    if (url.includes('/auth/v1/user')) return response(200, { id: USER });
-    if (url.includes('/rest/v1/ayn_wallets')) return response(200, [{ id: 'w', verified_at: null }]);
-    if (url.includes('/rest/v1/ayn_wallet_challenges') && !options.method) {
-      assert.equal(options.headers.apikey, SERVICE_KEY);
-      return response(200, []);
-    }
-    if (url.includes('/rest/v1/ayn_wallet_challenges') && options.method === 'POST') {
-      assert.equal(options.headers.apikey, SERVICE_KEY);
-      stored = JSON.parse(options.body);
-      return response(201);
-    }
-    throw Error('Unexpected fetch ' + url);
-  }});
+  const res = await run(challengeHandler, { body: { address }, fetcher: challengeFetcher({ insert: async (url, options) => {
+    assert.equal(options.headers.apikey, SERVICE_KEY);
+    stored = JSON.parse(options.body);
+    return response(201);
+  }})});
   assert.equal(res.statusCode, 201);
   const parsed = parseChallengeMessage(res.body.message);
   assert.equal(parsed.domain, DOMAIN);
+  assert.equal(parsed.account, ACCOUNT);
   assert.equal(parsed.userId, USER);
   assert.equal(parsed.address, address);
   assert.equal(stored.id, res.body.challengeId);
   assert.equal(stored.nonce_hash, hashNonce(parsed.nonce));
   assert.equal(JSON.stringify(stored).includes(parsed.nonce), false, 'plain nonce is never stored');
+  assert.equal('created_at' in stored, false, 'created_at comes from the database');
   assert.equal(stored.expires_at, res.body.expiresAt);
-
-  const limited = await run(challengeHandler, { body: { address }, fetcher: async url => {
-    if (url.includes('/auth/v1/user')) return response(200, { id: USER });
-    if (url.includes('/rest/v1/ayn_wallets')) return response(200, [{ id: 'w', verified_at: null }]);
-    if (url.includes('/rest/v1/ayn_wallet_challenges')) return response(200, [1, 2, 3, 4, 5]);
-    throw Error('Unexpected fetch');
-  }});
-  assert.equal(limited.statusCode, 429);
 });
 
-function verifyFixture({ used = false, expired = false, signWith, consumeRows = 1 } = {}) {
+test('wallet-challenge maps the database rate-limit trigger to 429 and other insert errors to 502', async () => {
+  const { address } = makeWallet();
+  const limited = await run(challengeHandler, { body: { address }, fetcher: challengeFetcher({
+    insert: async () => response(400, { code: 'P0001', message: 'ayn_challenge_rate_limited' }),
+  })});
+  assert.equal(limited.statusCode, 429);
+  const broken = await run(challengeHandler, { body: { address }, fetcher: challengeFetcher({
+    insert: async () => response(500, { message: 'boom' }),
+  })});
+  assert.equal(broken.statusCode, 502);
+});
+
+test('wallet-challenge refuses an address already verified by another account', async () => {
+  const { address } = makeWallet();
+  const res = await run(challengeHandler, { body: { address }, fetcher: challengeFetcher({
+    claims: [{ id: 'other' }], insert: async () => { throw Error('must not create a challenge'); },
+  })});
+  assert.equal(res.statusCode, 409);
+  assert.match(res.body.message, /otra cuenta/);
+});
+
+function verifyFixture({ used = false, expired = false, signWith, consumeRows = 1, markStatus = 200 } = {}) {
   const wallet = makeWallet();
   const now = Date.now();
   const c = createChallenge({ domain: DOMAIN, userId: USER, address: wallet.address, now: expired ? now - 10 * 60000 : now });
   const id = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
-  const row = { id, user_id: USER, public_key: wallet.address, nonce_hash: c.nonceHash, expires_at: c.expiresAt, used_at: used ? new Date().toISOString() : null };
+  const row = {
+    id, user_id: USER, public_key: wallet.address, nonce_hash: c.nonceHash, created_at: c.issuedAt,
+    expires_at: c.expiresAt, used_at: used ? new Date().toISOString() : null,
+  };
   const calls = { consume: 0, mark: 0 };
   const fetcher = async (url, options = {}) => {
-    if (url.includes('/auth/v1/user')) return response(200, { id: USER });
+    if (url.includes('/auth/v1/user')) return response(200, { id: USER, email: EMAIL });
     if (url.includes('/rest/v1/ayn_wallet_challenges') && !options.method) return response(200, [row]);
     if (url.includes('/rest/v1/ayn_wallet_challenges') && options.method === 'PATCH') {
       calls.consume++;
@@ -225,12 +333,15 @@ function verifyFixture({ used = false, expired = false, signWith, consumeRows = 
     if (url.includes('/rest/v1/ayn_wallets') && options.method === 'PATCH') {
       calls.mark++;
       assert.ok(JSON.parse(options.body).verified_at);
+      if (markStatus === 409) {
+        return response(409, { code: '23505', message: 'duplicate key value violates unique constraint "ayn_wallets_verified_public_key"' });
+      }
       return response(200, [{ id: 'w' }]);
     }
     throw Error('Unexpected fetch ' + url);
   };
   const signature = (signWith || wallet).sign(c.message);
-  return { body: { challengeId: id, address: wallet.address, message: c.message, signature }, fetcher, calls };
+  return { body: { challengeId: id, address: wallet.address, message: c.message, signature }, fetcher, calls, wallet };
 }
 
 test('verify-wallet marks verified_at for a valid signature, after consuming the challenge', async () => {
@@ -260,29 +371,54 @@ test('verify-wallet rejects used, expired and concurrently consumed challenges',
   assert.deepEqual(raced.calls, { consume: 1, mark: 0 });
 });
 
-test('verify-wallet rejects missing session, other users and other domains without marking', async () => {
+test('verify-wallet returns a clear 409 when another account verified the address first (unique index race)', async () => {
+  const f = verifyFixture({ markStatus: 409 });
+  const res = await run(verifyHandler, f);
+  assert.equal(res.statusCode, 409);
+  assert.match(res.body.message, /ya esta verificada en otra cuenta/);
+  assert.deepEqual(f.calls, { consume: 1, mark: 1 });
+});
+
+test('verify-wallet rejects a challenge whose account line differs from the session email', async () => {
+  const f = verifyFixture();
+  const forged = rawCreateChallenge({ domain: DOMAIN, account: 'victim@example.com', userId: USER, address: f.body.address });
+  const res = await run(verifyHandler, { ...f, body: { ...f.body, message: forged.message, signature: f.wallet.sign(forged.message) } });
+  assert.equal(res.statusCode, 400);
+  assert.deepEqual(f.calls, { consume: 0, mark: 0 });
+});
+
+test('verify-wallet rejects missing session, other users, other domains and production without pinned domain', async () => {
   const f = verifyFixture();
   assert.equal((await run(verifyHandler, { ...f, auth: '' })).statusCode, 401);
   const other = await run(verifyHandler, { ...f, fetcher: async (url, options) => {
-    if (url.includes('/auth/v1/user')) return response(200, { id: OTHER_USER });
+    if (url.includes('/auth/v1/user')) return response(200, { id: OTHER_USER, email: EMAIL });
     return f.fetcher(url, options);
   }});
   assert.equal(other.statusCode, 400);
   const foreign = createChallenge({ domain: 'phish.example', userId: USER, address: f.body.address, now: Date.now() });
   const wrongDomain = await run(verifyHandler, { ...f, body: { ...f.body, message: foreign.message } });
   assert.equal(wrongDomain.statusCode, 400);
-  assert.deepEqual(f.calls, { consume: 0, mark: 0 });
+  const prod = await run(verifyHandler, { ...f, env: { VERCEL_ENV: 'production' } });
+  assert.equal(prod.statusCode, 503);
+  assert.equal(prod.body.message, DOMAIN_MISSING_MESSAGE);
+  const prodPinned = await run(verifyHandler, { ...f, env: { VERCEL_ENV: 'production', AYNQORA_APP_DOMAIN: DOMAIN } });
+  assert.equal(prodPinned.statusCode, 200);
+  assert.deepEqual(f.calls, { consume: 1, mark: 1 });
 });
 
 // ---------- browser client ----------
 
-test('normalizeSignature accepts base64, hex and Buffer shapes and rejects junk', () => {
-  const bytes = Buffer.alloc(64, 1);
+test('normalizeSignature converts every wallet shape to canonical padded base64', () => {
+  const bytes = Buffer.from(Array.from({ length: 64 }, (_, i) => (i * 37 + 250) % 256));
   const b64 = bytes.toString('base64');
   assert.equal(normalizeSignature(b64), b64);
-  assert.equal(normalizeSignature(bytes.toString('hex')), bytes.toString('hex'));
+  assert.equal(normalizeSignature(b64.slice(0, 86)), b64);
+  assert.equal(normalizeSignature(bytes.toString('base64url')), b64);
+  assert.equal(normalizeSignature(bytes.toString('hex')), b64);
+  assert.equal(normalizeSignature(bytes.toString('hex').toUpperCase()), b64);
   assert.equal(normalizeSignature({ type: 'Buffer', data: [...bytes] }), b64);
   assert.equal(normalizeSignature(new Uint8Array(bytes)), b64);
+  assert.ok(decodeSignature(normalizeSignature(bytes.toString('base64url'))));
   assert.equal(normalizeSignature(new Uint8Array(10)), '');
   assert.equal(normalizeSignature('hello'), '');
   assert.equal(normalizeSignature(null), '');
@@ -312,11 +448,30 @@ test('browser flow signs the server challenge with the connected wallet and subm
     if (url === '/api/verify-wallet') return response(200, { status: 'verified' });
     throw Error('unexpected');
   };
-  const result = await proveWalletOwnership({ address: wallet.address, token: TOKEN, api: fakeWalletApi(wallet), fetcher });
+  const result = await proveWalletOwnership({ address: wallet.address, token: TOKEN, api: fakeWalletApi(wallet), fetcher, expectedDomain: DOMAIN });
   assert.equal(result.status, 'verified');
   const submitted = posted[1][1];
   assert.equal(verifySep53Signature(wallet.address, submitted.message, submitted.signature), true);
+  assert.deepEqual(challengeSummary(c.message), { domain: DOMAIN, account: ACCOUNT, address: wallet.address });
   await assert.rejects(proveWalletOwnership({ address: wallet.address, token: '', api: fakeWalletApi(wallet), fetcher }), /sesi/i);
+});
+
+test('browser flow refuses to sign a challenge for another domain or address', async () => {
+  const wallet = makeWallet();
+  let signed = 0;
+  const api = fakeWalletApi(wallet, { async signMessage() { signed++; return {}; } });
+  const serve = message => async () => response(201, { status: 'challenge', challengeId: 'id-1', message });
+  const foreign = createChallenge({ domain: 'phish.example', userId: USER, address: wallet.address, now: NOW });
+  await assert.rejects(
+    proveWalletOwnership({ address: wallet.address, token: TOKEN, api, fetcher: serve(foreign.message), expectedDomain: DOMAIN }),
+    /otro dominio/,
+  );
+  const otherAddress = createChallenge({ domain: DOMAIN, userId: USER, address: makeWallet().address, now: NOW });
+  await assert.rejects(
+    proveWalletOwnership({ address: wallet.address, token: TOKEN, api, fetcher: serve(otherAddress.message), expectedDomain: DOMAIN }),
+    /no corresponde/,
+  );
+  assert.equal(signed, 0);
 });
 
 test('browser flow refuses when the wallet account differs or cannot sign messages', async () => {

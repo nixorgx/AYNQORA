@@ -16,7 +16,8 @@ export function reply(res, status, payload) {
 }
 
 export async function checkedFetch(url, options = {}, timeoutMs = 8000) {
-  return fetch(url, { ...options, signal: AbortSignal.timeout(timeoutMs) });
+  // redirect: 'error' so a compromised or misconfigured upstream cannot bounce credentials elsewhere.
+  return fetch(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
 }
 
 /** Common preflight: method, same-origin, body size and JSON parsing. Returns { body } or { error: [status, message] }. */
@@ -75,18 +76,25 @@ export function userHeaders(config, authorization) {
   return { Authorization: authorization, apikey: config.publishableKey, Accept: 'application/json' };
 }
 
-/** Validates the caller's Supabase JWT against /auth/v1/user. Returns the user id or '' when invalid. */
+/** Validates the caller's Supabase JWT against /auth/v1/user. Returns { id, email } or null when invalid. */
 export async function authenticate(config, authorization) {
   const response = await checkedFetch(config.url + '/auth/v1/user', { headers: userHeaders(config, authorization) });
-  if (!response.ok) return '';
+  if (!response.ok) return null;
   const user = await response.json();
   const id = String(user?.id || '');
-  return USER_ID_PATTERN.test(id) ? id.toLowerCase() : '';
+  if (!USER_ID_PATTERN.test(id)) return null;
+  return { id: id.toLowerCase(), email: typeof user?.email === 'string' ? user.email : '' };
 }
 
-/** Domain embedded in challenges: AYNQORA_APP_DOMAIN when pinned, otherwise the request host. */
+export const DOMAIN_MISSING_MESSAGE = 'La verificacion de billeteras no esta configurada: falta el dominio de la aplicacion.';
+
+/**
+ * Domain embedded in challenges: AYNQORA_APP_DOMAIN when pinned. In production (VERCEL_ENV=production)
+ * the pin is mandatory and '' is returned without it; preview/dev fall back to the request host.
+ */
 export function expectedDomain(req, env = process.env) {
   const pinned = normalizeDomain(env.AYNQORA_APP_DOMAIN);
   if (pinned) return pinned;
+  if (env.VERCEL_ENV === 'production') return '';
   return normalizeDomain(req.headers?.['x-forwarded-host'] || req.headers?.host);
 }

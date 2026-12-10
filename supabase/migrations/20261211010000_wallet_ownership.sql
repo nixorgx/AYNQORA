@@ -21,8 +21,36 @@ alter table public.ayn_wallet_challenges enable row level security;
 revoke all on public.ayn_wallet_challenges from public, anon, authenticated;
 grant select, insert, update, delete on public.ayn_wallet_challenges to service_role;
 
+-- Race-free rate limit: max 5 challenges per user per 5 minutes. The per-user advisory lock serializes
+-- concurrent inserts; created_at is forced to now() so the caller cannot backdate rows to dodge the window.
+-- /api/wallet-challenge maps the 'ayn_challenge_rate_limited' error to HTTP 429.
+create or replace function public.ayn_challenge_rate_limit() returns trigger
+language plpgsql security invoker set search_path = '' as $$
+begin
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('ayn_wallet_challenges:' || new.user_id::text));
+  new.created_at := pg_catalog.now();
+  if (select count(*) from public.ayn_wallet_challenges c
+      where c.user_id = new.user_id and c.created_at > pg_catalog.now() - interval '5 minutes') >= 5 then
+    raise exception 'ayn_challenge_rate_limited' using errcode = 'P0001';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.ayn_challenge_rate_limit() from public, anon, authenticated;
+
+drop trigger if exists ayn_challenge_rate_limit on public.ayn_wallet_challenges;
+create trigger ayn_challenge_rate_limit before insert on public.ayn_wallet_challenges
+  for each row execute function public.ayn_challenge_rate_limit();
+
 -- 2. Verified flag, writable only by the server.
 alter table public.ayn_wallets add column if not exists verified_at timestamptz;
+
+-- An address can be verified by ONE account only. A second account trying to verify an already
+-- claimed address gets 409 'Esta direccion ya esta verificada en otra cuenta.' (pre-checked in
+-- /api/wallet-challenge; this index closes the race in /api/verify-wallet, where PostgREST returns 409).
+-- Unlinking (deleting the row) releases the claim.
+create unique index if not exists ayn_wallets_verified_public_key
+  on public.ayn_wallets(public_key) where verified_at is not null;
 
 -- Replace the table-level INSERT grant with a column-level grant that omits verified_at (and created_at),
 -- so a client cannot self-certify. UPDATE stays limited to (label) from the core migration.
