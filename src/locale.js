@@ -149,7 +149,6 @@ const entries=[
 ['Ver en Explorer','View on explorer','Ver no explorador','Voir sur l’explorateur'],
 ['Actividad','Activity','Atividade','Activité'],
 ['Pagos registrados en la red','Payments on the network','Pagamentos na rede','Paiements sur le réseau'],
-['Mi negocio','My business','Meu negócio','Mon commerce'],
 ['Perfil comercial','Business profile','Perfil comercial','Profil commercial'],
 ['Nombre del negocio','Business name','Nome do negócio','Nom du commerce'],
 ['Conciliación','Reconciliation','Conciliação','Rapprochement'],
@@ -322,6 +321,95 @@ const entries=[
 ["Detalle de solicitud","Request details","Detalhes da solicitação","Détails de la demande"],
 ["Cerrar detalle","Close details","Fechar detalhes","Fermer le détail"],
 ["Ver transaccion en Stellar Expert","View transaction on Stellar Expert","Ver transação no Stellar Expert","Voir la transaction sur Stellar Expert"],
+["Instala y desbloquea Varial (antes Freighter).","Install and unlock Varial (formerly Freighter).","Instale e desbloqueie a Varial (antes Freighter).","Installez et déverrouillez Varial (anciennement Freighter)."],
+["La extensión Varial no está disponible.","The Varial extension is not available.","A extensão Varial não está disponível.","L’extension Varial n’est pas disponible."],
+["La billetera devolvió una cuenta inválida.","The wallet returned an invalid account.","A carteira devolveu uma conta inválida.","Le portefeuille a renvoyé un compte invalide."],
+["No se pudo comprobar la red de la billetera.","Could not check the wallet network.","Não foi possível verificar a rede da carteira.","Impossible de vérifier le réseau du portefeuille."],
+["Cambia la billetera a Stellar Testnet antes de continuar.","Switch the wallet to Stellar Testnet before continuing.","Mude a carteira para a Stellar Testnet antes de continuar.","Passez le portefeuille sur Stellar Testnet avant de continuer."],
+["Se requiere una billetera Varial compatible para firmar.","A compatible Varial wallet is required to sign.","É necessária uma carteira Varial compatível para assinar.","Un portefeuille Varial compatible est requis pour signer."],
+["Una de las direcciones Stellar no es válida.","One of the Stellar addresses is not valid.","Um dos endereços Stellar não é válido.","L’une des adresses Stellar n’est pas valide."],
+["No se permiten pagos a la misma cuenta.","Payments to the same account are not allowed.","Pagamentos para a mesma conta não são permitidos.","Les paiements vers le même compte ne sont pas autorisés."],
+["El monto debe ser positivo y tener como máximo siete decimales.","The amount must be positive and have at most seven decimals.","O valor deve ser positivo e ter no máximo sete casas decimais.","Le montant doit être positif et comporter au maximum sept décimales."],
+["El memo supera los 28 bytes permitidos.","The memo exceeds the 28 bytes allowed.","O memo excede os 28 bytes permitidos.","Le mémo dépasse les 28 octets autorisés."],
+["La cuenta de la billetera no coincide con el remitente seleccionado.","The wallet account does not match the selected sender.","A conta da carteira não corresponde ao remetente selecionado.","Le compte du portefeuille ne correspond pas à l’expéditeur sélectionné."],
+["No se pudo consultar la cuenta de destino. Intenta de nuevo.","Could not check the destination account. Try again.","Não foi possível consultar a conta de destino. Tente novamente.","Impossible de consulter le compte de destination. Réessayez."],
+["Activo no válido.","Invalid asset.","Ativo inválido.","Actif non valide."],
+["El emisor del activo no es válido.","The asset issuer is not valid.","O emissor do ativo não é válido.","L’émetteur de l’actif n’est pas valide."],
+["No tienes XLM libres suficientes para cubrir la comisión de red y la reserva de la cuenta.","You do not have enough free XLM to cover the network fee and the account reserve.","Você não tem XLM livre suficiente para cobrir a taxa de rede e a reserva da conta.","Vous n’avez pas assez de XLM disponibles pour couvrir les frais de réseau et la réserve du compte."],
+["El saldo disponible es insuficiente.","The available balance is insufficient.","O saldo disponível é insuficiente.","Le solde disponible est insuffisant."],
+["La cuenta de destino no está activa en Testnet. Solo puede crearse enviando XLM.","The destination account is not active on Testnet. It can only be created by sending XLM.","A conta de destino não está ativa na Testnet. Só pode ser criada enviando XLM.","Le compte de destination n’est pas actif sur Testnet. Il ne peut être créé qu’en envoyant des XLM."],
+["La cuenta de destino no está activa. Para crearla debes enviar al menos 1 XLM.","The destination account is not active. To create it you must send at least 1 XLM.","A conta de destino não está ativa. Para criá-la, envie pelo menos 1 XLM.","Le compte de destination n’est pas actif. Pour le créer, envoyez au moins 1 XLM."],
+["La billetera no devolvió una firma válida.","The wallet did not return a valid signature.","A carteira não devolveu uma assinatura válida.","Le portefeuille n’a pas renvoyé de signature valide."],
+["La billetera devolvió una transacción diferente a la revisada.","The wallet returned a transaction different from the one reviewed.","A carteira devolveu uma transação diferente da revisada.","Le portefeuille a renvoyé une transaction différente de celle vérifiée."],
+["La red no confirmó la transferencia.","The network did not confirm the transfer.","A rede não confirmou a transferência.","Le réseau n’a pas confirmé le transfert."],
+["Autorización rechazada.","Authorization rejected.","Autorização rejeitada.","Autorisation refusée."],
+["La firma fue rechazada.","The signature was rejected.","A assinatura foi rejeitada.","La signature a été refusée."],
+["No se pudo comprobar la red.","Could not check the network.","Não foi possível verificar a rede.","Impossible de vérifier le réseau."],
+["El saldo es insuficiente para este envío. Recuerda que Stellar reserva una parte del saldo de XLM.","The balance is insufficient for this payment. Stellar reserves part of the XLM balance.","O saldo é insuficiente para este envio. Lembre-se de que a Stellar reserva uma parte do saldo de XLM.","Le solde est insuffisant pour cet envoi. Stellar réserve une partie du solde en XLM."],
+["La cuenta de destino no existe en Testnet. Para crearla envía al menos 1 XLM.","The destination account does not exist on Testnet. To create it, send at least 1 XLM.","A conta de destino não existe na Testnet. Para criá-la, envie pelo menos 1 XLM.","Le compte de destination n’existe pas sur Testnet. Pour le créer, envoyez au moins 1 XLM."],
+["La cuenta de destino no tiene línea de confianza con este activo, por lo que no puede recibirlo.","The destination account has no trustline for this asset, so it cannot receive it.","A conta de destino não tem linha de confiança para este ativo, por isso não pode recebê-lo.","Le compte de destination n’a pas de ligne de confiance pour cet actif, il ne peut donc pas le recevoir."],
+["El monto no cubre la reserva mínima de la cuenta: una cuenta nueva necesita al menos 1 XLM, y la tuya debe conservar su reserva.","The amount does not cover the account minimum reserve: a new account needs at least 1 XLM, and yours must keep its reserve.","O valor não cobre a reserva mínima da conta: uma conta nova precisa de pelo menos 1 XLM, e a sua deve manter sua reserva.","Le montant ne couvre pas la réserve minimale du compte : un nouveau compte nécessite au moins 1 XLM, et le vôtre doit conserver sa réserve."],
+["La cuenta de destino ya existe. Actualiza e intenta de nuevo.","The destination account already exists. Refresh and try again.","A conta de destino já existe. Atualize e tente novamente.","Le compte de destination existe déjà. Actualisez et réessayez."],
+["La secuencia de la cuenta cambió mientras firmabas. Intenta de nuevo.","The account sequence changed while you were signing. Try again.","A sequência da conta mudou enquanto você assinava. Tente novamente.","La séquence du compte a changé pendant la signature. Réessayez."],
+["La comisión de red es insuficiente en este momento. Intenta de nuevo.","The network fee is insufficient right now. Try again.","A taxa de rede é insuficiente neste momento. Tente novamente.","Les frais de réseau sont insuffisants pour le moment. Réessayez."],
+["La transacción expiró antes de enviarse. Intenta de nuevo.","The transaction expired before it was sent. Try again.","A transação expirou antes de ser enviada. Tente novamente.","La transaction a expiré avant d’être envoyée. Réessayez."],
+["La red rechazó la transacción ({0}).","The network rejected the transaction ({0}).","A rede rejeitou a transação ({0}).","Le réseau a rejeté la transaction ({0})."],
+["El saldo disponible es insuficiente. Puedes enviar hasta {0} XLM; el resto es la reserva mínima de la cuenta y la comisión de red.","The available balance is insufficient. You can send up to {0} XLM; the rest is the account minimum reserve and the network fee.","O saldo disponível é insuficiente. Você pode enviar até {0} XLM; o restante é a reserva mínima da conta e a taxa de rede.","Le solde disponible est insuffisant. Vous pouvez envoyer jusqu’à {0} XLM ; le reste correspond à la réserve minimale du compte et aux frais de réseau."],
+["La cuenta no existe o aún no está activada en Stellar Testnet.","The account does not exist or is not yet activated on Stellar Testnet.","A conta não existe ou ainda não foi ativada na Stellar Testnet.","Le compte n’existe pas ou n’est pas encore activé sur Stellar Testnet."],
+["No se pudo consultar Stellar ({0}).","Could not query Stellar ({0}).","Não foi possível consultar a Stellar ({0}).","Impossible d’interroger Stellar ({0})."],
+["La red tardó demasiado. Intenta actualizar.","The network took too long. Try refreshing.","A rede demorou demais. Tente atualizar.","Le réseau a mis trop de temps. Essayez d’actualiser."],
+["Sin conexión con Stellar Testnet.","No connection to Stellar Testnet.","Sem conexão com a Stellar Testnet.","Aucune connexion à Stellar Testnet."],
+["Ingresa una dirección pública Stellar válida.","Enter a valid public Stellar address.","Informe um endereço público Stellar válido.","Saisissez une adresse publique Stellar valide."],
+["Solicitud o hash inválido.","Invalid request or hash.","Solicitação ou hash inválido.","Demande ou hash invalide."],
+["Solo se verifican pagos XLM en Testnet.","Only XLM payments on Testnet can be verified.","Somente pagamentos em XLM na Testnet podem ser verificados.","Seuls les paiements en XLM sur Testnet peuvent être vérifiés."],
+["Stellar no confirmó esa transacción.","Stellar did not confirm that transaction.","A Stellar não confirmou essa transação.","Stellar n’a pas confirmé cette transaction."],
+["El memo de la transacción no coincide con esta solicitud.","The transaction memo does not match this request.","O memo da transação não corresponde a esta solicitação.","Le mémo de la transaction ne correspond pas à cette demande."],
+["Pago fuera del período de validez.","Payment outside the validity period.","Pagamento fora do período de validade.","Paiement hors de la période de validité."],
+["No coincide el destinatario, el activo o el monto.","The recipient, asset or amount does not match.","O destinatário, o ativo ou o valor não correspondem.","Le destinataire, l’actif ou le montant ne correspond pas."],
+["Introduce una dirección pública válida (G...).","Enter a valid public address (G...).","Informe um endereço público válido (G...).","Saisissez une adresse publique valide (G...)."],
+["La cuenta no está activa en Stellar Mainnet.","The account is not active on Stellar Mainnet.","A conta não está ativa na Stellar Mainnet.","Le compte n’est pas actif sur Stellar Mainnet."],
+["No se pudo consultar Mainnet ({0}).","Could not query Mainnet ({0}).","Não foi possível consultar a Mainnet ({0}).","Impossible d’interroger Mainnet ({0})."],
+["La consulta de Mainnet tardó demasiado.","The Mainnet lookup took too long.","A consulta à Mainnet demorou demais.","La consultation de Mainnet a pris trop de temps."],
+["Vincula una direccion publica Stellar valida.","Link a valid public Stellar address.","Vincule um endereço público Stellar válido.","Associez une adresse publique Stellar valide."],
+["Inicia sesion antes de solicitar XLM de Testnet.","Sign in before requesting Testnet XLM.","Entre antes de solicitar XLM da Testnet.","Connectez-vous avant de demander des XLM Testnet."],
+["La solicitud a Friendbot tardo demasiado. Actualiza el saldo antes de reintentar.","The Friendbot request took too long. Refresh the balance before retrying.","A solicitação ao Friendbot demorou demais. Atualize o saldo antes de tentar novamente.","La demande à Friendbot a pris trop de temps. Actualisez le solde avant de réessayer."],
+["Direccion Stellar no valida.","Invalid Stellar address.","Endereço Stellar inválido.","Adresse Stellar non valide."],
+["El código QR no contiene una solicitud SEP-7 válida.","The QR code does not contain a valid SEP-7 request.","O código QR não contém uma solicitação SEP-7 válida.","Le code QR ne contient pas de demande SEP-7 valide."],
+["Solicitud mal formada.","Malformed request.","Solicitação malformada.","Demande mal formée."],
+["Esta solicitud contiene parámetros incompatibles.","This request contains incompatible parameters.","Esta solicitação contém parâmetros incompatíveis.","Cette demande contient des paramètres incompatibles."],
+["La solicitud tiene valores duplicados.","The request has duplicate values.","A solicitação tem valores duplicados.","La demande contient des valeurs en double."],
+["Solo se admiten pagos en Stellar Testnet.","Only payments on Stellar Testnet are supported.","Somente pagamentos na Stellar Testnet são aceitos.","Seuls les paiements sur Stellar Testnet sont acceptés."],
+["Destinatario o monto inválido.","Invalid recipient or amount.","Destinatário ou valor inválido.","Destinataire ou montant invalide."],
+["El escáner de esta versión admite únicamente XLM de prueba.","This version’s scanner only supports test XLM.","O leitor desta versão aceita somente XLM de teste.","Le scanner de cette version ne prend en charge que les XLM de test."],
+["Emisor inesperado para XLM.","Unexpected issuer for XLM.","Emissor inesperado para XLM.","Émetteur inattendu pour XLM."],
+["Memo incompatible.","Incompatible memo.","Memo incompatível.","Mémo incompatible."],
+["Se especificó un memo vacío.","An empty memo was specified.","Foi especificado um memo vazio.","Un mémo vide a été spécifié."],
+["No hay un lector QR compatible. Pega el enlace de pago SEP-7.","No compatible QR reader is available. Paste the SEP-7 payment link.","Não há um leitor de QR compatível. Cole o link de pagamento SEP-7.","Aucun lecteur QR compatible n’est disponible. Collez le lien de paiement SEP-7."],
+["El lector QR requiere un navegador compatible.","The QR reader requires a compatible browser.","O leitor de QR requer um navegador compatível.","Le lecteur QR nécessite un navigateur compatible."],
+["No se puede abrir el lector QR en este dispositivo.","The QR reader cannot be opened on this device.","Não é possível abrir o leitor de QR neste dispositivo.","Le lecteur QR ne peut pas être ouvert sur cet appareil."],
+["Conecta Supabase antes de guardar datos.","Connect Supabase before saving data.","Conecte o Supabase antes de salvar dados.","Connectez Supabase avant d’enregistrer des données."],
+["Dirección pública no válida.","Invalid public address.","Endereço público inválido.","Adresse publique invalide."],
+["Dirección o monto inválidos.","Invalid address or amount.","Endereço ou valor inválido.","Adresse ou montant invalide."],
+["Ingresa un hash válido de Stellar Testnet.","Enter a valid Stellar Testnet hash.","Informe um hash válido da Stellar Testnet.","Saisissez un hash Stellar Testnet valide."],
+["La red no confirmó este pago.","The network did not confirm this payment.","A rede não confirmou este pagamento.","Le réseau n’a pas confirmé ce paiement."],
+["El comercio debe tener un nombre entre 2 y 90 caracteres.","The business name must be between 2 and 90 characters.","O nome do negócio deve ter entre 2 e 90 caracteres.","Le nom du commerce doit comporter entre 2 et 90 caractères."],
+["Error de base de datos.","Database error.","Erro de banco de dados.","Erreur de base de données."],
+["La dirección pública no tiene un formato válido.","The public address has an invalid format.","O endereço público não tem um formato válido.","L’adresse publique n’a pas un format valide."],
+["La cuenta o el importe no es válido.","The account or amount is not valid.","A conta ou o valor não é válido.","Le compte ou le montant n’est pas valide."],
+["Se admiten solicitudes en XLM de Stellar Testnet.","Requests in Stellar Testnet XLM are supported.","São aceitas solicitações em XLM da Stellar Testnet.","Les demandes en XLM de Stellar Testnet sont acceptées."],
+["Identificador duplicado.","Duplicate identifier.","Identificador duplicado.","Identifiant en double."],
+["Se alcanzó el límite de 100 solicitudes locales.","The limit of 100 local requests has been reached.","Foi atingido o limite de 100 solicitações locais.","La limite de 100 demandes locales a été atteinte."],
+["El hash debe contener 64 caracteres hexadecimales.","The hash must contain 64 hexadecimal characters.","O hash deve conter 64 caracteres hexadecimais.","Le hash doit contenir 64 caractères hexadécimaux."],
+["Solicitud local no encontrada.","Local request not found.","Solicitação local não encontrada.","Demande locale introuvable."],
+["La solicitud ya no está pendiente.","The request is no longer pending.","A solicitação não está mais pendente.","La demande n’est plus en attente."],
+["Esta transacción ya se vinculó a otra solicitud en este navegador.","This transaction is already linked to another request in this browser.","Esta transação já foi vinculada a outra solicitação neste navegador.","Cette transaction est déjà liée à une autre demande dans ce navigateur."],
+["La solicitud cambió durante la verificación.","The request changed during verification.","A solicitação mudou durante a verificação.","La demande a changé pendant la vérification."],
+["Transacción duplicada.","Duplicate transaction.","Transação duplicada.","Transaction en double."],
+["Indica un nombre de comercio de 2 a 90 caracteres.","Enter a business name of 2 to 90 characters.","Informe um nome de negócio de 2 a 90 caracteres.","Indiquez un nom de commerce de 2 à 90 caractères."],
+["Dirección Stellar no válida.","Invalid Stellar address.","Endereço Stellar inválido.","Adresse Stellar invalide."],
+["Introduce un monto mayor a cero con hasta siete decimales.","Enter an amount greater than zero with up to seven decimals.","Informe um valor maior que zero com até sete casas decimais.","Saisissez un montant supérieur à zéro avec jusqu’à sept décimales."],
+["El activo requiere un emisor válido.","The asset requires a valid issuer.","O ativo exige um emissor válido.","L’actif nécessite un émetteur valide."],
+["La referencia admite hasta 28 caracteres.","The reference allows up to 28 characters.","A referência aceita até 28 caracteres.","La référence accepte jusqu’à 28 caractères."],
 ];
 export const TRANSLATION_ENTRIES=entries;
 const map = new Map(entries.map(([es,en,pt,fr])=>[es,{en,pt,fr}]));
@@ -337,9 +425,25 @@ export function setLanguage(lang,storage=globalThis.localStorage){
   return selected;
 }
 export function localeOptions(selected){return LOCALES.map(v=>`<option value="${v}" ${v===selected?'selected':''}>${labels[v]}</option>`).join('');}
+const PLACEHOLDER=/\{(\d+)\}/g;
+const escapeRegExp=text=>text.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const templates=entries.filter(([es])=>/\{\d+\}/.test(es)).map(([es,en,pt,fr])=>{
+  const names=[...es.matchAll(PLACEHOLDER)].map(m=>m[1]);
+  const pattern=es.split(/\{\d+\}/).map(escapeRegExp).join('([\\s\\S]*?)');
+  return {names,re:new RegExp(`^${pattern}$`),tr:{en,pt,fr}};
+});
+function translateTemplate(text,locale){
+  for(const tpl of templates){
+    const m=tpl.re.exec(text);
+    if(!m)continue;
+    return tpl.tr[locale].replace(PLACEHOLDER,(_,n)=>{const idx=tpl.names.indexOf(n);return idx<0?'':m[idx+1];});
+  }
+  return null;
+}
 export function i18n(phrase,locale='es'){
   if(locale==='es')return phrase;
-  return map.get(String(phrase))?.[locale] || phrase;
+  const text=String(phrase);
+  return map.get(text)?.[locale] || translateTemplate(text,locale) || phrase;
 }
 export function applyLanguage(root,locale){
   if(!root||!LOCALES.includes(locale))return;
@@ -355,8 +459,8 @@ export function applyLanguage(root,locale){
     if(translated===plain&&plain.startsWith('Hola, '))translated=`${{en:'Hello, ',pt:'Olá, ',fr:'Bonjour, '}[locale]}${plain.slice(6)}`;
     if(translated!==plain){const first=raw.indexOf(plain);node.nodeValue=raw.slice(0,first)+translated+raw.slice(first+plain.length);}
   }
-  for(const el of root.querySelectorAll?.('[placeholder],[aria-label],[title]')||[]) {
-    for(const attr of ['placeholder','aria-label','title']) {
+  for(const el of root.querySelectorAll?.('[placeholder],[aria-label],[title],[alt]')||[]) {
+    for(const attr of ['placeholder','aria-label','title','alt']) {
       const value=el.getAttribute(attr);
       if(value){const next=i18n(value,locale);if(next!==value)el.setAttribute(attr,next);}
     }
