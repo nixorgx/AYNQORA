@@ -2,6 +2,16 @@
 export const LOCALES=Object.freeze(['es','en','pt','fr']);
 const labels={es:'Español',en:'English',pt:'Português',fr:'Français'};
 const entries=[
+['Añadir fondos de prueba','Add Testnet funds','Adicionar fundos de teste','Ajouter des fonds de test'],
+['XLM de Testnet','Testnet XLM','XLM de teste','XLM de test'],
+['Solicitar XLM gratis','Get free test XLM','Solicitar XLM de teste','Obtenir des XLM de test'],
+['Activando cuenta...','Activating account...','Ativando conta...','Activation du compte...'],
+['Actualizar saldo','Refresh balance','Atualizar saldo','Actualiser le solde'],
+['Cuenta activa','Account active','Conta ativa','Compte actif'],
+['Friendbot activa una cuenta nueva con XLM sin valor monetario. Las cuentas que ya existen no pueden recargarse con Friendbot.','Friendbot activates a new account with test XLM. Existing accounts cannot be topped up with Friendbot.','O Friendbot ativa uma nova conta com XLM de teste. Contas existentes não podem ser recarregadas pelo Friendbot.','Friendbot active un nouveau compte avec des XLM de test. Les comptes existants ne peuvent pas être rechargés par Friendbot.'],
+['Primero vincula una dirección pública Stellar en Billetera.','First link a public Stellar address in Wallet.','Primeiro vincule um endereço público Stellar na carteira.','Associez d’abord une adresse publique Stellar dans Portefeuille.'],
+['Para solicitar fondos, inicia sesión y vincula esta dirección a tu cuenta.','Sign in and link this address to your account to request test funds.','Entre e vincule este endereço à sua conta para solicitar fundos de teste.','Connectez-vous et associez cette adresse à votre compte pour demander des fonds de test.'],
+['Para recibir XLM de otra cuenta, comparte tu dirección pública G... Nunca introduzcas claves secretas ni frases de recuperación.','To receive XLM from another wallet, share only your G... public address. Never enter secret keys or recovery phrases.','Para receber XLM de outra carteira, compartilhe apenas seu endereço público G... Nunca informe chaves secretas ou frases de recuperação.','Pour recevoir des XLM d’un autre portefeuille, partagez seulement votre adresse publique G... Ne saisissez jamais de clés secrètes ni de phrases de récupération.'],
 
 ['Inicio','Home','Início','Accueil'],
 ['Resumen','Overview','Resumo','Vue d’ensemble'],
