@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   units, amountsMatch, parseVerifyBody, isWellFormedInvoice, memoMatches, isWithinWindow,
-  operationMatches, anyOperationMatches, isAllowedOrigin, corsHeaders, isRateLimited, RATE_LIMIT_MAX,
+  operationMatches, anyOperationMatches, isAllowedOrigin, corsHeaders, isRateLimited, RATE_LIMIT_MAX, resolveProductionOrigin, PRODUCTION_ORIGIN,
 } from '../supabase/functions/verify-payment/logic.js';
 import { amountFromRow, fromRequestRow, createDataService, REQUEST_COLUMNS } from '../src/data.js';
 
@@ -154,4 +154,23 @@ test('client reads amounts as exact text from PostgREST', async () => {
   assert.equal(rows[0].amount, '0.0000001');
   assert.deepEqual(selects, [REQUEST_COLUMNS]);
   assert.match(REQUEST_COLUMNS, /amount_text:amount::text/);
+});
+
+test('the production origin is configurable without widening CORS', () => {
+  assert.equal(resolveProductionOrigin(undefined), PRODUCTION_ORIGIN);
+  assert.equal(resolveProductionOrigin(''), PRODUCTION_ORIGIN);
+  for (const bad of ['*', 'http://pay.example.com', 'https://pay.example.com/', 'https://pay.example.com/x', 'https://pay.example.com:8443',
+    'https://user@pay.example.com', 'https://*.example.com', 'https://pay..example.com', 'pay.example.com', 'https://', 42, null]) {
+    assert.equal(resolveProductionOrigin(bad), PRODUCTION_ORIGIN, String(bad));
+  }
+  const custom = resolveProductionOrigin(' https://pay.example.com ');
+  assert.equal(custom, 'https://pay.example.com');
+  assert.equal(isAllowedOrigin('https://pay.example.com', custom), true);
+  assert.equal(corsHeaders('https://pay.example.com', custom)['Access-Control-Allow-Origin'], 'https://pay.example.com');
+  // the default origin is no longer special once another one is configured, other hosts stay refused, previews stay allowed
+  assert.equal(isAllowedOrigin('https://aynqora.vercel.app', custom), false);
+  assert.equal(isAllowedOrigin('https://evil.example.com', custom), false);
+  assert.equal(isAllowedOrigin('https://sub.pay.example.com', custom), false);
+  assert.equal(isAllowedOrigin('https://aynqora-abc123-team.vercel.app', custom), true);
+  assert.equal('Access-Control-Allow-Origin' in corsHeaders('https://evil.example.com', custom), false);
 });

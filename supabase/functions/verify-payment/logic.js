@@ -149,13 +149,27 @@ export function anyOperationMatches(records, invoice, hash) {
 }
 
 /**
+ * Production origin from configuration (the function reads AYNQORA_PRODUCTION_ORIGIN from Deno.env and passes it
+ * here). Only a bare https origin (no path, port, wildcard or userinfo) is accepted; anything else falls back to
+ * the default, so a bad value can never widen CORS.
+ * @param {unknown} value
+ * @returns {string}
+ */
+export function resolveProductionOrigin(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  return /^https:\/\/[a-z0-9]+(?:[a-z0-9.-]*[a-z0-9])?$/.test(text) && !text.includes('..') && !text.includes('*')
+    ? text : PRODUCTION_ORIGIN;
+}
+
+/**
  * Reflects the Origin only when it is on the allowlist; never "*".
  * @param {string|null|undefined} origin
+ * @param {string} [productionOrigin] exact production origin (default: PRODUCTION_ORIGIN)
  * @returns {boolean}
  */
-export function isAllowedOrigin(origin) {
+export function isAllowedOrigin(origin, productionOrigin = PRODUCTION_ORIGIN) {
   if (typeof origin !== 'string' || origin.length === 0) return false;
-  if (origin === PRODUCTION_ORIGIN) return true;
+  if (origin === productionOrigin) return true;
   if (!PREVIEW_ORIGIN_PATTERN.test(origin)) return false;
   const host = origin.slice('https://'.length, -'.vercel.app'.length);
   return host.length <= MAX_DNS_LABEL;
@@ -163,15 +177,16 @@ export function isAllowedOrigin(origin) {
 
 /**
  * @param {string|null|undefined} origin
+ * @param {string} [productionOrigin]
  * @returns {Record<string,string>}
  */
-export function corsHeaders(origin) {
+export function corsHeaders(origin, productionOrigin = PRODUCTION_ORIGIN) {
   const headers = {
     'Vary': 'Origin',
     'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-api-version',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
   };
-  return isAllowedOrigin(origin) ? { ...headers, 'Access-Control-Allow-Origin': origin } : headers;
+  return isAllowedOrigin(origin, productionOrigin) ? { ...headers, 'Access-Control-Allow-Origin': origin } : headers;
 }
 
 /**

@@ -1,13 +1,15 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.57.0';
 import {
   anyOperationMatches, corsHeaders, isAllowedOrigin, isRateLimited, isWellFormedInvoice,
-  isWithinWindow, memoMatches, parseVerifyBody, RATE_LIMIT_WINDOW_MS,
+  isWithinWindow, memoMatches, parseVerifyBody, RATE_LIMIT_WINDOW_MS, resolveProductionOrigin,
 } from './logic.js';
 
 const url = Deno.env.get('SUPABASE_URL') || '';
 const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
 const publishableKey = Deno.env.get('SUPABASE_ANON_KEY') || '';
 const horizon = 'https://horizon-testnet.stellar.org';
+// Optional: custom production domain (bare https origin). Defaults to https://aynqora.vercel.app; Vercel previews stay allowed.
+const productionOrigin = resolveProductionOrigin(Deno.env.get('AYNQORA_PRODUCTION_ORIGIN'));
 const HORIZON_TIMEOUT_MS = 6500;
 // amount is numeric(20,7); casting to text in PostgREST keeps every digit and
 // never yields scientific notation, unlike the JSON number PostgREST returns.
@@ -17,7 +19,7 @@ const publicClient = createClient(url, publishableKey, { auth:{ persistSession:f
 
 function respond(origin:string|null, status:number, message:string, details:Record<string,unknown>={}) {
   return new Response(JSON.stringify({message,...details}), {status,headers:{
-    ...corsHeaders(origin),'content-type':'application/json','cache-control':'no-store',
+    ...corsHeaders(origin,productionOrigin),'content-type':'application/json','cache-control':'no-store',
   }});
 }
 async function audit(userId:string, kind:'verify_request'|'verify_failed', requestId:string|null) {
@@ -33,8 +35,8 @@ async function horizonJson(path:string) {
 
 Deno.serve(async request=>{
   const origin=request.headers.get('origin');
-  if(origin!==null && !isAllowedOrigin(origin)) return respond(null,403,'Origen no permitido');
-  if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders(origin) });
+  if(origin!==null && !isAllowedOrigin(origin,productionOrigin)) return respond(null,403,'Origen no permitido');
+  if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders(origin,productionOrigin) });
   if(request.method!=='POST') return respond(origin,405,'Solo POST');
   if(!url || !serviceKey || !publishableKey) return respond(origin,503,'Verificación no configurada');
   const bearer=request.headers.get('authorization')||'';
