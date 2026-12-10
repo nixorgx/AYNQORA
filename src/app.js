@@ -754,9 +754,14 @@ async function processQrContent(content) {
   location.hash=workspaceUrl('send');notify('Solicitud leída. Revisa los datos y autoriza el pago cuando estés conforme.');
 }
 async function startCamera() {
+  if(state.scanning)return;
   if(typeof BarcodeDetector==='undefined' && typeof globalThis.jsQR!=='function') throw new Error('El lector QR no está disponible. Pega el enlace SEP-7.');
   videoStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
   state.scanning=true;
+  const startButton=document.querySelector('[data-action="start-camera"]');
+  if(startButton){startButton.disabled=true;startButton.textContent='Escaneando...';}
+  const stopButton=document.querySelector('[data-action="stop-camera"]');
+  if(stopButton)stopButton.disabled=false;
   const video=document.querySelector('#qr-video');
   if(video){video.srcObject=videoStream;video.style.display='block';await video.play();}
   const poll=async()=>{
@@ -809,7 +814,7 @@ document.addEventListener('click',async event => {
     if (!state.menu && !state.activeRequest) (lastFocused?.isConnected?lastFocused:document.querySelector('#menu-trigger'))?.focus();
     return;
   }
-  if (action==='start-camera'){try{await startCamera();}catch(err){await stopCamera();notify(err.message||'Cámara no disponible.');}return;}
+  if (action==='start-camera'){try{await startCamera();}catch(err){await stopCamera();render();notify(err.message||'Cámara no disponible.');}return;}
   if (action==='stop-camera'){await stopCamera();render();return;}
   if (action==='scroll-features') {document.querySelector('#funciones')?.scrollIntoView({behavior:'smooth'});return;}
   if (action==='copy') {await copy(button.dataset.copy||'');return;}
