@@ -1,38 +1,30 @@
-# AYNQORA v0.3 — Security and threat model
+# AYNQORA | Security and network boundaries
 
-Network: **Stellar Testnet only**. This is a hackathon MVP, not a production banking service.
+Network model: **Testnet** for noncustodial transfers and settlement receipts; **Mainnet read-only** for public address inspection. The browser must not label Testnet assets as real-value funds.
 
-## Trust boundaries
+## Implemented controls
 
-- Browser auth is verified through Supabase Auth; a client session does not authorize database access by itself.
-- PostgreSQL tables are owner-scoped with RLS. The browser uses a **publishable** key; no service role credentials are shipped.
-- An individual cannot set `paid`, `transaction_hash` or `confirmed_at`. `authenticated` has no UPDATE privilege on invoice rows.
-- The `verify-payment` Edge Function authenticates each request, checks a per-user verification rate limit, fetches a successful *Testnet* transaction and its operations from Horizon, matches memo/destination/amount/asset/issuer, and calls a service-role-only database function to commit confirmation atomically. Unique transaction hashes prevent reuse across invoices.
-- Wallet signing takes place in the user's Varial (Freighter) extension. AYNQORA never asks for seed phrases or private keys, and never signs on the server.
-- Signing is restricted to the Testnet network passphrase and a matching sender public key. Signed transaction hash is compared with the reviewed unsigned transaction. The UI only reports success when Horizon confirms it.
-- QR import only accepts SEP-7 `web+stellar:pay` URIs on Testnet with validated parameters. Other URI schemes and issued assets are rejected in this first QR flow.
-- A watch-only address is explicitly **not** evidence of account ownership.
+- Supabase Auth verifies session identity via `auth.getUser` rather than trusting local state. Google OAuth uses the Supabase provider flow; Google Client Secret stays server-side in Supabase.
+- Seven live tables in project `miekgftdsorknihtrnoa` have RLS enabled and owner-scoped policies; `anon` does not receive table grants. Users can only select or mutate their own rows where explicitly granted.
+- The browser uses only the project URL and a *publishable* Supabase key. There are no privileged server keys or wallet keys in the browser build.
+- Regular users cannot write a payment status or transaction proof. The `ayn_confirm_payment` invoker RPC has `EXECUTE` only for service role, performs an atomic transition and uses unique transaction hashes.
+- The deployed `verify-payment` Edge Function requires a valid user JWT, checks ownership and rate limits, fetches a successful transaction from **Testnet Horizon**, validates memo/destination/amount/asset/issuer/expiry, then records the receipt via server privileges.
+- Noncustodial transfer requires a Varial extension session on Testnet, a matching source address, sufficient displayed balance, user approval, matching signed and unsigned transaction hashes and an on-chain submission success.
+- SEP-7 QR scan checks scheme and network passphrase. Local camera frames and imported images are parsed on the device, not uploaded to a server.
+- Public Mainnet lookup reads Horizon account data only; it has no signing or submission endpoint.
+- Public exploration pages use local browser persistence only; that storage is not a trusted financial ledger or authenticated account.
 
-## Limitations and open findings
+## Limitations requiring further work
 
-- No end-to-end signed transaction test has been performed with a live browser wallet; code paths and mocks are tested only. The CDN distribution of the Stellar SDK requires live compatibility verification.
-- PostgreSQL migration and Edge Function have not been deployed because a dedicated Supabase project needs paid-plan authorization.
-- There is no backend bank/fiat provider; no banking or cash-out capability is claimed.
-- Email verification and password-reset URL allowlists must be configured in the *dedicated* Supabase project before signups can function.
-- Public Stellar account data is public blockchain data. The signed payment experience should not be marketed as an encrypted bank account.
-- Frontend CSP permits inline styles because existing templates contain inline style attributes; future components should migrate to classes so `unsafe-inline` can be removed.
-- Dependency supply-chain: browser third-party scripts (CDNs) are pinned but not yet bundled with SRI; prefer a local bundle before real-value deployment.
-- Rate limiting of *payment submission* is handled by wallet confirmation and Stellar sequence numbers; further abuse prevention and robust server-side rate limiting are needed for production.
-- Manual security testing, penetration testing and multi-user RLS tests are pending a provisioned database.
+- No real browser E2E payment between funded accounts has been verified. Most automated tests use mocks and fixtures.
+- Google sign-in requires the OAuth provider to be enabled with an authorized Google OAuth web client ID and secret; no client secret belongs in the code.
+- Additional live two-user RLS authorization tests and password reset/confirmation flow tests are required before production financial deployment.
+- Backend verification has a bounded Horizon operation page and rate limit but requires ongoing review of operational failure modes, retention and concurrency. A multi-part native payment with multiple operations should be checked more deeply before financial production use.
+- QR/Wallet CDN scripts are pinned but not locally bundled or secured with SRI, and CSP currently allows inline styles. A fully independently audited build should bundle dependencies and restrict CSP further.
+- Watch-only wallet linking does not establish ownership of a public key; account-signature proof of ownership is not yet provided.
+- No fiat bank rails, local banking QR provider, interchange, withdrawal, custody, or Mainnet transfer functionality is implemented.
+- Free-tier resource limits, email delivery quotas and fraud/abuse controls require monitoring. Finance production requires external security review and legal/regulatory due diligence.
 
 ## Secrets
 
-Never commit or paste `SUPABASE_SERVICE_ROLE_KEY`, Stellar secret keys or mnemonic phrases. The only public build variables are `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. The Edge Function obtains privileged credentials from Supabase's server-side environment.
-
-## Recommended production hardening
-
-- Strict wallet ownership challenge, server-verified account linking, and multi-device sessions.
-- Server-side limits and replay detection at the network/transaction level.
-- More precise fee/balance/trustline checks, muxed accounts and text memo warnings.
-- Safe redirects, secure Cookies and CSRF review per session architecture.
-- External audit before use with Mainnet or customer funds.
+Never collect or reveal wallet recovery phrases, seed phrases, secret signing keys, Google OAuth Client Secret, Supabase service role key, or database credentials. Only the **Supabase publishable key** may be exposed publicly; this is intended and remains subject to RLS enforcement.

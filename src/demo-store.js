@@ -42,7 +42,7 @@ export function createGuestStore({storage,fetcher}={}) {
     async createRequest(_unused,{id,address,amount,assetCode='XLM',assetIssuer='',concept=''}) {
       const value=cleanAmount(amount);
       if(!isPublicKey(address)||!value)throw new Error('La cuenta o el importe no es válido.');
-      if(assetCode!=='XLM'||assetIssuer)throw new Error('La demo admite solicitudes en XLM de prueba.');
+      if(assetCode!=='XLM'||assetIssuer)throw new Error('Se admiten solicitudes en XLM de Stellar Testnet.');
       const state=load();
       if(state.requests.some(r=>r.id===id))throw new Error('Identificador duplicado.');
       if(state.requests.length>=MAX_REQUESTS)throw new Error('Se alcanzó el límite de 100 solicitudes locales.');

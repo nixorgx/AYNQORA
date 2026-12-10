@@ -68,3 +68,21 @@ export async function verifyTestnetPayment(request,hash,fetcher=fetch) {
   if(!matches)throw new Error('No coincide el destinatario, el activo o el monto.');
   return {hash:hash.toLowerCase(),confirmedAt:tx.created_at,network:'testnet',confirmed:true};
 }
+
+/** Independently inspect a real, funded Mainnet account. Read-only: never sign, submit or store funds. */
+export async function fetchMainnetAccountSnapshot(address, fetcher=fetch) {
+  if(!isPublicKey(address)) throw new Error('Introduce una dirección pública válida (G...).');
+  const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),10000);
+  try {
+    const response=await fetcher(`https://horizon.stellar.org/accounts/${encodeURIComponent(address)}`,{
+      headers:{Accept:'application/json'},signal:controller.signal,
+    });
+    if(response.status===404) throw new Error('La cuenta no está activa en Stellar Mainnet.');
+    if(!response.ok) throw new Error(`No se pudo consultar Mainnet (${response.status}).`);
+    const account=await response.json();
+    return {address,network:'public',balances:deriveBalances(account),fetchedAt:new Date().toISOString()};
+  } catch(error) {
+    if(error?.name==='AbortError')throw new Error('La consulta de Mainnet tardó demasiado.');
+    throw error;
+  } finally {clearTimeout(timeout);}
+}

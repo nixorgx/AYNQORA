@@ -35,6 +35,16 @@ export function createAuthService(config = {}, sdk = globalThis.supabase) {
       if (error) return null;
       return data?.user || null;
     },
+    async signInWithGoogle() {
+      // Google OAuth is configured in Supabase Auth Providers; no Google secret in frontend.
+      const redirectTo = `${location.origin}${location.pathname}?auth=google`;
+      const { data, error } = await client.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo, queryParams: { prompt: 'select_account' } },
+      });
+      if (error) throw error;
+      return data;
+    },
     async signIn(email, password) {
       const { data, error } = await client.auth.signInWithPassword({ email, password });
       if (error) throw error;

@@ -7,8 +7,8 @@ export const AUTH_PAGES = Object.freeze(['login','register','forgot','reset']);
  */
 export function resolvePage(hash='',hasVerifiedUser=false,authStatus='anonymous') {
   const path=String(hash).replace(/^#\/?/,'').split('?')[0];
-  if(path.startsWith('demo/')) {
-    const requested=path.slice(5);
+  if(path.startsWith('explore/') || path.startsWith('demo/')) {
+    const requested=path.slice(path.indexOf('/')+1);
     return {page:APP_PAGES.includes(requested)?requested:'overview',requested:null,guest:true};
   }
   if(path.startsWith('app/')) {

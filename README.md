@@ -1,85 +1,87 @@
-# AYNQORA — Payments without borders (Stellar Testnet)
+# AYNQORA
 
-![Original AYNQORA interlocking ribbons logo](./assets/aynqora-original-mark.png)
+**Secure, noncustodial payments and QR requests on Stellar.**
 
-**AYNQORA v0.4** is an open-source hackathon MVP for merchant payment requests and noncustodial transfers using **Stellar Testnet**. It gives LATAM small businesses a simple way to request a payment, share a SEP-7 QR, authorize a signed transfer and verify an actual on-chain receipt.
+![AYNQORA original logomark](./assets/aynqora-original-mark.png)
 
-**Status:** A public no-account Testnet workspace and unit/integration tests are available. The Supabase migration, Edge Function, live user sign-up, wallet signing and on-chain end-to-end demo are **not yet deployed or verified**. Do not use with actual funds.
+**Live:** https://aynqora.vercel.app  
+**Source:** https://github.com/nixorgx/AYNQORA  
+**Release:** v0.5 — Stellar Testnet payment operations; Mainnet account inspection is read-only.
 
-## Public and private experiences
+AYNQORA combines wallet connection, signed Stellar transactions, SEP-7 payment requests, QR scanning, blockchain receipts, a personal account and merchant payment records in a single responsive experience. The original AYNQORA logo, Sora/Inter typography and turquoise/navy/gold identity are retained. The website offers Spanish, English, Portuguese and French, with a compact hamburger navigation.
 
-- Public landing `#/`: explains the product, payments, transparency, Stellar and how to start.
-- Public Testnet workspace `#/demo/overview`: opens immediately **without Supabase or an account**. Can inspect public balances/history, create SEP-7 XLM payment requests and QR, prepare noncustodial transfers and check a payment hash directly against Stellar Horizon. Address, requests and merchant details persist only in the local browser and are not trustworthy accounting records. See [`docs/TESTNET-DEMO.md`](./docs/TESTNET-DEMO.md).
-- Authentication `#/register`, `#/login`, `#/forgot`, `#/reset`: Supabase email/password and recovery, with server-verified identity.
-- Private workspace `#/app/overview`: real Testnet balances, live payment history and request summary; all routes require sign-in.
-- Receive `#/app/requests`: SEP-7 requests and QR codes; invoice metadata is stored in PostgreSQL with RLS, not in localStorage.
-- Send `#/app/send`: build and review an XLM Testnet transfer, sign noncustodially through Varial/Freighter, submit to Horizon and show the on-chain hash on success.
-- Scan `#/app/scan`: camera QR, local image QR or pasted SEP-7 URI; validates Testnet and requires user review before signing.
-- Wallet `#/app/wallet`: watch-only public account or Varial connection, assets and payment history.
-- Business `#/app/business`: merchant profile and confirmed collection summary.
-- All navigation is in a keyboard-accessible hamburger drawer; the original logo and **Sora + Inter** typography are preserved.
+## Available user journeys
+
+| Journey | Route | Network / trust model |
+| --- | --- | --- |
+| Public website | `#/` | Marketing and onboarding, no authentication needed |
+| Register / sign in / reset | `#/register`, `#/login`, `#/forgot` | Supabase Auth, verified server-side identity |
+| Google sign-in | `#/login`, `#/register` | OAuth code implemented; **Google Provider needs OAuth credentials** in Supabase, see below |
+| Private account | `#/app/overview` | Authenticated session and PostgreSQL RLS |
+| Linked wallet | `#/app/wallet` | Public address stored under user identity (watch-only), optional Varial extension authorization |
+| Send XLM | `#/app/send` | Stellar **Testnet** only; Varial signs on user device; network success required |
+| Payment request + QR | `#/app/requests` | SEP-7/Testnet invoices, PostgreSQL owner-scoped storage |
+| Scan QR | `#/app/scan` | Camera, QR image import or SEP-7 link; local image processing and transaction review |
+| Transactions | `#/app/transactions` | Verified, public Stellar Testnet ledger history |
+| Business | `#/app/business` | Merchant identity and transaction reconciliation records |
+| Explore without signing in | `#/explore/overview` | Public Testnet tools; account/address/invoice preferences remain in current browser only |
+| Inspect an active Mainnet account | `#/app/wallet` or `#/explore/wallet` | **Read-only:** actual Mainnet account data from public Horizon, no signing or sending |
+
+A watch-only address is not proof of its owner's identity. The blockchain is the source of truth for confirmed transfers. Privately stored requests are verified through the Supabase Edge Function before marked paid.
+
+**Network clarification:** Transfers supported by the current release use Stellar Testnet, whose assets have **no monetary value**. Actual Mainnet funds can be **viewed**, not transferred. This release does not provide fiat deposits/withdrawals, bank QR integration, custody, card processing or Mainnet settlement. Do not mistake the public exploration workspace for an authenticated bank account.
 
 ## Architecture
 
-| Layer | Technology | Responsibility |
-| --- | --- | --- |
-| Web | Vanilla JS modules, CSS, native DOM | Landing and private workspace |
-| Hosting | Vercel static build | Public URL and preview deployments |
-| Identity | Supabase Auth | Verified users and session lifecycle |
-| Database | Dedicated Supabase PostgreSQL + RLS | Wallet watchlist, merchant data, invoices, notifications and audit events |
-| Verification API | Supabase Edge Function | Server verifies successful Horizon tx, memo, amount, asset, recipient, expiry |
-| Blockchain | Stellar Testnet/Horizon | Ledger, balances, payment transactions |
-| Signing | Varial (Freighter) extension | User signs and approves, keys never touch AYNQORA |
-| QR | SEP-7 | Interoperable Testnet payment request |
+| Layer | Implementation |
+| --- | --- |
+| Frontend | ES modules, modern CSS, accessible drawer and responsive layouts |
+| Identity | Supabase Auth: email/password; Google OAuth code with provider configuration pending |
+| Database | Supabase Free project `miekgftdsorknihtrnoa`; 7 PostgreSQL tables, explicit RLS and grants |
+| Confirmation API | `verify-payment` Edge Function (JWT authenticated), validates Testnet tx, memo, amount, destination, network and ledger status |
+| Wallet | Varial (former Freighter); user reviews/signs without disclosing secret key |
+| Blockchain | Stellar Testnet Horizon; Mainnet Horizon only for read-only lookup |
+| QR | SEP-7; QR generator; native BarcodeDetector or jsQR with local canvas fallback |
+| Hosting | Vercel, GitHub `main` production deployments |
 
-We deliberately did **not** add a general-purpose backend or contract just for complexity. Mainnet, bank transfers, exchange, remittances requiring fiat integrations, escrow, Soroban and sponsor APIs are outside this release.
+The application uses only public `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in Vercel. Never commit the service-role key, database credentials, wallet secret keys or recovery phrases. Google OAuth Client Secret belongs only in Supabase dashboard, never in the website.
 
-## Run locally
+## Google sign-in configuration
 
-Prerequisite: Node.js 22+. No npm runtime packages are required; the build uses Node.js and the frontend references **pinned** third-party browser CDN scripts. You need a browser with internet access to reach the auth SDK, QR generator, wallet adapter and Stellar SDK.
+**The Google button is wired in the frontend, but Google sign-in requires one-time provider setup before it can be used.** Full instructions: [docs/GOOGLE_OAUTH.md](./docs/GOOGLE_OAUTH.md).
+
+Create a Google Cloud OAuth 2.0 web client and allow:
+
+- **Authorized JavaScript origin:** `https://aynqora.vercel.app`
+- **Authorized redirect URI:** `https://miekgftdsorknihtrnoa.supabase.co/auth/v1/callback`
+
+Set Client ID/Secret in **Supabase Dashboard → Authentication → Sign In / Providers → Google**. Verify **Authentication → URL Configuration** site URL `https://aynqora.vercel.app` and redirect allowlist `https://aynqora.vercel.app/**`. Do not paste OAuth secrets in GitHub or ChatGPT.
+
+## Running locally
+
+Node.js 22.x required. Frontend modules use pinned CDN packages; internet is required for auth SDK, QR libraries and wallet adapter.
 
 ```bash
 cp .env.example .env.local
-# Configure only the dedicated project's public URL and publishable key.
+# Set only SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY for your own Supabase project.
 npm run dev
-```
-
-Open `http://127.0.0.1:5173` (not a `file://` URL).
-
-```bash
 npm run check
 npm test
 npm run build
 ```
 
-Vercel deployment reads `vercel.json` and builds to `dist/`. The public landing **and demo workspace** work without Supabase. **Email registration/login and all private account views remain locked** until `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` point to a dedicated project. The demo is not an account, does not bypass RLS, and makes no promises of private or cross-device storage.
+Open http://127.0.0.1:5173. Vercel builds `dist/` using `vercel.json` and Git integration.
 
-## Supabase setup (pending project cost authorization)
+## Deployment and technical verification
 
-**Never attach AYNQORA to Nova Bella's database.** Before creating the new project, review its price. The current available organization returned an estimate of **USD 10 / month**; no project was created.
+- Supabase owner-scope migration was applied to project `miekgftdsorknihtrnoa` and all seven tables have RLS enabled.
+- `verify-payment` Edge Function is deployed with JWT checking; confirm-only RPC is restricted to `service_role`.
+- The Vercel project `aynqora` builds with a Supabase URL and browser-safe publishable key; secrets are never bundled.
+- Automated frontend tests check route isolation, permissions, QR parsing/scanning, validation, signed transfer success/failure behavior, Mainnet read-only lookup, internationalization and OAuth request construction.
+- **Not yet verified end-to-end:** real Google login after provider setup, signed funded-wallet transaction in a browser, receipts between two registered users and cross-account isolation with live identities. No false claims of such tests should be made in an application or hackathon submission.
 
-Once a dedicated project is approved:
+Security considerations: [docs/SECURITY.md](./docs/SECURITY.md). Public workspace scope: [docs/TESTNET-DEMO.md](./docs/TESTNET-DEMO.md). Hackathon material: [docs/HACKATHON.md](./docs/HACKATHON.md).
 
-1. Create the project (`aynqora`) in the approved organization and region.
-2. Apply `supabase/migrations/20261210013000_aynqora_core.sql` **only to that project** after reviewing the migration. Enable RLS and run Supabase security advisors.
-3. Deploy `supabase/functions/verify-payment/index.ts`, with **JWT verification enabled** and the platform-provided service role key available only in the Edge Function.
-4. In Authentication enable email/password and email verification. Allowlist production and development callback URLs in Supabase Auth configuration.
-5. Set **only** `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in Vercel environments. Never expose service role credentials, database passwords, mnemonic phrases or wallet keys.
-6. Sign up and test a unique user, try cross-user access, create an invoice, send Testnet assets from a funded Varial wallet, and verify the on-chain proof.
+## License and branding
 
-`SUPABASE_SERVICE_ROLE_KEY` is read only by the Supabase Edge Function and is never needed in the Vercel browser frontend.
-
-## Evidence and safety
-
-- All displayed balances and movements are fetched from Horizon Testnet; no fake financial data.
-- Payment success requires a confirmed Testnet transaction, not a QR scan or button press.
-- Watch-only addresses are not proof of wallet ownership.
-- Server-side `paid` transition is protected by privileged-only RPC and a unique transaction-hash constraint.
-- The web app never holds or requests seed phrases or secret keys.
-- The dedicated backend and real-wallet flow are **pending**, not passed off as complete.
-
-For public access without paid services see [`docs/TESTNET-DEMO.md`](./docs/TESTNET-DEMO.md). For a technical threat model see [`docs/SECURITY.md`](./docs/SECURITY.md). For hackathon evidence and presentation steps see [`docs/HACKATHON.md`](./docs/HACKATHON.md).
-
-## License
-
-Project artifacts remain under the repository's existing notice. Original brand mark is an AYNQORA project asset; no permission to redistribute as a separate logo is implied.
+See [LICENSE-NOTICE.txt](./LICENSE-NOTICE.txt). The original AYNQORA logomark is an owned project asset; no independent redistribution rights are granted.

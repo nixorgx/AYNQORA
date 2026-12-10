@@ -378,3 +378,24 @@ small,.small {font-size:.8rem;}
 .auth-alert .text-link {display:inline-flex;margin-top:7px;}
 .header-actions .btn-primary {box-shadow:0 8px 20px rgba(0,160,143,.17);}
 @media (prefers-reduced-motion: reduce) { .drawer {animation:none;} }
+
+/* AYNQORA v0.5 — language, identity and Mainnet reference panel */
+.lang-control{display:inline-flex;align-items:center;gap:6px;padding:5px 8px;border:1px solid #dfebf0;border-radius:12px;background:#f9fcfd;flex:none;color:#456070}
+.lang-icon{display:flex;align-items:center;opacity:.8}
+.lang-control select{min-height:30px;max-width:123px;cursor:pointer;background:transparent;color:#314d61;border:0;outline:0;font-size:.8rem;font-weight:700}
+.lang-control:focus-within{outline:2px solid #00bfae;outline-offset:2px}
+.btn-google{margin-top:4px;justify-content:center;border:1px solid #d6e1e9;background:#fff;color:#183047;box-shadow:0 4px 13px rgba(11,31,62,.055);gap:12px;display:flex;align-items:center;min-height:49px}
+.btn-google:hover{background:#f5fbfc;border-color:#aaccc7;box-shadow:var(--shadow)}
+.oauth-divider{margin:20px 0 11px;display:flex;gap:14px;align-items:center;justify-content:center;color:#64798b;font-size:.76rem;font-weight:700}
+.oauth-divider:before,.oauth-divider:after{content:"";height:1px;background:#d7e5eb;flex:1}
+.mainnet-section{margin-top:22px;max-width:none}
+.mainnet-note{margin:0 0 16px;max-width:840px}
+.mainnet-lookup{display:flex;gap:12px;align-items:center}
+.mainnet-lookup input{flex:1;min-width:0;border:1px solid #cddbe3;border-radius:11px;background:white;padding:14px 16px;color:var(--ink);min-height:50px}
+.mainnet-lookup input:focus{outline:2px solid #00bfae;outline-offset:2px}
+.mainnet-result{margin-top:19px;padding:17px;border:1px solid #d7eae7;border-radius:14px;background:#f8fdfc}
+.mainnet-result .asset-grid{margin:14px 0}
+.mainnet-error{font-size:.85rem;color:#a13e3e;margin-top:14px}
+.sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:920px){.lang-control{padding:4px 5px}.lang-control select{max-width:99px;font-size:.74rem}}
+@media(max-width:610px){.mainnet-lookup{flex-direction:column;align-items:stretch}.mainnet-lookup .btn{width:100%}.lang-control{margin-left:auto}.header-actions{gap:5px}.lang-icon{display:none}}

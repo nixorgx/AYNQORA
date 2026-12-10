@@ -1,28 +1,20 @@
-# AYNQORA public Testnet workspace (v0.4)
+# AYNQORA | Public Stellar workspace
 
-The hosted website has two **different**, explicitly separated modes:
+Public route: `https://aynqora.vercel.app/#/explore/overview`.
 
-1. `#/demo/overview` — **public Testnet workspace**, no sign-in and no database. This is immediately usable for watch-only Stellar Testnet balances, payments history, SEP-7 payment requests and QR flows. You can prepare a payment and, with a compatible Varial wallet set to Testnet, authorize and submit the transaction.
-2. `#/app/overview` — **private account**, requires a verified Supabase Auth session. A dedicated Supabase instance is **not yet configured**. This route stays protected, as do `#/app/requests` and other private pages. Disabling the private route guard is not a valid workaround.
+The public workspace makes Stellar Testnet account tools accessible without requiring a registered AYNQORA account. It is **not equivalent to authenticated user data**: wallet watchlists, merchant information and requests made in this space remain in the visitor's browser. For private multi-device storage, sign in and use `#/app/overview`.
 
-### Test the public workspace now
+- **Wallet:** provide a public Stellar Testnet G-address or authorize a Varial (Freighter) extension set to Testnet. A public watch-only address is not proof of signing authority.
+- **Receive:** enter an XLM amount and optional description; the request generates a memo, SEP-7 payment link and QR.
+- **Scan:** use camera, image import or paste a link; validate the Testnet network and inspect recipient/amount/memo before signing.
+- **Send:** build a Testnet transaction, approve inside the wallet and check its Horizon receipt. The site does not handle a private key.
+- **Reconcile:** open the request and choose **Verificar**. The software looks for a matching confirmed Testnet payment (amount, memo, asset, destination and time) before recording it locally. Logged-in payments use server-side verification instead.
+- **Mainnet:** view the public balance of a real active Mainnet account from the wallet view. This does not authorize transfers of real-value assets.
 
-- Go to `https://aynqora.vercel.app/#/demo/overview` or click **Probar Testnet** on the landing.
-- Open **Billetera** from the hamburger menu; enter a Stellar Testnet **public** key (starts with G) or connect the Varial extension set to Testnet.
-- For an existing funded Testnet account, the balance and recent payment operations come from Stellar Horizon. An unactivated account returns a clear error, not a fake balance.
-- Choose **Solicitudes de cobro**, enter a positive XLM amount, create a request, and open its QR or SEP-7 payment link.
-- If you have a second funded Testnet wallet, use **Enviar pago** to review a payment, sign it inside Varial and wait for Horizon's confirmed hash. A fake or declined signature cannot mark the transfer successful.
-- For an invoice, use **Verificar** with a **real** hash. The browser queries Horizon and checks successful transaction, text memo, recipient, native XLM amount and time window before recording a local status. **This status is only local and user-editable; it is not authoritative financial accounting.**
+**Network fact:** Stellar Testnet assets have no monetary value. No real-money payment, bank QR, fiat withdrawal or Mainnet transfer is enabled in this release.
 
-### Security limitations
+## Operational scope
 
-- No email account, social login, personal cloud database or cross-device sync in demo mode.
-- A public Stellar address does not prove control of a wallet and does not constitute authenticated ownership.
-- Data written to `localStorage` can be edited or lost by the visitor. Guest requests should not be used for invoices that require authoritative receipts, reconciliation or audit trails.
-- Mainnet, fiat rails, card payments and fiat conversions are **not supported**.
-- Do not enter secret keys or recovery phrases anywhere on the website.
-- Code-level tests use **mocked** Horizon responses for success/failure paths. The wallet signing flow and a real on-chain payment still require external end-to-end verification.
+There are two distinct sources of transaction records: blockchain-confirmed Testnet data, and browser-local preferences that users can alter or lose. Only the former is authoritative on-chain evidence. Logged-in payment requests are stored in owner-scoped Supabase records, and server verification marks their status.
 
-### Transition to real accounts
-
-Create a dedicated Supabase project only after the account owner approves its cost and destination organization. Apply the committed schema with RLS, deploy the payment-verification Edge Function, configure public URL + publishable key, then verify login, ownership policies, and two-account Testnet flows. The guest workspace never elevates itself to a real account; migration of locally stored requests would need a separate, explicit and authorized import flow.
+For engineering review see [SECURITY.md](./SECURITY.md). For OAuth setup see [GOOGLE_OAUTH.md](./GOOGLE_OAUTH.md).
