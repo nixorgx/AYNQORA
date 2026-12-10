@@ -20,7 +20,13 @@ Network model: **Testnet** for noncustodial transfers and settlement receipts; *
 - Google OAuth is configured and the owner reported a successful login. Multi-user login, signout, fresh-browser callback and account isolation still need independent validation. No client secret belongs in the code.
 - Additional live two-user RLS authorization tests and password reset/confirmation flow tests are required before production financial deployment.
 - Backend verification has a bounded Horizon operation page and rate limit but requires ongoing review of operational failure modes, retention and concurrency. A multi-part native payment with multiple operations should be checked more deeply before financial production use.
-- QR/Wallet CDN scripts are pinned but not locally bundled or secured with SRI, and CSP currently allows inline styles. A fully independently audited build should bundle dependencies and restrict CSP further.
+- CDN scripts (`@supabase/supabase-js`, `qrcodejs`, `jsQR`, `@stellar/varial-sdk`) are pinned to exact versions and carry Subresource Integrity (`integrity="sha384-..."` with `crossorigin="anonymous"`) in `index.html`. SRI only detects changes to those exact bytes: a hash mismatch blocks the script, so any version bump requires recomputing the hash. The scripts are still not self-hosted, and the Google Fonts stylesheet has no SRI (its content varies by user agent). CSP currently allows inline styles. A fully independently audited build should bundle dependencies and restrict CSP further.
+- Hash procedure (re-run whenever a CDN URL changes):
+  1. Download the exact URL: `curl -sSL -o file "<url>"`. Check that it does not redirect (`-w '%{num_redirects}'` must be `0`) and that the URL names an exact version or file.
+  2. Compute the hash: `echo "sha384-$(openssl dgst -sha384 -binary file | openssl base64 -A)"`.
+  3. Put the value in `integrity`, with `crossorigin="anonymous"` on the same `<script>`.
+  4. Verify that `npm run build` copies the attributes into `dist/index.html`.
+- Current status: all four CDN scripts are exact-version URLs with no redirects, and all four have SRI. `unpkg` URLs are not bundled, so they are verified only by the hash at the pinned version.
 - Watch-only wallet linking does not establish ownership of a public key; account-signature proof of ownership is not yet provided.
 - No fiat bank rails, local banking QR provider, interchange, withdrawal, custody, or Mainnet transfer functionality is implemented.
 - Free-tier resource limits, email delivery quotas and fraud/abuse controls require monitoring. Finance production requires external security review and legal/regulatory due diligence.
