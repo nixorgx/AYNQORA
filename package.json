@@ -1,12 +1,12 @@
 {
   "name": "aynqora",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "description": "AYNQORA - Stellar Testnet payment requests and account explorer",
   "scripts": {
     "dev": "node scripts/dev-server.mjs",
-    "check": "node --check src/app.js && node --check src/stellar.js && node --check src/utils.js && node --check src/icons.js",
+    "check": "node --check src/app.js && node --check src/stellar.js && node --check src/utils.js && node --check src/icons.js && node --check src/auth.js && node --check src/routes.js",
     "test": "node --test tests/*.test.js",
     "build": "node scripts/build.mjs"
   },

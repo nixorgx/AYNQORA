@@ -2,13 +2,16 @@ import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadPublicConfig, toConfigJavaScript } from './public-config.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
-const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.json':'application/json'};
+const config = loadPublicConfig(root);
+const types = {'.webp':'image/webp','.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml','.json':'application/json'};
 const port = Number(process.env.PORT || 5173);
 http.createServer(async (req,res)=>{
   try {
     const url = new URL(req.url,'http://localhost');
     let name = decodeURIComponent(url.pathname);
+    if (name === '/config.js') { res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}); res.end(toConfigJavaScript(config)); return; }
     if (name === '/') name = '/index.html';
     const target=path.resolve(root,'.'+name);
     if (!target.startsWith(root+path.sep)) { res.writeHead(403);res.end();return; }

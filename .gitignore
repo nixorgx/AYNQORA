@@ -5,3 +5,7 @@ dist/
 .env.*
 !.env.example
 *.log
+
+.env.local
+.env
+config.js

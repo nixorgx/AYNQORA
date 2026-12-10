@@ -1,30 +1,28 @@
-# AYNQORA v0.1
+# AYNQORA 0.2 · Dos experiencias, una plataforma
 
-> Tus pagos, sin fronteras. Prototipo funcional de cobros y lectura de transacciones en **Stellar Testnet**.
+**AYNQORA — Tus pagos, sin fronteras.** MVP informativo y de pagos sobre **Stellar Testnet**, con landing pública y un espacio personal que requiere una sesión de autenticación válida.
 
-![Marca original de AYNQORA](./assets/aynqora-original-mark.png)
+![Isotipo original de AYNQORA](./assets/aynqora-original-mark.png)
 
-## Que incluye
+## Las dos vistas
 
-- Identidad clara con el **primer isotipo** de AYNQORA (cintas entrelazadas), Sora + Inter, turquesa/plata/dorado/marino.
-- **Navegacion exclusivamente por menu hamburguesa** en escritorio y movil; sin barra lateral persistente.
-- Landing especifica para el producto, panel financiero sin cifras inventadas, vistas de billetera, cobros, envio y movimientos.
-- Consulta en vivo de **balances y pagos** de cuentas publicas en `https://horizon-testnet.stellar.org`.
-- Solicitudes de cobro **SEP-7** con activos XLM o creditos emitidos visibles en la cuenta, memos unicos y opcion de copiar enlace/QR.
-- Verificacion conservadora de cobros (destino, monto, activo, emisor, memo y transaccion exitosa).
-- Preparacion de envio **SEP-7** para revisar en una billetera externa compatible: **no** firma ni ejecuta envios automaticamente.
-- Consulta publica de Stellar Expert para operaciones confirmadas.
-- No contiene llaves secretas, cuentas de demostracion ficticias ni cifras falsas en el panel.
+**Pública** — `#/`: landing explicativa con propuesta de valor, funcionalidades, proceso de uso y acceso a crear cuenta o iniciar sesión. Se puede explorar sin usuario.
 
-## Ejecutar
+**Privada** — `#/app/overview` y subpáginas: sesión validada con Supabase Auth antes de renderizar. Al iniciar sesión se habilitan las cinco secciones: Resumen, Solicitudes de cobro, Enviar pago, Movimientos y Billetera. El menú lateral permanente **no existe**; toda la navegación se abre desde el botón hamburguesa.
 
-Requiere Node.js 20 o posterior. El MVP no requiere `npm install`.
+También existen `#/login`, `#/register`, `#/forgot` y `#/reset`. El panel **no se desbloquea simulando un inicio de sesión**: utiliza el SDK oficial de Supabase y comprueba el usuario en el servidor con `auth.getUser()`.
+
+## Ejecutar localmente
+
+Requiere Node.js 20.12+ (se recomienda 22+). No requiere instalar paquetes npm: el SDK de autenticación y el QR cargan de CDNs durante la navegación.
 
 ```bash
+cp .env.example .env.local
+# Completar solo SUPABASE_URL y SUPABASE_PUBLISHABLE_KEY de un proyecto AYNQORA
 npm run dev
 ```
 
-Abrir `http://127.0.0.1:5173`.
+Abrir `http://127.0.0.1:5173`. Se puede visitar la landing **sin** configurar autenticación; los formularios aparecerán deshabilitados de manera informativa hasta conectar Supabase.
 
 ```bash
 npm run check
@@ -32,51 +30,55 @@ npm test
 npm run build
 ```
 
-`dist/` es una aplicacion estatica preparada para Vercel, Netlify, GitHub Pages o cualquier hosting de archivos estaticos. En Vercel, el build command es `npm run build` y el output directory es `dist`.
+Para Vercel: Build Command `npm run build`, Output Directory `dist`, y variables de entorno **SUPABASE_URL** + **SUPABASE_PUBLISHABLE_KEY**. El script `build` genera `dist/config.js` a partir de estas dos variables públicas. **Nunca** publiques `service_role`, `sb_secret_...`, contraseña de base de datos ni claves de billetera.
 
-## Uso
+## Configurar autenticación real
 
-1. En **Billetera**, pegar solo una direccion publica `G...` de Stellar Testnet. La app no requiere claves privadas ni frases semilla.
-2. La app consulta Horizon y muestra balances y operaciones reales; si la cuenta no existe, informa el error.
-3. En **Solicitudes de cobro**, seleccionar monto y activo, crear solicitud y copiar el SEP-7 o escanear QR.
-4. Usar **Verificar** para encontrar un pago real con los parametros exactos; generar un enlace no marca un cobro como pagado.
-5. En **Enviar pago**, preparar el SEP-7 y abrirlo con una billetera compatible; la confirmacion ocurre fuera de AYNQORA.
+1. Crear un **proyecto Supabase dedicado a AYNQORA**. No utilizar el proyecto de otra empresa o producto. Crear el proyecto en la organización y plan deseados.
+2. En Supabase Dashboard > Authentication > Providers, habilitar Email / Password y mantener confirmación por correo para nuevos registros.
+3. En Authentication > URL Configuration, fijar **Site URL** al dominio de AYNQORA y configurar **Redirect URLs** para la URL publicada (y `http://127.0.0.1:5173/**` para pruebas locales). Esto habilita confirmación de correo y recuperación de contraseña.
+4. En Connect / API Keys, copiar solo el **Project URL** y la **publishable key** al archivo `.env.local` o a las variables públicas de la plataforma.
+5. Reiniciar `npm run dev` o desplegar nuevamente para regenerar `config.js`.
+6. Crear una cuenta, confirmar el email, iniciar sesión, abrir el panel y comprobar que `Cerrar sesión` vuelve a restringir todas las rutas `#/app/*`.
 
-### Limitaciones v0.1
+> **Estado actual:** no se ha provisionado un proyecto Supabase específico para AYNQORA ni configurado sus variables en Vercel. Por lo tanto, la interfaz y la lógica de autenticación están implementadas, pero **el inicio de sesión real permanece pendiente de configuración e integración E2E**. No se reutiliza la base de datos de Nova Bella.
 
-- **Solo Testnet**. No admite fondos reales; no prometer servicios de fiat, tarjeta bancaria o pasarelas comerciales.
-- Solicitudes y direccion de consulta se guardan en `localStorage` **del navegador actual**, sin sincronizacion ni inicio de sesion.
-- El QR usa `qrcodejs@1.0.0` desde jsDelivr. Si el CDN no responde, el enlace SEP-7 sigue disponible.
-- La conexion opcional con extensiones compatibles con `freighterApi` solo funciona cuando la pagina tiene disponible la API inyectada por la extension. Como alternativa siempre puedes pegar una clave publica.
-- Para verificacion de pagos solo consulta los 50 mas recientes y maximo 10 coincidencias; las solicitudes antiguas o los pagos de tipos distintos pueden requerir inspeccion manual.
-- No se realizan transferencias directamente dentro de la web y no se proporcionan servicios financieros regulados. Para una version comercial hacen falta autenticacion, seguridad de backend, pruebas E2E y revisiones regulatorias.
+## Funciones tras iniciar sesión
 
-## Seguridad
+- Resumen financiero sin cifras falsas: balances y pagos reales de una dirección pública de **Stellar Testnet**.
+- Billetera: guardar una dirección pública `G...`, consultar activos y abrir el explorador. Nunca se solicita la clave privada.
+- Solicitudes de cobro: enlaces y QR **SEP-7**, activos de prueba, memo, estado y verificación estricta del pago contra datos reales de red.
+- Enviar: preparar una solicitud SEP-7 para que una billetera compatible la revise y autorice. No mueve fondos por sí sola.
+- Movimientos: historial de pagos confirmados desde Horizon Testnet.
 
-- La aplicacion no solicita secretos, semillas ni contrasenas de billetera.
-- Los enlaces de pago utilizan el esquema publico SEP-0007, fijado a la passphrase de **Testnet**.
-- La lectura de cuentas publicas se realiza directamente en Horizon; el navegador consulta servicios externos.
-- Un enlace o QR no verifica el pago. El estado solo cambia tras comprobar transaccion exitosa con memo, cantidad, activo y destinatario.
-- Antes de aceptar pagos reales en el futuro, se debera revisar la gestion de firmas, verificacion de activos, proteccion contra repeticion, regulacion y control de errores.
+### Datos guardados
+
+La dirección pública y el historial de **solicitudes creadas en esta app** se guardan por ID de usuario en el `localStorage` del navegador. Es un almacenamiento **local, no privado frente a otros usuarios del mismo dispositivo y no sincronizado**. No se guarda en Supabase; este MVP no debe utilizarse para información financiera sensible. Para datos privados multiusuario será necesario incorporar un backend con RLS, y validar cada acción sensible en el servidor.
+
+## Consideraciones y límites
+
+- La autenticación controla el acceso **al panel en la UI**; como toda SPA estática, no oculta el código fuente ni convierte datos públicos de Stellar en datos secretos. Un backend con autorización es necesario para recursos privados.
+- No procesa dinero real, fiat, tarjetas, depósitos ni retiros. No promete disponibilidad comercial.
+- No existe generación de claves, firma de transacciones ni custodia de fondos en AYNQORA.
+- La extensión Freighter es opcional; se puede consultar una cuenta pública sin ella.
+- Los CDNs requieren conectividad. En caso de que el SDK Supabase no cargue, el inicio de sesión permanece deshabilitado; no se simula una sesión.
+- No se han probado aún los flujos reales de registro/inicio/cierre de sesión con un Supabase exclusivo (faltan las credenciales públicas y el proyecto).
 
 ## Estructura
 
 ```text
-assets/             Logotipo inicial y lamina de origen
-src/app.js          Vistas, navegacion, formularios, interacciones
-src/stellar.js      Consultas y verificacion Horizon
-src/utils.js        Validaciones y URI SEP-7
-src/icons.js        Iconografia SVG original del MVP
-src/styles.css      Sistema visual responsive
-scripts/            Servidor local y build estatico
- tests/              Pruebas unitarias
+index.html                 HTML público y scripts de CDN
+src/app.js                 Landing, sesión, rutas, formularios y panel
+src/auth.js                Adaptador oficial Supabase Auth (browser)
+src/routes.js              Resolución de rutas y guard de autenticación
+src/stellar.js             Consultas de red y verificación
+src/utils.js               Validaciones y enlaces SEP-7
+src/styles.css             Sistema visual claro responsive, Sora + Inter
+assets/aynqora-original-mark.png  Isotipo original
+scripts/public-config.mjs  Validación y emisión de configuración pública
+scripts/dev-server.mjs     Servidor local
+scripts/build.mjs          Build estático para Vercel
+tests/                     Pruebas unitarias
 ```
 
-## Referencias tecnicas
-
-- Stellar SDK: https://stellar.github.io/js-stellar-sdk/
-- Horizon Testnet: https://horizon-testnet.stellar.org/
-- SEP-7: https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0007.md
-- Extension: https://github.com/stellar/freighter-developer-docs
-
-**Nota**: esta es una primera version de hackaton, no una aplicacion financiera lista para produccion.
+**AYNQORA v0.2 sigue siendo un MVP de hackatón, no un servicio financiero listo para producción.**

@@ -1,8 +1,15 @@
-import { rm, mkdir, cp, copyFile } from 'node:fs/promises';
+import { rm, mkdir, cp, copyFile, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { dirname, resolve } from 'node:path';
+import { loadPublicConfig, toConfigJavaScript } from './public-config.mjs';
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const output = new URL('../dist/', import.meta.url);
+const config = loadPublicConfig(root);
 await rm(output,{recursive:true,force:true});
 await mkdir(output,{recursive:true});
 await copyFile(new URL('../index.html',import.meta.url),new URL('index.html',output));
 await cp(new URL('../src/',import.meta.url),new URL('src/',output),{recursive:true});
-await cp(new URL('../assets/',import.meta.url),new URL('assets/',output),{recursive:true});
-console.log('Build complete: dist/ (zero runtime build dependencies).');
+await mkdir(new URL('assets/',output),{recursive:true});
+await copyFile(new URL('../assets/aynqora-original-mark.png',import.meta.url),new URL('assets/aynqora-original-mark.png',output));
+await writeFile(new URL('config.js', output), toConfigJavaScript(config));
+console.log('AYNQORA dist/ listo. Auth:',config.supabaseUrl && config.supabasePublishableKey ? 'configurada':'pendiente de configurar');

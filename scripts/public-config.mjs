@@ -1,0 +1,20 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+export function loadPublicConfig(root) {
+  const file = resolve(root, '.env.local');
+  if (existsSync(file) && typeof process.loadEnvFile === 'function') {
+    process.loadEnvFile(file);
+  }
+  const key = process.env.SUPABASE_PUBLISHABLE_KEY || '';
+  if (key.startsWith('sb_secret_') || process.env.SUPABASE_SERVICE_ROLE_KEY === key && key !== '') {
+    throw new Error('Nunca uses una clave secreta o service_role en el frontend.');
+  }
+  return {
+    supabaseUrl: process.env.SUPABASE_URL || '',
+    supabasePublishableKey: key,
+  };
+}
+export function toConfigJavaScript(config) {
+  return `window.AYNQORA_CONFIG = ${JSON.stringify(config).replace(/</g, '\\u003c')};\n`;
+}
