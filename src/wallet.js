@@ -1,6 +1,33 @@
-import { isPublicKey, cleanAmount, PASS_PHRASE, HORIZON_ROOT } from './utils.js';
+import { isPublicKey, cleanAmount, amountToUnits, PASS_PHRASE, HORIZON_ROOT } from './utils.js';
 
 const SDK_BROWSER_URL='https://esm.sh/@stellar/stellar-sdk@16.4.1?bundle';
+const UNITS=10000000n,RESERVE_UNITS=UNITS/2n,MIN_CREATE_UNITS=UNITS;
+const toUnits=v=>{const m=/^(\d+)(?:\.(\d{1,7}))?$/.exec(String(v??'').trim());return m?BigInt(m[1])*UNITS+BigInt((m[2]||'').padEnd(7,'0')):0n;};
+const fromUnits=u=>{const t=u<0n?0n:u;const f=String(t%UNITS).padStart(7,'0').replace(/0+$/,'');return `${t/UNITS}${f?'.'+f:''}`;};
+const OP_MESSAGES={
+  op_underfunded:'El saldo es insuficiente para este envío. Recuerda que Stellar reserva una parte del saldo de XLM.',
+  op_no_destination:'La cuenta de destino no existe en Testnet. Para crearla envía al menos 1 XLM.',
+  op_no_trust:'La cuenta de destino no tiene línea de confianza con este activo, por lo que no puede recibirlo.',
+  op_low_reserve:'El monto no cubre la reserva mínima de la cuenta: una cuenta nueva necesita al menos 1 XLM, y la tuya debe conservar su reserva.',
+  op_already_exists:'La cuenta de destino ya existe. Actualiza e intenta de nuevo.'
+};
+const TX_MESSAGES={
+  tx_bad_seq:'La secuencia de la cuenta cambió mientras firmabas. Intenta de nuevo.',
+  tx_insufficient_fee:'La comisión de red es insuficiente en este momento. Intenta de nuevo.',
+  tx_too_late:'La transacción expiró antes de enviarse. Intenta de nuevo.'
+};
+export function describeHorizonError(err) {
+  const codes=err?.response?.data?.extras?.result_codes||err?.extras?.result_codes;
+  if(codes){
+    const op=(codes.operations||[]).find(c=>OP_MESSAGES[c]);
+    if(op) return OP_MESSAGES[op];
+    if(TX_MESSAGES[codes.transaction]) return TX_MESSAGES[codes.transaction];
+    const list=[codes.transaction,...(codes.operations||[])].filter(Boolean).join(', ');
+    if(list) return `La red rechazó la transacción (${list}).`;
+  }
+  return err?.message||'No se pudo enviar la transacción.';
+}
+const isNotFound=err=>(err?.response?.status??err?.status)===404||err?.name==='NotFoundError';
 const checkAddress=(sdk,address)=> sdk.StrKey?.isValidEd25519PublicKey ? sdk.StrKey.isValidEd25519PublicKey(address) : isPublicKey(address);
 
 export async function connectTestnetWallet(api=globalThis.freighterApi) {
@@ -34,7 +61,8 @@ export async function sendTestnetPayment(params,opts={}) {
   const Horizon=sdk.Horizon?.Server ? sdk.Horizon : {Server:sdk.Server};
   const server=opts.server || new Horizon.Server(HORIZON_ROOT);
   const account=await server.loadAccount(source);
-  try {await server.loadAccount(destination);}catch(err){throw new Error('La cuenta de destino no está activa en Testnet. No se intentará crearla automáticamente.');}
+  let destExists=true;
+  try {await server.loadAccount(destination);}catch(err){if(!isNotFound(err)) throw new Error('No se pudo consultar la cuenta de destino. Intenta de nuevo.');destExists=false;}
   const fee=String(await server.fetchBaseFee());
   const code=params.assetCode||'XLM';
   const issuer=params.assetIssuer||'';
@@ -42,10 +70,23 @@ export async function sendTestnetPayment(params,opts={}) {
   if(code!=='XLM'&&!checkAddress(sdk,issuer)) throw new Error('El emisor del activo no es válido.');
   const asset=code==='XLM'?sdk.Asset.native():new sdk.Asset(code,issuer);
   const balance=(account.balances||[]).find(b=>code==='XLM'?b.asset_type==='native':b.asset_code===code&&b.asset_issuer===issuer);
-  if(!balance || Number(balance.balance)<Number(amount)) throw new Error('El saldo disponible es insuficiente.');
+  const feeUnits=BigInt(fee);
+  const nativeBalance=(account.balances||[]).find(b=>b.asset_type==='native');
+  const available=toUnits(nativeBalance?.balance)-BigInt(2+Number(account.subentry_count||0))*RESERVE_UNITS-feeUnits;
+  const units=amountToUnits(amount);
+  if(code==='XLM'){
+    if(units>available) throw new Error(`El saldo disponible es insuficiente. Puedes enviar hasta ${fromUnits(available)} XLM; el resto es la reserva mínima de la cuenta y la comisión de red.`);
+  }else{
+    if(available<0n) throw new Error('No tienes XLM libres suficientes para cubrir la comisión de red y la reserva de la cuenta.');
+    if(!balance || toUnits(balance.balance)<units) throw new Error('El saldo disponible es insuficiente.');
+  }
+  if(!destExists){
+    if(code!=='XLM') throw new Error('La cuenta de destino no está activa en Testnet. Solo puede crearse enviando XLM.');
+    if(units<MIN_CREATE_UNITS) throw new Error('La cuenta de destino no está activa. Para crearla debes enviar al menos 1 XLM.');
+  }
 
   const txBuilder=new sdk.TransactionBuilder(account,{fee,networkPassphrase:sdk.Networks.TESTNET})
-    .addOperation(sdk.Operation.payment({destination,asset,amount}));
+    .addOperation(destExists?sdk.Operation.payment({destination,asset,amount}):sdk.Operation.createAccount({destination,startingBalance:amount}));
   if(memo)txBuilder.addMemo(sdk.Memo.text(memo));
   const unsigned=txBuilder.setTimeout(60).build();
   const unsignedHash=unsigned.hash().toString('hex');
@@ -54,7 +95,8 @@ export async function sendTestnetPayment(params,opts={}) {
   if(!response.signedTxXdr) throw new Error('La billetera no devolvió una firma válida.');
   const signed=sdk.TransactionBuilder.fromXDR(response.signedTxXdr,sdk.Networks.TESTNET);
   if(signed.hash().toString('hex')!==unsignedHash) throw new Error('La billetera devolvió una transacción diferente a la revisada.');
-  const result=await server.submitTransaction(signed);
+  let result;
+  try {result=await server.submitTransaction(signed);}catch(err){throw new Error(describeHorizonError(err));}
   if(result?.successful!==true||!/^[a-f0-9]{64}$/i.test(result.hash||'')) throw new Error('La red no confirmó la transferencia.');
   return {hash:result.hash,ledger:result.ledger||null,confirmed:true,network:'testnet'};
 }
