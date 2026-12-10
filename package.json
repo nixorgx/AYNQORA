@@ -6,7 +6,7 @@
   "description": "AYNQORA Stellar Testnet merchant payments MVP with Supabase persistence and owner-signed transfers",
   "scripts": {
     "dev": "node scripts/dev-server.mjs",
-    "check": "node --check src/app.js && node --check src/auth.js && node --check src/data.js && node --check src/demo-store.js && node --check src/wallet.js && node --check src/qr.js && node --check src/qr-reader.js && node --check src/locale.js && node --check src/routes.js && node --check src/stellar.js && node --check src/funding.js && node --check api/fund-testnet.js && node --check api/wallet-challenge.js && node --check api/verify-wallet.js && node --check api/_lib/server.js && node --check api/_lib/wallet-ownership.js && node --check src/ownership.js && node --check src/utils.js && node --check supabase/functions/verify-payment/logic.js && node --check src/pricing.js",
+    "check": "node --check src/app.js && node --check src/auth.js && node --check src/data.js && node --check src/demo-store.js && node --check src/wallet.js && node --check src/qr.js && node --check src/qr-reader.js && node --check src/locale.js && node --check src/routes.js && node --check src/stellar.js && node --check src/funding.js && node --check api/fund-testnet.js && node --check api/wallet-challenge.js && node --check api/verify-wallet.js && node --check api/_lib/server.js && node --check api/_lib/wallet-ownership.js && node --check src/ownership.js && node --check src/utils.js && node --check supabase/functions/verify-payment/logic.js && node --check src/pricing.js && node --check src/pay.js",
     "test": "node --test tests/*.test.js",
     "build": "node scripts/build.mjs",
     "test:e2e": "playwright test"

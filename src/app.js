@@ -10,6 +10,9 @@ import { connectTestnetWallet, sendTestnetPayment } from './wallet.js';
 import { requestTestnetFunding, waitForTestnetAccount } from './funding.js';
 import { proveWalletOwnership } from './ownership.js';
 import { parseTestnetPaymentUri } from './qr.js';
+import {
+  createPublicClient, loadPublicRequest, effectiveStatus, renderPayView, drawPayQr, createPayWatcher, payLinkFor,
+} from './pay.js';
 import { createPricing, formatScaled, ORACLE_FAILURE_CODES, PRICING_MESSAGES } from './pricing.js';
 import {
   isPublicKey, isTransactionHash, cleanAmount, formatAmount, formatDate,
@@ -37,6 +40,9 @@ const NAV = [
   ['wallet','Billetera','wallet'],
   ['business','Comercio','store'],
 ];
+function freshPayState() {
+  return {id:'',phase:'loading',request:null,detected:null,busy:false,error:'',watchError:false};
+}
 const state = {
   route:'', demo:false, menu:false, activeRequest:null, account:'',
   snapshot:null, isLoading:false, error:'', isVerifying:'', requests:[],
@@ -47,6 +53,7 @@ const state = {
   fundingBusy:false, fundingMessage:'', fundingError:'',
   pricingDownUntil:0, pricingMessage:PRICING_MESSAGES.unavailable,
   walletVerified:false, ownershipBusy:false, ownershipMessage:'', ownershipError:'',
+  payId:'', pay:freshPayState(),
 };
 let toastTimer;
 let lastFocused = null;
@@ -104,6 +111,7 @@ function logo() {return `<img class="logo-img" src="./assets/aynqora-original-ma
 function route() {
   const resolved = resolvePage(location.hash, Boolean(state.user), state.authStatus);
   state.demo = resolved.guest === true;
+  state.payId = resolved.payId || '';
   if (resolved.requested) state.returnTo = resolved.requested;
   return resolved.page;
 }
@@ -278,7 +286,7 @@ function requests() {
       </form>
     </div>
     <div class="card panel"><div class="card-head"><h3>Mis solicitudes</h3><span class="tag gray">${list.length} registradas</span></div>
-      ${list.length?`<div class="request-list">${list.slice(0,15).map(r=>`<article class="request-item" style="border:1px solid var(--line);border-radius:16px"><div><span class="tag ${r.status==='paid'?'confirmed':'pending'}">${r.status==='paid'?'Pago verificado':'Pendiente'}</span><h3>${e(formatAmount(r.amount,2,7,state.locale))} ${e(r.assetCode)}</h3><p>${e(r.concept||'Solicitud de pago')}<br>${e(formatDate(r.createdAt,state.locale))}</p></div><div class="request-actions"><button class="btn btn-outline btn-small" data-action="details" data-id="${e(r.id)}">${icon('external',14)} Ver</button><button class="btn btn-soft btn-small" data-action="verify" data-id="${e(r.id)}" ${state.isVerifying===r.id?'disabled':''}>${state.isVerifying===r.id?'<span class="loader"></span>':icon('refresh',14)} Verificar</button></div></article>`).join('')}</div>`:empty(state.demo?'Crea una solicitud; se guardará en este navegador.':'Crea una solicitud y quedará guardada de forma privada en tu cuenta.','Sin solicitudes todav\u00eda')}
+      ${list.length?`<div class="request-list">${list.slice(0,15).map(r=>`<article class="request-item" style="border:1px solid var(--line);border-radius:16px"><div><span class="tag ${r.status==='paid'?'confirmed':'pending'}">${r.status==='paid'?'Pago verificado':'Pendiente'}</span><h3>${e(formatAmount(r.amount,2,7,state.locale))} ${e(r.assetCode)}</h3><p>${e(r.concept||'Solicitud de pago')}<br>${e(formatDate(r.createdAt,state.locale))}</p></div><div class="request-actions"><button class="btn btn-outline btn-small" data-action="details" data-id="${e(r.id)}">${icon('external',14)} Ver</button>${state.demo?'':`<button class="btn btn-outline btn-small" data-action="share" data-id="${e(r.id)}">${icon('send',14)} Compartir enlace</button>`}<button class="btn btn-soft btn-small" data-action="verify" data-id="${e(r.id)}" ${state.isVerifying===r.id?'disabled':''}>${state.isVerifying===r.id?'<span class="loader"></span>':icon('refresh',14)} Verificar</button></div></article>`).join('')}</div>`:empty(state.demo?'Crea una solicitud; se guardará en este navegador.':'Crea una solicitud y quedará guardada de forma privada en tu cuenta.','Sin solicitudes todav\u00eda')}
     </div>
   </div>`;
 }
@@ -406,7 +414,7 @@ function modal() {
       <div class="qr" id="request-qr" aria-label="Codigo QR de solicitud SEP-7"><p class="tiny" style="text-align:center">Preparando QR...</p></div>
       <div class="details"><div><span>Concepto</span><strong>${e(r.concept||'Cobro')}</strong></div><div><span>Red</span><strong>Stellar Testnet</strong></div><div><span>Estado</span><strong>${r.status==='paid'?'Verificado':'Pendiente de verificar'}</strong></div><div><span>Referencia</span><strong class="memo">${e(r.memo)}</strong></div></div>
       ${r.hash?`<a class="text-link" style="margin-top:13px" href="${explorerTx(r.hash)}" target="_blank" rel="noopener noreferrer">Ver transacci&oacute;n confirmada ${icon('external',15)}</a>`:''}
-      <div class="form-buttons"><button class="btn btn-primary" data-action="copy" data-copy="${e(uri)}">${icon('copy',16)} Copiar enlace SEP-7</button><button class="btn btn-outline" data-action="verify" data-id="${e(r.id)}">${icon('refresh',16)} Verificar</button></div>
+      <div class="form-buttons"><button class="btn btn-primary" data-action="copy" data-copy="${e(uri)}">${icon('copy',16)} Copiar enlace SEP-7</button><button class="btn btn-outline" data-action="verify" data-id="${e(r.id)}">${icon('refresh',16)} Verificar</button>${state.demo?'':`<button class="btn btn-outline" data-action="share" data-id="${e(r.id)}">${icon('send',16)} Compartir enlace</button>`}</div>
       <p class="tiny" style="margin-top:15px">${state.demo?'QR SEP-7 para Stellar Testnet. El estado verificado se conserva únicamente en este navegador.':'QR SEP-7 en Stellar Testnet. Comprueba la recepción con Verificar; el servidor valida la operación antes de confirmarla.'}</p>
     </section></div>`;
 }
@@ -425,19 +433,109 @@ function drawQr() {
     element.innerHTML='<p class="tiny">El QR no pudo generarse. Copia el enlace SEP-7.</p>';
   }
 }
+// ---- public payment page (#/pay/<uuid>) ----
+let publicClient;
+let payWatcher=null;
+function payClient() {
+  publicClient??=createPublicClient(window.AYNQORA_CONFIG||{},window.supabase);
+  return publicClient;
+}
+function stopPayWatcher() {payWatcher?.stop();payWatcher=null;}
+function payPage() {
+  if(!state.payId) return renderPayView({phase:'invalid'});
+  return renderPayView({...state.pay,locale:state.locale});
+}
+// Runs inside render(): must not call render() synchronously.
+function syncPayRoute() {
+  if(state.route!=='pay') {
+    if(state.pay.id||payWatcher){stopPayWatcher();state.pay=freshPayState();}
+    return;
+  }
+  if(!state.payId||state.pay.id===state.payId) return;
+  stopPayWatcher();
+  state.pay={...freshPayState(),id:state.payId};
+  if(!payClient()){state.pay.phase='unconfigured';return;}
+  void loadPayRequest();
+}
+function startPayWatcher() {
+  const p=state.pay;
+  const request=p.request;
+  const shouldWatch=p.phase==='ready'&&request&&!p.detected&&effectiveStatus(request)==='pending';
+  if(!shouldWatch){stopPayWatcher();return;}
+  if(payWatcher?.active) return;
+  const id=p.id;
+  const current=()=>state.route==='pay'&&state.pay.id===id;
+  payWatcher=createPayWatcher({
+    address:request.address,memo:request.memo,expiresAt:request.expiresAt,
+    onDetected:found=>{if(!current())return;state.pay.detected=found;state.pay.watchError=false;render();void loadPayRequest({keep:true});},
+    onExpired:()=>{if(!current())return;state.pay.watchError=false;render();},
+    onError:err=>{if(!current())return;const failed=Boolean(err);if(failed!==state.pay.watchError){state.pay.watchError=failed;render();}},
+  });
+}
+async function loadPayRequest({keep=false}={}) {
+  const id=state.pay.id;
+  try {
+    const request=await loadPublicRequest(payClient(),id);
+    if(state.pay.id!==id) return;
+    state.pay.request=request;state.pay.phase=request?'ready':'notfound';
+  } catch {
+    if(state.pay.id!==id) return;
+    if(keep&&state.pay.request) state.pay.error='No se pudo actualizar el estado de la solicitud.';
+    else state.pay.phase='error';
+  }
+  startPayWatcher();
+  render();
+}
+async function payWithWallet() {
+  const p=state.pay;const request=p.request;
+  if(!request||p.busy||effectiveStatus(request)!=='pending') return;
+  const id=p.id;
+  p.busy=true;p.error='';render();
+  try {
+    const source=await connectTestnetWallet();
+    const who=request.businessName||shorten(request.address);
+    if(!confirm(i18n(`¿Pagar ${request.amount} ${request.assetCode} a ${who}? Confirmarás la firma en tu billetera Varial.`,state.locale))) return;
+    const result=await sendTestnetPayment({
+      source,destination:request.address,amount:request.amount,memo:request.memo,
+      assetCode:request.assetCode,assetIssuer:request.assetIssuer,
+    });
+    if(state.pay.id!==id) return;
+    stopPayWatcher();
+    state.pay.detected={hash:result.hash};state.pay.watchError=false;
+    notify('Pago enviado. Esperando la confirmación del comercio.');
+    void loadPayRequest({keep:true});
+  } catch(err) {
+    if(state.pay.id===id) state.pay.error=err?.message||'No se pudo enviar el pago.';
+  } finally {
+    if(state.pay.id===id) state.pay.busy=false;
+    render();
+  }
+}
+async function shareRequestLink(id) {
+  if(state.demo||!state.requests.some(r=>r.id===id)) {notify('Compartir enlaces de pago requiere una cuenta.');return;}
+  const url=payLinkFor(id);
+  if(typeof globalThis.navigator?.share==='function') {
+    try {await globalThis.navigator.share({title:i18n('Solicitud de pago AYNQORA',state.locale),url});return;}
+    catch(err) {if(err?.name==='AbortError') return;}
+  }
+  await copy(url);
+}
 function render() {
   state.route=route();
+  syncPayRoute();
   const views={landing,overview,requests,send:sendPage,scan:scanPage,transactions,wallet:walletPage,business:businessPage,
     login:()=>authPage('login'),register:()=>authPage('register'),forgot:()=>authPage('forgot'),reset:()=>authPage('reset'),
-    'auth-loading':authLoading};
+    'auth-loading':authLoading,pay:payPage};
   const currentPage=(views[state.route]||landing)();
 
   const page=state.demo?currentPage.replaceAll('#/app/','#/explore/'):currentPage;
   const isPublic=state.route==='landing';
   const isAuth=['login','register','forgot','reset','auth-loading'].includes(state.route);
-  app.innerHTML=header()+drawer()+(isPublic?page:isAuth?`<main class="main auth-main"><div class="container">${page}</div></main>`:`<main class="main app-main"><div class="container">${page}</div></main>`)+(isPublic||isAuth?'':modal());
+  const isPay=state.route==='pay';
+  app.innerHTML=header()+drawer()+(isPublic?page:isAuth?`<main class="main auth-main"><div class="container">${page}</div></main>`:isPay?`<main class="main pay-main"><div class="container">${page}</div></main>`:`<main class="main app-main"><div class="container">${page}</div></main>`)+(isPublic||isAuth||isPay?'':modal());
   document.body.classList.toggle('no-scroll',state.menu || !!state.activeRequest);
-  if (state.activeRequest && !isAuth && !isPublic) {drawQr();document.querySelector('#request-modal')?.focus();}
+  if (isPay && state.pay.request) drawPayQr(document.querySelector('#pay-qr'),state.pay.request);
+  if (state.activeRequest && !isAuth && !isPublic && !isPay) {drawQr();document.querySelector('#request-modal')?.focus();}
   if (state.menu) document.querySelector('.drawer .nav-link')?.focus();
   applyLanguage(app,state.locale);
 }
@@ -696,6 +794,13 @@ document.addEventListener('click',async event => {
   if (action==='fund-testnet') {await fundTestnetAccount();return;}
   if (action==='verify-ownership') {await verifyWalletOwnership();return;}
   if (action==='verify') {await checkRequest(button.dataset.id);return;}
+  if (action==='share') {await shareRequestLink(button.dataset.id||'');return;}
+  if (action==='pay-wallet') {await payWithWallet();return;}
+  if (action==='pay-reload') {
+    if(state.route!=='pay'||!state.pay.id||!payClient()) return;
+    state.pay.error='';if(!state.pay.request)state.pay.phase='loading';render();
+    await loadPayRequest({keep:true});return;
+  }
   if (action==='sign-transfer') {
     if(!canUseTools()||state.sending||!state.sendUri||!state.account)return;
     if(!confirm(`Enviar ${state.sendAmount} XLM de Testnet a ${state.sendDestination}? Debes confirmar la firma en Varial.`)) return;
