@@ -7,6 +7,7 @@ import { getLanguage, setLanguage, applyLanguage, localeOptions, i18n } from './
 import { createDataService } from './data.js';
 import { createGuestStore } from './demo-store.js';
 import { connectTestnetWallet, sendTestnetPayment } from './wallet.js';
+import { createVirtualCardService, isVirtualCardId, formatVirtualCardId, virtualCardPayUrl } from './virtual-card.js';
 import { requestTestnetFunding, waitForTestnetAccount } from './funding.js';
 import { parseTestnetPaymentUri } from './qr.js';
 import {
@@ -19,6 +20,7 @@ const app = document.querySelector('#app');
 const toastNode = document.querySelector('#toast');
 const auth = createAuthService(window.AYNQORA_CONFIG || {}, window.supabase);
 const database = createDataService(auth);
+const cards = createVirtualCardService(auth);
 const guestStore = createGuestStore();
 const activeStore = () => state.demo ? guestStore : database;
 const canUseTools = () => state.demo || Boolean(state.user);
@@ -33,6 +35,7 @@ const NAV = [
   ['transactions','Movimientos','activity'],
   ['wallet','Billetera','wallet'],
   ['business','Comercio','store'],
+  ['card','Tarjeta virtual','card'],
 ];
 const state = {
   route:'', demo:false, menu:false, activeRequest:null, account:'',
@@ -42,6 +45,8 @@ const state = {
   user:null, authStatus:auth.available?'checking':(auth.configured?'unavailable':'unconfigured'),
   authBusy:false, authError:'', authInfo:'', returnTo:'overview', recovering:false,
   fundingBusy:false, fundingMessage:'', fundingError:'',
+  virtualCard:null,cardLoading:false,cardIssueBusy:false,cardError:'',
+  cardResolveId:'',cardResolveBusy:false,cardResolveError:'',resolvedCard:null,
 };
 let toastTimer;
 let lastFocused = null;
@@ -52,10 +57,59 @@ function notify(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastNode.classList.remove('show'), 3600);
 }
+
+async function loadVirtualCard(user) {
+  try {
+    const card = await cards.getCard(user.id);
+    if(state.user?.id===user.id && !state.demo) {state.virtualCard=card;state.cardError='';}
+  } catch(err) {
+    if(state.user?.id===user.id && !state.demo) state.cardError=err?.message||'No se pudo cargar tu tarjeta.';
+  } finally {
+    if(state.user?.id===user.id && !state.demo) {state.cardLoading=false;render();}
+  }
+}
+async function issueVirtualCard() {
+  if(!state.user || state.demo || state.cardLoading || state.cardIssueBusy || state.virtualCard || !isPublicKey(state.account))return;
+  const userId=state.user.id,address=state.account;
+  if(!confirm('La tarjeta será única para esta cuenta y quedará vinculada permanentemente a la dirección Stellar seleccionada. ¿Quieres emitirla?'))return;
+  state.cardIssueBusy=true;state.cardError='';render();
+  try {
+    const card=await cards.issueCard(userId,address);
+    if(state.user?.id===userId && !state.demo) {
+      state.virtualCard=card;
+      notify('Tu tarjeta virtual está lista. Puedes compartir su identificador público.');
+    }
+  }catch(err){
+    if(state.user?.id===userId && !state.demo)state.cardError=err?.message||'No se pudo emitir la tarjeta.';
+  }finally {state.cardIssueBusy=false;render();}
+}
+async function loadPublicCardLink() {
+  const hash=String(location.hash||'');
+  if(!hash.startsWith('#/pay/')) return;
+  const id=hash.slice(6).split('?')[0].toUpperCase();
+  state.cardResolveId=id;state.cardResolveBusy=false;state.cardResolveError='';state.resolvedCard=null;
+  if(!isVirtualCardId(id)) {
+    state.cardResolveError='Este número AYNQORA no es válido.';
+    render();return;
+  }
+  state.cardResolveBusy=true;render();
+  try {
+    const result=await cards.resolveCard(id);
+    if(state.cardResolveId===id && String(location.hash||'').startsWith('#/pay/')) {
+      state.resolvedCard=result;
+      if(!result)state.cardResolveError='No existe una tarjeta con ese identificador.';
+    }
+  }catch(err){
+    if(state.cardResolveId===id)state.cardResolveError=err?.message||'No se pudo consultar la tarjeta.';
+  }finally {
+    if(state.cardResolveId===id) {state.cardResolveBusy=false;render();}
+  }
+}
 async function loadUserData() {
   const currentUser=state.user;
   if (!currentUser) return;
-  state.dataLoading=true;render();
+  state.dataLoading=true;state.cardLoading=true;state.cardError='';render();
+  void loadVirtualCard(currentUser);
   try {
     const [wallet, requests, business] = await Promise.all([
       database.getWallet(currentUser.id),database.getRequests(currentUser.id),database.getBusiness(currentUser.id),
@@ -73,6 +127,7 @@ function forgetUserData() {
   state.account = ''; state.requests = []; state.snapshot = null;
   state.error = ''; state.sendUri = ''; state.activeRequest = null; state.business=null; state.sendConfirmed=null;
   state.fundingBusy=false;state.fundingMessage='';state.fundingError='';
+  state.virtualCard=null;state.cardLoading=false;state.cardIssueBusy=false;state.cardError='';
 }
 function assignUser(user) {
   if (user && state.user?.id === user.id) { state.authStatus='authenticated'; return; }
@@ -260,6 +315,7 @@ function sendPage() {
   ${statusNote()}
   <div class="card form-panel narrow"><div class="card-head"><h3>Datos de la transferencia</h3><span class="tag gold">Stellar Testnet</span></div>
     <p class="tiny" style="margin-bottom:18px">Billetera remitente: ${state.account?e(shorten(state.account,14,12)):'no vinculada'}. Solo se permiten cuentas de destino activas en Testnet.</p>
+    <div class="field ayn-card-lookup"><label for="send-card-id">Número de tarjeta AYNQORA (opcional)</label><div class="ayn-card-lookup-row"><input id="send-card-id" placeholder="AYN-..." maxlength="24" autocomplete="off" spellcheck="false" /><button type="button" class="btn btn-outline" data-action="resolve-send-card">Buscar destinatario</button></div><small>También puedes pagar utilizando el identificador público de otra persona, sin solicitar su código secreto.</small></div>
     <form id="send-form">
       <div class="field"><label for="send-dest">Destinatario (G...)</label><input id="send-dest" name="destination" value="${e(state.sendDestination||'')}" placeholder="G..." maxlength="56" required autocomplete="off" /></div>
       <div class="form-grid"><div class="field"><label for="send-amount">Monto en XLM de Testnet</label><input id="send-amount" name="amount" value="${e(state.sendAmount||'')}" inputmode="decimal" placeholder="1.00" required /></div><div class="field"><label for="send-memo">Memo opcional</label><input id="send-memo" name="memo" value="${e(state.sendMemo||'')}" maxlength="28" /></div></div>
@@ -311,6 +367,65 @@ function fundingPanel() {
     ${state.fundingError ? `<p class="funding-feedback funding-error" role="alert">${icon('info',17)} ${e(state.fundingError)}</p>` : ''}
     <p class="tiny funding-footnote">Para recibir XLM de otra cuenta, comparte tu dirección pública G... Nunca introduzcas claves secretas ni frases de recuperación.</p>
   </section>`;
+}
+
+function virtualCardPage() {
+  const card=state.virtualCard;
+  const shareUrl=card?virtualCardPayUrl(card.public_id,location.origin):'';
+  return `${pageHeader('AYNQORA ID','Tarjeta virtual','Tu identidad pública para recibir pagos sin compartir una dirección Stellar extensa.')}
+    ${statusNote()}
+    <section class="ayn-card-grid">
+      <div class="card panel ayn-card-panel">
+        <span class="eyebrow">UNA TARJETA POR USUARIO</span>
+        <h2>${card?'Tu tarjeta está lista':'Una identidad. Una sola tarjeta.'}</h2>
+        <p class="tiny">Tu AYNQORA ID identifica una dirección pública Stellar Testnet. Puedes compartirlo o recibir pagos por su QR. Nunca contiene claves secretas ni sirve para retirar fondos sin la firma de la billetera.</p>
+        ${state.demo?`<div class="notice">${icon('info',18)} Inicia sesión para obtener una tarjeta virtual permanente.</div><a class="btn btn-primary" href="#/login">Iniciar sesión</a>`
+          :state.cardLoading?`<div class="notice"><span class="loader"></span> Consultando la tarjeta de tu cuenta...</div>`
+          :card?`<div class="notice">${icon('check',18)} Esta tarjeta ya fue emitida. El identificador es permanente y el botón de emisión no vuelve a estar disponible.</div>
+              <div class="ayn-card-actions"><button class="btn btn-outline" data-action="copy" data-copy="${e(card.public_id)}">${icon('copy',17)} Copiar número</button><button class="btn btn-outline" data-action="copy" data-copy="${e(shareUrl)}">${icon('link',17)} Copiar enlace de pago</button></div>
+              <div class="ayn-card-linked"><span>Destino de los pagos</span><code>${e(card.wallet_address)}</code></div>
+              <p class="tiny">La dirección se fijó al emitir la tarjeta. Si cambias de billetera en el panel, esta tarjeta seguirá recibiendo en su dirección original.</p>`
+          :!state.account?`<div class="notice warning">${icon('info',18)} Antes de emitirla debes vincular tu dirección pública Stellar Testnet.</div><a href="#/app/wallet" class="btn btn-primary">Vincular billetera</a>`
+          :`<div class="notice warning">${icon('info',18)} Emite la tarjeta solo para una dirección que controles. Vincularla no demuestra por sí solo su propiedad. El número y el destino quedarán fijos tras la emisión.</div>
+             <div class="ayn-card-linked"><span>Dirección que quedará asociada</span><code>${e(state.account)}</code></div>
+             <button class="btn btn-primary ayn-issue-button" type="button" data-action="issue-virtual-card" ${state.cardIssueBusy?'disabled':''}>${state.cardIssueBusy?'<span class="loader"></span>':icon('card',19)} ${state.cardIssueBusy?'Emitiendo tarjeta...':'OBTENER TARJETA VIRTUAL'}</button>`}
+        ${state.cardError?`<div class="notice error" role="alert">${icon('info',18)} ${e(state.cardError)}</div>`:''}
+        <p class="tiny ayn-card-disclaimer">AYNQORA Card no es una tarjeta bancaria. Los pagos de esta versión son únicamente de Stellar Testnet, sin valor monetario. El código secreto adicional todavía no está habilitado; los pagos requieren firma en Varial.</p>
+      </div>
+      <div class="ayn-card-display">
+        <div class="ayn-card-visual ${card?'issued':'not-issued'}">
+          <div class="ayn-card-visual-head"><span class="ayn-card-wordmark">${icon('shield',26)} AYNQORA</span><span class="ayn-card-network">TESTNET</span></div>
+          <div class="ayn-card-visual-mid"><span>IDENTIFICADOR DE PAGO</span><strong>${card?e(formatVirtualCardId(card.public_id)):'AYN  ••••  ••••  ••••  ••••  ••••'}</strong></div>
+          <div class="ayn-card-visual-bottom"><div><span>TITULAR</span><strong>${e(state.user?.email?state.user.email.split('@')[0].slice(0,22):'AYNQORA')}</strong></div><div><span>RED</span><strong>Stellar Testnet</strong></div></div>
+          <div class="ayn-card-visual-decoration" aria-hidden="true"></div>
+        </div>
+        ${card?`<div class="card panel ayn-qr-panel"><div class="ayn-qr-frame" id="ayn-virtual-card-qr" aria-label="Código QR de la tarjeta virtual"></div><div><strong>Comparte tu tarjeta</strong><p class="tiny">Este QR abre el pago por AYNQORA ID. El destinatario no necesita compartir ningún código secreto.</p><a class="text-link" href="${e(shareUrl)}">Ver enlace de cobro ${icon('arrow',16)}</a></div></div>`:`<p class="tiny ayn-card-hint">La tarjeta aparecerá aquí después de emitirla y seguirá disponible al iniciar sesión de nuevo.</p>`}
+      </div>
+    </section>`;
+}
+function publicCardPaymentPage() {
+  const id=String(location.hash||'').slice(6).split('?')[0].toUpperCase();
+  const card=state.cardResolveId===id?state.resolvedCard:null;
+  return `${pageHeader('Pagar con AYNQORA','Tarjeta virtual','Introduce un monto y autoriza el pago desde tu billetera Stellar Testnet.')}
+    <div class="card panel ayn-pay-panel">
+      <span class="tag">Stellar Testnet</span><h2>${e(formatVirtualCardId(id)||'Identificador AYNQORA')}</h2>
+      ${state.cardResolveBusy?'<div class="notice"><span class="loader"></span> Consultando el destinatario...</div>':''}
+      ${state.cardResolveError?`<div class="notice error" role="alert">${icon('info',18)} ${e(state.cardResolveError)}</div>`:''}
+      ${card?`<div class="ayn-card-linked"><span>Dirección Stellar que recibirá el pago</span><code>${e(card.wallet_address)}</code></div>
+        <form id="card-payment-form"><div class="field"><label for="card-pay-amount">Monto en XLM de Testnet</label><input type="text" id="card-pay-amount" name="amount" required inputmode="decimal" placeholder="Ej. 5.00" autocomplete="off" /></div>
+        <button type="submit" class="btn btn-primary">${icon('send',18)} Preparar transferencia</button></form>
+        <p class="tiny">Antes de enviar, verifica la dirección de destino y firma la operación en tu billetera. AYNQORA nunca necesita tu clave privada.</p>`:''}
+    </div>`;
+}
+function drawVirtualCardQr() {
+  if(!state.virtualCard||state.route!=='card')return;
+  const element=document.querySelector('#ayn-virtual-card-qr');
+  if(!element)return;
+  if(typeof window.QRCode!=='function'){element.textContent='QR no disponible; utiliza el enlace de pago.';return;}
+  try {
+    element.replaceChildren();
+    new window.QRCode(element,{text:virtualCardPayUrl(state.virtualCard.public_id,location.origin),width:172,height:172,colorDark:'#102d43',colorLight:'#ffffff',correctLevel:window.QRCode.CorrectLevel?.M});
+  }catch{element.textContent='QR no disponible; utiliza el enlace de pago.';}
 }
 function walletPage() {
   const balances=state.snapshot?.balances||[];
@@ -380,7 +495,7 @@ function drawQr() {
 }
 function render() {
   state.route=route();
-  const views={landing,overview,requests,send:sendPage,scan:scanPage,transactions,wallet:walletPage,business:businessPage,
+  const views={landing,overview,requests,send:sendPage,scan:scanPage,transactions,wallet:walletPage,business:businessPage,card:virtualCardPage,'pay-card':publicCardPaymentPage,
     login:()=>authPage('login'),register:()=>authPage('register'),forgot:()=>authPage('forgot'),reset:()=>authPage('reset'),
     'auth-loading':authLoading};
   const currentPage=(views[state.route]||landing)();
@@ -393,6 +508,7 @@ function render() {
   if (state.activeRequest && !isAuth && !isPublic) {drawQr();document.querySelector('#request-modal')?.focus();}
   if (state.menu) document.querySelector('.drawer .nav-link')?.focus();
   applyLanguage(app,state.locale);
+  drawVirtualCardQr();
 }
 async function loadGuestData() {
   if(!state.demo)return;
@@ -567,6 +683,16 @@ document.addEventListener('click',async event => {
   if (action==='refresh') {await refreshAccount();return;}
   if (action==='wallet-connect') {await connectWallet();return;}
   if (action==='fund-testnet') {await fundTestnetAccount();return;}
+  if (action==='issue-virtual-card') {await issueVirtualCard();return;}
+  if (action==='resolve-send-card') {
+    const id=String(document.querySelector('#send-card-id')?.value||'').trim().toUpperCase();
+    try {
+      const card=await cards.resolveCard(id);
+      if(!card)throw new Error('No existe una tarjeta con ese identificador.');
+      state.sendDestination=card.wallet_address;state.sendUri='';render();notify('Destinatario encontrado. Verifica la dirección y el monto antes de firmar.');
+    }catch(err){notify(err?.message||'No se pudo encontrar la tarjeta.');}
+    return;
+  }
   if (action==='verify') {await checkRequest(button.dataset.id);return;}
   if (action==='sign-transfer') {
     if(!canUseTools()||state.sending||!state.sendUri||!state.account)return;
@@ -594,7 +720,7 @@ document.addEventListener('keydown',event => {
 });
 document.addEventListener('submit',async event => {
   const form=event.target;
-  const privateForms=['address-form','create-form','send-form','business-form','qr-import-form','mainnet-lookup-form'];
+  const privateForms=['address-form','create-form','send-form','business-form','qr-import-form','mainnet-lookup-form','card-payment-form'];
   const authForms=['login-form','register-form','forgot-form','reset-form'];
   if (![...privateForms,...authForms].includes(form.id)) return;
   event.preventDefault();
@@ -642,6 +768,15 @@ document.addEventListener('submit',async event => {
     try {state.publicSnapshot=await fetchMainnetAccountSnapshot(addr);}
     catch(err){state.publicError=err.message||'No se pudo consultar Mainnet.';}
     finally {state.publicLoading=false;render();}
+    return;
+  }
+  if(form.id==='card-payment-form') {
+    const card=state.resolvedCard;
+    if(!card || card.public_id!==state.cardResolveId){notify('No se pudo verificar el destinatario.');return;}
+    const amount=cleanAmount(data.get('amount'));
+    if(!amount){notify('Indica un importe válido.');return;}
+    state.sendDestination=card.wallet_address;state.sendAmount=amount;state.sendMemo='';state.sendUri='';
+    location.hash=state.user?'#/app/send':'#/explore/send';
     return;
   }
   if(form.id==='address-form') {
@@ -706,6 +841,7 @@ window.addEventListener('hashchange',()=>{
   render();
   if(state.demo&&!wasExplorar)void loadGuestData();
   if(!state.demo&&wasExplorar&&state.user)void loadUserData();
+  if(location.hash.startsWith('#/pay/'))void loadPublicCardLink();
   window.scrollTo(0,0);
 });
 if (auth.available) {
@@ -720,4 +856,5 @@ if (auth.available) {
 }
 render();
 if(state.demo)void loadGuestData();
+if(location.hash.startsWith('#/pay/'))void loadPublicCardLink();
 if (auth.available) void synchronizeIdentity();
