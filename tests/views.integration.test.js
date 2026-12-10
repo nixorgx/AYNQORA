@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+function createDocument() {
+  const app={innerHTML:''};
+  const toast={textContent:'',classList:{add(){},remove(){}}};
+  const listeners={};
+  const doc={
+    activeElement:{isConnected:false},
+    body:{classList:{toggle(){}}},
+    querySelector(selector){return selector==='#app'?app:selector==='#toast'?toast:null;},
+    addEventListener(type,handler){listeners[type]=handler;},
+  };
+  return {doc,app,listeners};
+}
+
+// Use separate Node test contexts per scenario by importing the SPA with a unique URL.
+test('public landing renders normally and a direct private URL displays login',async()=>{
+  const {doc,app,listeners}=createDocument();
+  globalThis.document=doc;
+  globalThis.location={hash:'#/',origin:'http://127.0.0.1',pathname:'/'};
+  globalThis.window={AYNQORA_CONFIG:{},location:globalThis.location,scrollTo(){},addEventListener(type,cb){listeners[type]=cb;}};
+  globalThis.localStorage={getItem(){return null;},setItem(){},removeItem(){}};
+  await import(`../src/app.js?unauth=${Date.now()}`);
+  assert.match(app.innerHTML,/Tus pagos,/);
+  assert.match(app.innerHTML,/Qué puedes hacer/);
+  assert.doesNotMatch(app.innerHTML,/name="password"/);
+  globalThis.location.hash='#/app/requests';
+  listeners.hashchange();
+  assert.match(app.innerHTML,/Bienvenido de nuevo/);
+  assert.doesNotMatch(app.innerHTML,/Nueva solicitud/);
+  assert.match(app.innerHTML,/El acceso aún no está habilitado/);
+});
+
+test('valid user unlocks private routes while preserving public landing',async()=>{
+  const {doc,app,listeners}=createDocument();
+  const user={id:'account-1',email:'test-user@example.com'};
+  globalThis.document=doc;
+  globalThis.location={hash:'#/app/overview',origin:'http://127.0.0.1',pathname:'/'};
+  globalThis.window={
+    AYNQORA_CONFIG:{supabaseUrl:'https://example-project.supabase.co',supabasePublishableKey:'sb_publishable_abcdefghijklmnopqrstuvwxyz'},
+    supabase:{createClient(){return {auth:{
+      async getUser(){return {data:{user},error:null};},
+      onAuthStateChange(){return {data:{subscription:{unsubscribe(){}}}};},
+    }};}},
+    location:globalThis.location,
+    scrollTo(){},
+    addEventListener(type,callback){listeners[type]=callback;},
+  };
+  globalThis.localStorage={getItem(){return null;},setItem(){},removeItem(){}};
+  await import(`../src/app.js?auth=${Date.now()}`);
+  await new Promise(resolve=>setTimeout(resolve,20));
+  assert.match(app.innerHTML,/Resumen financiero|Hola, test/);
+  assert.match(app.innerHTML,/Cobrar/);
+  globalThis.location.hash='#/app/wallet';
+  listeners.hashchange();
+  assert.match(app.innerHTML,/Tu cuenta en Stellar/);
+  globalThis.location.hash='#/';
+  listeners.hashchange();
+  assert.match(app.innerHTML,/Tus pagos,/);
+});

@@ -350,3 +350,7 @@ small,.small {font-size:.8rem;}
   .auth-aside h2 {font-size:1.6rem;}
   .auth-card {padding:25px 18px;}
 }
+
+@media(max-width:450px) {
+  .header-actions > .btn-outline {display:none;}
+}

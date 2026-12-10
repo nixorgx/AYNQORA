@@ -100,7 +100,7 @@ function drawer() {
   </aside>`;
 }
 function footer() {
-  return `<footer class="footer"><div class="container footer-inner"><a class="logo-link" href="#/">${logo()}</a><p>AYNQORA v0.1 &middot; Stellar Testnet &middot; Prototipo funcional</p><a href="https://developers.stellar.org/" target="_blank" rel="noopener noreferrer">Documentacion Stellar ${icon('external',14)}</a></div></footer>`;
+  return `<footer class="footer"><div class="container footer-inner"><a class="logo-link" href="#/">${logo()}</a><p>AYNQORA v0.2 &middot; Stellar Testnet &middot; Prototipo funcional</p><a href="https://developers.stellar.org/" target="_blank" rel="noopener noreferrer">Documentacion Stellar ${icon('external',14)}</a></div></footer>`;
 }
 function landing() {
   return `<main class="main public-main">
