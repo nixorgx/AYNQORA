@@ -41,6 +41,13 @@ const entries=[
 ['Demasiados intentos de verificacion. Espera unos minutos.','Too many verification attempts. Wait a few minutes.','Muitas tentativas de verificação. Aguarde alguns minutos.','Trop de tentatives de vérification. Patientez quelques minutes.'],
 ['Vincula esta direccion a tu cuenta antes de verificarla.','Link this address to your account before verifying it.','Vincule este endereço à sua conta antes de verificá-lo.','Associez cette adresse à votre compte avant de la vérifier.'],
 
+['Cuenta que autorizas','Account you are authorizing','Conta que você autoriza','Compte que vous autorisez'],
+['Sitio','Site','Site','Site'],
+['Dirección','Address','Endereço','Adresse'],
+['Comprueba en tu billetera que el mensaje muestra esta misma cuenta y este sitio antes de firmar. Si no coinciden, cancela.','Check in your wallet that the message shows this same account and site before signing. If they differ, cancel.','Confira na carteira se a mensagem mostra esta mesma conta e este site antes de assinar. Se não coincidirem, cancele.','Vérifiez dans votre portefeuille que le message affiche ce même compte et ce site avant de signer. Sinon, annulez.'],
+['El desafío pertenece a otro dominio. No lo firmes.','The challenge belongs to another domain. Do not sign it.','O desafio pertence a outro domínio. Não assine.','Le défi appartient à un autre domaine. Ne le signez pas.'],
+['El desafío no corresponde a esta dirección.','The challenge does not match this address.','O desafio não corresponde a este endereço.','Le défi ne correspond pas à cette adresse.'],
+['Esta direccion ya esta verificada en otra cuenta.','This address is already verified by another account.','Este endereço já está verificado em outra conta.','Cette adresse est déjà vérifiée par un autre compte.'],
 ['Inicio','Home','Início','Accueil'],
 ['Resumen','Overview','Resumo','Vue d’ensemble'],
 ['Resumen financiero','Financial overview','Resumo financeiro','Vue financière'],

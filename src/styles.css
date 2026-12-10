@@ -589,3 +589,12 @@ html, body, #app { max-width:100%; }
   .funding-actions .btn {width:100%;white-space:normal;}
   .funding-actions .tag {justify-content:center;}
 }
+
+.ownership-panel {margin-top:18px;display:grid;gap:13px;border:1px solid #cfe7e1;}
+.ownership-summary {display:grid;gap:8px;margin:0;padding:13px 15px;border-radius:12px;border:1px solid var(--line);background:var(--canvas);}
+.ownership-summary div {display:grid;grid-template-columns:minmax(120px,auto) minmax(0,1fr);gap:10px;align-items:baseline;}
+.ownership-summary dt {color:var(--muted);font-size:.78rem;}
+.ownership-summary dd {margin:0;color:var(--ink);font-weight:600;font-size:.88rem;overflow-wrap:anywhere;}
+@media (max-width:610px) {
+  .ownership-summary div {grid-template-columns:minmax(0,1fr);gap:2px;}
+}

@@ -335,6 +335,12 @@ function ownershipPanel() {
     ${state.walletVerified
       ? `<p class="tiny">Demostraste que controlas esta dirección. Ya puedes crear solicitudes de cobro y solicitar fondos de prueba.</p>`
       : `<p class="tiny">Firma un mensaje con tu billetera para demostrar que esta dirección es tuya. La firma no autoriza pagos ni mueve fondos.</p>
+        <dl class="ownership-summary">
+          <div><dt>Cuenta que autorizas</dt><dd>${e(state.user.email||state.user.id)}</dd></div>
+          <div><dt>Sitio</dt><dd>${e(globalThis.location?.host||'')}</dd></div>
+          <div><dt>Dirección</dt><dd>${e(shorten(state.account,9,7))}</dd></div>
+        </dl>
+        <p class="tiny">Comprueba en tu billetera que el mensaje muestra esta misma cuenta y este sitio antes de firmar. Si no coinciden, cancela.</p>
         <div class="form-buttons"><button class="btn btn-primary" type="button" data-action="verify-ownership" ${state.ownershipBusy?'disabled':''}>${state.ownershipBusy?'<span class="loader"></span>':icon('shield',17)} ${state.ownershipBusy?'Esperando firma...':'Verificar propiedad'}</button></div>`}
     ${state.ownershipMessage?`<p class="funding-feedback" role="status">${icon('check',17)} ${e(state.ownershipMessage)}</p>`:''}
     ${state.ownershipError?`<p class="funding-feedback funding-error" role="alert">${icon('info',17)} ${e(state.ownershipError)}</p>`:''}
@@ -478,7 +484,7 @@ async function verifyWalletOwnership() {
   state.ownershipBusy=true;state.ownershipMessage='';state.ownershipError='';render();
   try {
     const token=await currentAccessToken();
-    await proveWalletOwnership({address,token});
+    await proveWalletOwnership({address,token,expectedDomain:globalThis.location?.host||''});
     if(state.account!==address || state.user?.id!==userId) return;
     state.walletVerified=true;
     state.ownershipMessage='Propiedad verificada. Esta billetera ya puede recibir cobros.';
