@@ -1,9 +1,22 @@
 
 import { isPublicKey, cleanAmount, makePaymentUri, makeMemo } from './utils.js';
 
+// PostgREST returns numeric(20,7) as a JSON number (float, may print as "1e-7").
+// Request the exact decimal text with a cast and normalize it for display/URIs.
+export const REQUEST_COLUMNS='*,amount_text:amount::text';
+const DECIMAL_TEXT=/^\d+(?:\.\d+)?$/;
+function trimDecimal(text) {
+  return text.includes('.') ? text.replace(/0+$/,'').replace(/\.$/,'') : text;
+}
+export function amountFromRow(row) {
+  if(typeof row.amount_text==='string' && DECIMAL_TEXT.test(row.amount_text)) return trimDecimal(row.amount_text);
+  if(typeof row.amount==='string' && DECIMAL_TEXT.test(row.amount)) return trimDecimal(row.amount);
+  if(typeof row.amount==='number' && Number.isFinite(row.amount) && row.amount>0) return trimDecimal(row.amount.toFixed(7));
+  return String(row.amount ?? '');
+}
 export function fromRequestRow(row) {
   return {
-    id:row.id, address:row.wallet_address,amount:String(row.amount),assetCode:row.asset_code,
+    id:row.id, address:row.wallet_address,amount:amountFromRow(row),assetCode:row.asset_code,
     assetIssuer:row.asset_issuer || '',concept:row.concept || '',memo:row.memo,
     createdAt:row.created_at,expiresAt:row.expires_at,status:row.status,
     hash:row.transaction_hash||'',confirmedAt:row.confirmed_at||'',
@@ -30,7 +43,7 @@ export function createDataService(auth) {
       const c=requireClient();return check(await c.from('ayn_wallets').delete().eq('user_id',userId).eq('public_key',address));
     },
     async getRequests(userId) {
-      const c=requireClient();const rows=check(await c.from('ayn_payment_requests').select('*').eq('user_id',userId).order('created_at',{ascending:false}).limit(200));
+      const c=requireClient();const rows=check(await c.from('ayn_payment_requests').select(REQUEST_COLUMNS).eq('user_id',userId).order('created_at',{ascending:false}).limit(200));
       return rows.map(fromRequestRow);
     },
     async createRequest(userId,{id,address,amount,assetCode,assetIssuer='',concept=''}) {
@@ -42,7 +55,7 @@ export function createDataService(auth) {
       const row=check(await c.from('ayn_payment_requests').insert({
         id,user_id:userId,wallet_address:address,amount:clean,asset_code:assetCode,
         asset_issuer:assetIssuer,memo,concept:concept.slice(0,90),network:'testnet',status:'pending',
-      }).select('*').single());
+      }).select(REQUEST_COLUMNS).single());
       return fromRequestRow(row);
     },
     async verifyRequest(id,hash) {
