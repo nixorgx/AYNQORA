@@ -484,6 +484,26 @@ function drawReceiveQr() {
   }catch {element.textContent='QR temporalmente no disponible. Usa Copiar enlace.';}
 }
 
+
+function cardThemePicker() {
+  const current=normalizeCardTheme(state.cardTheme);
+  const saved=Boolean(state.virtualCard);
+  return `<section class="card panel ayn-theme-section" aria-label="Selector de diseños de tarjeta virtual">
+    <div class="ayn-theme-top"><div><span class="kicker">Personaliza tu tarjeta</span><h3>Elige tu diseño</h3><p class="tiny">Seis estilos, una misma identidad. Cambiar la apariencia no modifica tu número AYNQORA, tu dirección Stellar ni tu QR.</p></div><span class="tag">${state.cardThemeBusy?'Guardando...':saved?'Diseño vinculado a tu cuenta':'Vista previa'}</span></div>
+    <div class="ayn-theme-gallery" role="group" aria-label="Diseños disponibles">
+      ${CARD_THEMES.map(theme=>`<button type="button" class="ayn-theme-option ${theme.id===current?'selected':''}" data-action="choose-card-theme" data-theme="${theme.id}" aria-pressed="${theme.id===current}" aria-label="${e(theme.name)}. ${e(theme.description)}" ${state.cardThemeBusy||state.cardLoading?'disabled':''}>
+        <span class="ayn-card-visual ayn-card-thumbnail theme-${theme.id}" aria-hidden="true">
+          <span class="ayn-theme-thumb-top"><span class="ayn-theme-thumb-brand"><img src="./assets/aynqora-original-mark.png" width="22" height="22" alt="" /> AYNQORA</span><span class="ayn-theme-thumb-network">TESTNET</span></span>
+          <span class="ayn-theme-thumb-curve" aria-hidden="true"></span>
+          <span class="ayn-theme-thumb-bottom">VIRTUAL CARD <span>AYNQORA ID</span></span>
+        </span>
+        <span class="ayn-theme-info"><strong>${e(theme.name)}</strong><span>${e(theme.description)}</span></span>
+        <span class="ayn-theme-check" aria-hidden="true">${icon('check',15)}</span>
+      </button>`).join('')}
+    </div>
+    <p class="tiny ayn-theme-note">${state.demo?'Explora los diseños. Inicia sesión para guardar tu elección.':saved?'Tu diseño elegido se guarda en Supabase y se mostrará al volver a entrar.':'El diseño seleccionado se guardará al obtener tu tarjeta virtual.'}</p>
+  </section>`;
+}
 function virtualCardPage() {
   const card=state.virtualCard;
   const shareUrl=card?virtualCardPayUrl(card.public_id,location.origin):'';
@@ -508,7 +528,7 @@ function virtualCardPage() {
         <p class="tiny ayn-card-disclaimer">AYNQORA Card no es una tarjeta bancaria. Los pagos de esta versión son únicamente de Stellar Testnet, sin valor monetario. El código secreto adicional todavía no está habilitado; los pagos requieren firma en Varial.</p>
       </div>
       <div class="ayn-card-display">
-        <div class="ayn-card-visual ${card?'issued':'not-issued'}">
+        <div class="ayn-card-visual theme-${normalizeCardTheme(state.cardTheme)} ${card?'issued':'not-issued'}">
           <div class="ayn-card-visual-head"><span class="ayn-card-wordmark"><img class="ayn-card-brand-mark" src="./assets/aynqora-original-mark.png" width="42" height="40" alt="" /> AYNQORA</span><span class="ayn-card-network">TESTNET</span></div>
           <div class="ayn-card-visual-mid"><span>IDENTIFICADOR DE PAGO</span><strong>${card?e(formatVirtualCardId(card.public_id)):'AYN  ••••  ••••  ••••  ••••  ••••'}</strong></div>
           <div class="ayn-card-visual-bottom"><div><span>TITULAR</span><strong>${e(state.user?.email?state.user.email.split('@')[0].slice(0,22):'AYNQORA')}</strong></div><div><span>RED</span><strong>Stellar Testnet</strong></div></div>
@@ -516,7 +536,8 @@ function virtualCardPage() {
         </div>
         ${card?`<div class="card panel ayn-qr-panel"><div class="ayn-qr-frame" id="ayn-virtual-card-qr" aria-label="Código QR de la tarjeta virtual"></div><div><strong>Comparte tu tarjeta</strong><p class="tiny">Este QR abre el pago por AYNQORA ID. El destinatario no necesita compartir ningún código secreto.</p><a class="text-link" href="${e(shareUrl)}">Ver enlace de cobro ${icon('arrow',16)}</a></div></div>`:`<p class="tiny ayn-card-hint">La tarjeta aparecerá aquí después de emitirla y seguirá disponible al iniciar sesión de nuevo.</p>`}
       </div>
-    </section>`;
+    </section>
+    ${cardThemePicker()}`;
 }
 function publicCardPaymentPage() {
   const id=String(location.hash||'').slice(6).split('?')[0].toUpperCase();
