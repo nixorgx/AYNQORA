@@ -1,5 +1,5 @@
 
-import { isPublicKey, cleanAmount, makePaymentUri, makeMemo } from './utils.js';
+import { isPublicKey, cleanAmount, makePaymentUri, makeMemo, assertSupportedAsset } from './utils.js';
 
 // PostgREST returns numeric(20,7) as a JSON number (float, may print as "1e-7").
 // Request the exact decimal text with a cast and normalize it for display/URIs.
@@ -60,6 +60,7 @@ export function createDataService(auth) {
     async createRequest(userId,{id,address,amount,assetCode,assetIssuer='',concept=''}) {
       const clean=cleanAmount(amount);
       if(!isPublicKey(address)||!clean) throw new Error('Dirección o monto inválidos.');
+      assertSupportedAsset(assetCode,assetIssuer);
       const memo=makeMemo(id);
       makePaymentUri({address,amount:clean,assetCode,assetIssuer,memo});
       const c=requireClient();

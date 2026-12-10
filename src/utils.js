@@ -4,6 +4,33 @@ export const PASS_PHRASE = 'Test SDF Network ; September 2015';
 export const EXPLORER_ROOT = 'https://stellar.expert/explorer/testnet';
 export const HORIZON_ROOT = 'https://horizon-testnet.stellar.org';
 
+export const USDC_CODE = 'USDC';
+// Circle's USDC issuer on Stellar Testnet, from https://developers.circle.com/stablecoins/usdc-contract-addresses
+// ("Stellar Testnet"). Testnet can be reset, so build-time USDC_ISSUER overrides it via window.AYNQORA_CONFIG.usdcIssuer.
+export const USDC_TESTNET_ISSUER = 'GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5';
+
+export function getUsdcIssuer(config = globalThis.AYNQORA_CONFIG) {
+  const override = config?.usdcIssuer;
+  const issuer = String(override == null || override === '' ? USDC_TESTNET_ISSUER : override).trim();
+  if (!isPublicKey(issuer)) throw new Error('El emisor de USDC no est\u00e1 configurado o no es v\u00e1lido. Define USDC_ISSUER al compilar.');
+  return issuer;
+}
+
+// XLM (native) or USDC from the configured issuer; every other asset or issuer is rejected.
+export function assertSupportedAsset(assetCode = 'XLM', assetIssuer = '', config) {
+  if (assetCode === 'XLM') {
+    if (assetIssuer) throw new Error('Emisor inesperado para XLM.');
+    return;
+  }
+  if (assetCode !== USDC_CODE) throw new Error('Solo se admiten XLM y USDC de Stellar Testnet.');
+  if (assetIssuer !== getUsdcIssuer(config)) throw new Error('El emisor del USDC no coincide con el emisor oficial de Testnet.');
+}
+
+// Matches a Horizon payment operation against an expected asset (strict for XLM: must be native).
+export function paymentMatchesAsset(op, assetCode, assetIssuer) {
+  if (assetCode === 'XLM') return op.asset_type === 'native';
+  return op.asset_type !== 'native' && op.asset_code === assetCode && op.asset_issuer === assetIssuer;
+}
 
 
 export function isPublicKey(value) {
