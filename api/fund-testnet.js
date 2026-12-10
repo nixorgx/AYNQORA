@@ -67,16 +67,18 @@ export default async function handler(req, res) {
     }
 
     const query = new URL(supabaseUrl + '/rest/v1/ayn_wallets');
-    query.searchParams.set('select', 'id');
+    query.searchParams.set('select', 'id,verified_at');
     query.searchParams.set('user_id', 'eq.' + user.id);
     query.searchParams.set('public_key', 'eq.' + address);
     query.searchParams.set('network', 'eq.testnet');
+    query.searchParams.set('verified_at', 'not.is.null');
     query.searchParams.set('limit', '1');
     const walletsResponse = await checkedFetch(query.toString(), { headers });
     if (!walletsResponse.ok) return reply(res, 502, { message: 'No se pudo comprobar la billetera vinculada.' });
     const wallets = await walletsResponse.json();
-    if (!Array.isArray(wallets) || wallets.length === 0) {
-      return reply(res, 403, { message: 'Vincula esta direccion a tu cuenta de AYNQORA antes de solicitar fondos.' });
+    // Only wallets whose ownership was proven via /api/verify-wallet can be funded (anti-abuse).
+    if (!Array.isArray(wallets) || wallets.length === 0 || !wallets[0]?.verified_at) {
+      return reply(res, 403, { message: 'Verifica la propiedad de esta billetera antes de solicitar fondos.' });
     }
 
     const accountUrl = STELLAR_TESTNET + '/accounts/' + encodeURIComponent(address);
