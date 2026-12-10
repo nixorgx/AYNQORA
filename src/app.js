@@ -6,7 +6,7 @@ import { readQrFromSource } from './qr-reader.js';
 import { getLanguage, setLanguage, applyLanguage, localeOptions, i18n } from './locale.js';
 import { createDataService } from './data.js';
 import { createGuestStore } from './demo-store.js';
-import { connectTestnetWallet, sendTestnetPayment } from './wallet.js';
+import { connectTestnetWallet, sendTestnetPayment, enableUsdcTrustline } from './wallet.js';
 import { requestTestnetFunding, waitForTestnetAccount } from './funding.js';
 import { proveWalletOwnership } from './ownership.js';
 import { parseTestnetPaymentUri } from './qr.js';
@@ -14,7 +14,7 @@ import { createPricing, formatScaled, ORACLE_FAILURE_CODES, PRICING_MESSAGES } f
 import {
   isPublicKey, isTransactionHash, cleanAmount, formatAmount, formatDate,
   shorten, escapeHtml as e, makePaymentUri, uniqueRequestId, makeMemo,
-  explorerAccount, explorerTx,
+  explorerAccount, explorerTx, getUsdcIssuer, USDC_CODE, assertSupportedAsset,
 } from './utils.js';
 
 const app = document.querySelector('#app');
@@ -40,7 +40,7 @@ const NAV = [
 const state = {
   route:'', demo:false, menu:false, activeRequest:null, account:'',
   snapshot:null, isLoading:false, error:'', isVerifying:'', requests:[],
-  sendUri:'', sendDestination:'', sendAmount:'', sendMemo:'', sendConfirmed:null, sending:false, business:null, dataLoading:false, scanning:false,
+  sendUri:'', sendDestination:'', sendAmount:'', sendMemo:'', sendAssetCode:'XLM', trustlineBusy:false, trustlineMessage:'', trustlineError:'', sendConfirmed:null, sending:false, business:null, dataLoading:false, scanning:false,
   locale:getLanguage(), publicLookup:'', publicSnapshot:null, publicLoading:false, publicError:'',
   user:null, authStatus:auth.available?'checking':(auth.configured?'unavailable':'unconfigured'),
   authBusy:false, authError:'', authInfo:'', returnTo:'overview', recovering:false,
@@ -77,7 +77,7 @@ async function loadUserData() {
 }
 function forgetUserData() {
   state.account = ''; state.requests = []; state.snapshot = null;
-  state.error = ''; state.sendUri = ''; state.activeRequest = null; state.business=null; state.sendConfirmed=null;
+  state.error = ''; state.sendUri = ''; state.activeRequest = null; state.business=null; state.sendConfirmed=null; state.trustlineMessage=''; state.trustlineError='';
   state.fundingBusy=false;state.fundingMessage='';state.fundingError='';
   resetOwnership();
 }
@@ -255,8 +255,12 @@ function currencyOptions() {
   const off=pricingDown()?' disabled':'';
   return `<option value="">Mismo activo de la solicitud</option><option value="USD"${off}>USD (dólares)</option><option value="BOB"${off}>BOB (bolivianos)</option>`;
 }
+// XLM plus USDC when the issuer is configured and valid (getUsdcIssuer throws otherwise).
+function usdcIssuerOrEmpty() {try {return getUsdcIssuer();} catch {return '';}}
 function assetOptions() {
   const choices=[{code:'XLM',issuer:''}];
+  const usdcIssuer=usdcIssuerOrEmpty();
+  if(usdcIssuer)choices.push({code:USDC_CODE,issuer:usdcIssuer});
   const used=new Set();
   return choices.filter(b=>{const k=b.code+':'+b.issuer;if(used.has(k))return false;used.add(k);return true;}).map(b=>`<option value="${e(`${b.code}:${b.issuer}`)}">${e(b.code)}${b.issuer?` (${e(shorten(b.issuer,5,4))})`:''}</option>`).join('');
 }
@@ -282,6 +286,13 @@ function requests() {
     </div>
   </div>`;
 }
+function sendAssetOptions() {
+  const options=['XLM'];
+  if(usdcIssuerOrEmpty())options.push(USDC_CODE);
+  return options.map(code=>`<option value="${code}"${code===state.sendAssetCode?' selected':''}>${code}</option>`).join('');
+}
+// Issuer for an asset code; assertSupportedAsset still validates the pair before use.
+const issuerFor=code=>code===USDC_CODE?usdcIssuerOrEmpty():'';
 function sendPage() {
   return `${pageHeader('Transferencias','Enviar un pago','Elige el destinatario, revisa la operación y autorízala en tu billetera Varial conectada.')}
   ${statusNote()}
@@ -289,11 +300,12 @@ function sendPage() {
     <p class="tiny" style="margin-bottom:18px">Billetera remitente: ${state.account?e(shorten(state.account,14,12)):'no vinculada'}. Solo se permiten cuentas de destino activas en Testnet.</p>
     <form id="send-form">
       <div class="field"><label for="send-dest">Destinatario (G...)</label><input id="send-dest" name="destination" value="${e(state.sendDestination||'')}" placeholder="G..." maxlength="56" required autocomplete="off" /></div>
-      <div class="form-grid"><div class="field"><label for="send-amount">Monto en XLM de Testnet</label><input id="send-amount" name="amount" value="${e(state.sendAmount||'')}" inputmode="decimal" placeholder="1.00" required /></div><div class="field"><label for="send-memo">Memo opcional</label><input id="send-memo" name="memo" value="${e(state.sendMemo||'')}" maxlength="28" /></div></div>
+      <div class="form-grid"><div class="field"><label for="send-amount">Monto</label><input id="send-amount" name="amount" value="${e(state.sendAmount||'')}" inputmode="decimal" placeholder="1.00" required /></div><div class="field"><label for="send-asset">Activo</label><select id="send-asset" name="asset">${sendAssetOptions()}</select></div></div>
+      <div class="field"><label for="send-memo">Memo opcional</label><input id="send-memo" name="memo" value="${e(state.sendMemo||'')}" maxlength="28" /></div>
       <button class="btn btn-primary" type="submit" ${!state.account||state.sending?'disabled':''}>${icon('check',18)} Revisar transferencia</button>
     </form>
     ${state.sendUri?`<div class="transfer-review" role="region" aria-label="Revisión de la transferencia">
-      <span class="tag gold">Revisa antes de firmar</span><h3>${e(state.sendAmount)} XLM (Testnet)</h3>
+      <span class="tag gold">Revisa antes de firmar</span><h3>${e(state.sendAmount)} ${e(state.sendAssetCode)} (Testnet)</h3>
       <p>Desde: <strong>${e(shorten(state.account,14,12))}</strong></p>
       <p>Hacia: <strong>${e(shorten(state.sendDestination,14,12))}</strong></p>
       <p>Memo: <strong>${e(state.sendMemo||'Ninguno')}</strong></p>
@@ -358,6 +370,20 @@ function ownershipPanel() {
     ${state.ownershipError?`<p class="funding-feedback funding-error" role="alert">${icon('info',17)} ${e(state.ownershipError)}</p>`:''}
   </section>`;
 }
+function usdcPanel() {
+  const issuer=usdcIssuerOrEmpty();
+  if(!issuer)return `<section class="card panel usdc-panel" aria-label="USDC de Testnet"><div class="card-head"><div><span class="kicker">USDC</span><h3>USDC de Testnet</h3></div></div><div class="notice warning">${icon('info',18)} El emisor de USDC no est&aacute; configurado en esta instalaci&oacute;n.</div></section>`;
+  const usdc=(state.snapshot?.balances||[]).find(b=>b.code===USDC_CODE&&b.issuer===issuer);
+  return `<section class="card panel usdc-panel" aria-label="USDC de Testnet">
+    <div class="card-head"><div><span class="kicker">USDC</span><h3>USDC de Testnet</h3></div>${usdc?`<span class="tag confirmed">${icon('check',15)} USDC habilitado</span>`:`<span class="tag pending">USDC sin habilitar</span>`}</div>
+    <p class="tiny funding-intro">Cobra en un activo estable. Para recibir o enviar USDC tu cuenta necesita una l&iacute;nea de confianza con el emisor de Circle; se firma en tu billetera y reserva 0.5 XLM.</p>
+    ${state.account?`<div class="asset"><span>Saldo USDC</span><strong>${e(formatAmount(usdc?.amount??'0',2,7,state.locale))}</strong><span title="${e(issuer)}">${e(i18n(`Emisor: ${shorten(issuer,5,5)}`,state.locale))}</span></div>`:`<div class="notice">${icon('info',18)} Primero vincula una direcci&oacute;n p&uacute;blica Stellar en Billetera.</div>`}
+    ${state.account&&state.snapshot&&!usdc?`<div class="funding-actions"><button class="btn btn-primary" type="button" data-action="enable-usdc" ${state.trustlineBusy||state.isLoading?'disabled':''}>${state.trustlineBusy?'<span class="loader"></span>':icon('wallet',18)} ${state.trustlineBusy?'Esperando firma...':'Habilitar USDC'}</button></div>`:''}
+    ${state.account&&usdc?`<p class="tiny">Para conseguir USDC de prueba, usa el faucet de Circle y elige Stellar Testnet.</p><a class="btn btn-outline btn-small" href="https://faucet.circle.com" target="_blank" rel="noopener noreferrer">${icon('external',14)} Abrir faucet de Circle</a>`:''}
+    ${state.trustlineMessage?`<p class="funding-feedback" role="status">${icon('check',17)} ${e(i18n(state.trustlineMessage,state.locale))}</p>`:''}
+    ${state.trustlineError?`<p class="funding-feedback funding-error" role="alert">${icon('info',17)} ${e(i18n(state.trustlineError,state.locale))}</p>`:''}
+  </section>`;
+}
 function walletPage() {
   const balances=state.snapshot?.balances||[];
   return `${pageHeader('Billetera','Tu cuenta en Stellar','Vincula una direcci&oacute;n p&uacute;blica para consultar balances y operaciones sin entregar claves secretas.')}
@@ -373,6 +399,7 @@ function walletPage() {
         <div class="notice" style="margin-top:15px">${icon('shield',20)} La clave p&uacute;blica permite ver informaci&oacute;n de la cuenta, pero nunca autoriza por s&iacute; sola a mover sus fondos.</div>
       </div>
     </div>
+    ${usdcPanel()}
     ${ownershipPanel()}
     ${fundingPanel()}
     <section class="mainnet-section card panel">
@@ -543,6 +570,19 @@ async function connectWallet() {
     await refreshAccount(address);
   } catch(err) {notify(err?.message||'No se pudo conectar la billetera.');}
 }
+async function enableUsdc() {
+  if(state.trustlineBusy||!canUseTools()||!isPublicKey(state.account))return;
+  const address=state.account;
+  state.trustlineBusy=true;state.trustlineMessage='';state.trustlineError='';render();
+  try {
+    const result=await enableUsdcTrustline({source:address});
+    if(state.account!==address)return;
+    state.trustlineMessage=result.alreadyEnabled?'USDC ya estaba habilitado en esta cuenta.':'USDC habilitado. Ya puedes recibir y enviar USDC de Testnet.';
+    await refreshAccount(address);
+  } catch(err) {
+    if(state.account===address)state.trustlineError=err?.message||'No se pudo habilitar USDC.';
+  } finally {state.trustlineBusy=false;render();}
+}
 async function checkRequest(id,hash='') {
   const r=state.requests.find(x=>x.id===id);
   if(!r || state.isVerifying) return;
@@ -569,7 +609,7 @@ async function stopCamera() {
 async function processQrContent(content) {
   const p=parseTestnetPaymentUri(content);
   await stopCamera();state.sendDestination=p.destination;state.sendAmount=p.amount;
-  state.sendMemo=p.memo;state.sendUri=makePaymentUri({address:p.destination,amount:p.amount,memo:p.memo});
+  state.sendMemo=p.memo;state.sendAssetCode=p.assetCode;state.sendUri=makePaymentUri({address:p.destination,amount:p.amount,memo:p.memo,assetCode:p.assetCode,assetIssuer:p.assetIssuer});
   location.hash=workspaceUrl('send');notify('Solicitud leída. Revisa los datos y autoriza el pago cuando estés conforme.');
 }
 async function startCamera() {
@@ -694,14 +734,15 @@ document.addEventListener('click',async event => {
   if (action==='refresh') {await refreshAccount();return;}
   if (action==='wallet-connect') {await connectWallet();return;}
   if (action==='fund-testnet') {await fundTestnetAccount();return;}
+  if (action==='enable-usdc') {await enableUsdc();return;}
   if (action==='verify-ownership') {await verifyWalletOwnership();return;}
   if (action==='verify') {await checkRequest(button.dataset.id);return;}
   if (action==='sign-transfer') {
     if(!canUseTools()||state.sending||!state.sendUri||!state.account)return;
-    if(!confirm(`Enviar ${state.sendAmount} XLM de Testnet a ${state.sendDestination}? Debes confirmar la firma en Varial.`)) return;
+    if(!confirm(i18n(`Enviar ${state.sendAmount} ${state.sendAssetCode} de Testnet a ${state.sendDestination}? Debes confirmar la firma en Varial.`,state.locale))) return;
     state.sending=true;render();
     try {
-      const result=await sendTestnetPayment({source:state.account,destination:state.sendDestination,amount:state.sendAmount,memo:state.sendMemo});
+      const result=await sendTestnetPayment({source:state.account,destination:state.sendDestination,amount:state.sendAmount,memo:state.sendMemo,assetCode:state.sendAssetCode,assetIssuer:issuerFor(state.sendAssetCode)});
       state.sendConfirmed=result;state.sendUri='';notify('Transacción confirmada. Consulta el comprobante en Stellar Expert.');
       await refreshAccount();
     } catch(err){notify(err.message||'No se pudo enviar la transacción.');}
@@ -793,6 +834,7 @@ document.addEventListener('submit',async event => {
     }
     const concept=String(data.get('concept')||'').trim().slice(0,90);
     const id=uniqueRequestId();
+    try {assertSupportedAsset(assetCode,assetIssuer);} catch(err) {notify(err.message);return;}
     try {
       const item=await activeStore().createRequest(activeUserId(),{id,address:state.account,amount,assetCode,assetIssuer,concept});
       state.requests.unshift(item);state.activeRequest=item.id;
@@ -826,7 +868,11 @@ document.addEventListener('submit',async event => {
     const amount=cleanAmount(data.get('amount'));
     const memo=String(data.get('memo')||'').trim();
     try {
-      state.sendUri=makePaymentUri({address:destination,amount,memo});
+      const sendAssetCode=String(data.get('asset')||'XLM');
+      const sendAssetIssuer=issuerFor(sendAssetCode);
+      assertSupportedAsset(sendAssetCode,sendAssetIssuer);
+      state.sendUri=makePaymentUri({address:destination,amount,memo,assetCode:sendAssetCode,assetIssuer:sendAssetIssuer});
+      state.sendAssetCode=sendAssetCode;
       state.sendDestination=destination;state.sendAmount=amount;state.sendMemo=memo;state.sendConfirmed=null;
       render();notify('Enlace de pago listo para revisar en tu billetera.');
     } catch(err){notify(err.message||'No se pudo preparar el pago.');}

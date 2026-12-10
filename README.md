@@ -72,6 +72,15 @@ All usage is on **Stellar Testnet** unless stated otherwise; nothing here moves 
 
 The browser uses only public `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. The wallet ownership functions additionally need `SUPABASE_SERVICE_ROLE_KEY` (server-only, set exclusively in Vercel → Settings → Environment Variables, never in `.env.local` for the frontend build) and `AYNQORA_APP_DOMAIN` (e.g. `aynqora.vercel.app`), which pins the domain inside ownership challenges and is mandatory when `VERCEL_ENV=production` (the ownership endpoints answer 503 without it). Never commit the service-role key, database credentials, wallet secret keys or recovery phrases. Google OAuth Client Secret belongs only in Supabase dashboard, never in the website.
 
+### USDC on Testnet
+
+Merchants can request and send Testnet USDC instead of volatile XLM.
+
+- **Issuer:** `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`, listed as "Stellar Testnet" in Circle's [USDC contract addresses](https://developers.circle.com/stablecoins/usdc-contract-addresses) page (also confirmed to exist on Horizon Testnet). It is the constant `USDC_TESTNET_ISSUER` in `src/utils.js`. Test USDC can be obtained from the [Circle faucet](https://faucet.circle.com) (choose Stellar Testnet).
+- **Override:** if Testnet is reset or Circle changes the issuer, set `USDC_ISSUER` at build time (emitted as `window.AYNQORA_CONFIG.usdcIssuer`, a public account id). An invalid value makes USDC fail with a clear message instead of falling back silently.
+- **Trustline:** the wallet page has an "Habilitar USDC" button that signs a `changeTrust` operation in Varial (Testnet only, wallet account must equal the linked account, signed hash must equal the reviewed hash). It reserves 0.5 XLM.
+- **Accepted assets:** only XLM and USDC from the configured issuer, in SEP-7 parsing, request creation, local proof verification and sending. Sending USDC checks the destination trustline before signing. The `verify-payment` Edge Function already compares asset code and issuer and was not changed.
+
 ## Google sign-in configuration
 
 **Google sign-in is configured in Supabase; the project owner confirmed successful Google sign-in in the deployed site on December 9, 2026.** The following steps document configuration for maintainers: [docs/GOOGLE_OAUTH.md](./docs/GOOGLE_OAUTH.md).
