@@ -1840,5 +1840,41 @@ export const extraEntries = [
     "AYNQORA requires JavaScript to view transactions and create payment requests.",
     "A AYNQORA exige JavaScript para consultar operações e criar solicitações de pagamento.",
     "AYNQORA nécessite JavaScript pour consulter les opérations et créer des demandes de paiement."
+  ],
+  [
+    "Has creado demasiadas solicitudes en poco tiempo. Espera unos minutos e inténtalo de nuevo.",
+    "You have created too many requests in a short time. Wait a few minutes and try again.",
+    "Você criou solicitações demais em pouco tempo. Aguarde alguns minutos e tente novamente.",
+    "Vous avez créé trop de demandes en peu de temps. Attendez quelques minutes et réessayez."
+  ],
+  [
+    "Tienes demasiadas solicitudes pendientes. Espera a que venzan o cancela algunas antes de crear otra.",
+    "You have too many pending requests. Wait for some to expire or cancel a few before creating another.",
+    "Você tem solicitações pendentes demais. Aguarde algumas vencerem ou cancele algumas antes de criar outra.",
+    "Vous avez trop de demandes en attente. Attendez que certaines expirent ou annulez-en avant d'en créer une autre."
+  ],
+  [
+    "¿Cancelar este cobro? El código QR dejará de ser válido.",
+    "Cancel this charge? The QR code will stop being valid.",
+    "Cancelar esta cobrança? O código QR deixará de ser válido.",
+    "Annuler cet encaissement ? Le code QR ne sera plus valide."
+  ],
+  [
+    "La caducidad de la solicitud no es válida.",
+    "The request expiry is not valid.",
+    "A validade da solicitação não é válida.",
+    "L'expiration de la demande n'est pas valide."
+  ],
+  [
+    "El monto supera el máximo permitido de 9999999999.",
+    "The amount exceeds the maximum allowed, 9999999999.",
+    "O valor excede o máximo permitido de 9999999999.",
+    "Le montant dépasse le maximum autorisé de 9999999999."
+  ],
+  [
+    "Equivale a {0} {1} · cotización de {2}",
+    "Equals {0} {1} · quote from {2}",
+    "Equivale a {0} {1} · cotação das {2}",
+    "Équivaut à {0} {1} · cours de {2}"
   ]
 ];

@@ -1,4 +1,5 @@
 // "Cobrar" point-of-sale: pure keypad logic (no DOM). The amount is kept as the string being typed.
+import { exceedsMaxAmount } from './utils.js';
 
 export const POS_MAX_INTEGER_DIGITS = 10;
 export const POS_ASSET_DECIMALS = 7;
@@ -27,9 +28,12 @@ export function applyKey(current, key, { maxDecimals = POS_ASSET_DECIMALS } = {}
   }
   if (!/^[0-9]$/.test(String(key))) return value;
   const [whole, fraction] = value.split('.');
-  if (fraction !== undefined) return fraction.length >= maxDecimals ? value : value + key;
-  if (whole === '0') return key === '0' ? value : key;
-  return whole.length >= POS_MAX_INTEGER_DIGITS ? value : value + key;
+  let next;
+  if (fraction !== undefined) next = fraction.length >= maxDecimals ? value : value + key;
+  else if (whole === '0') next = key === '0' ? value : key;
+  else next = whole.length >= POS_MAX_INTEGER_DIGITS ? value : value + key;
+  // Never type past the largest amount a request can hold (9999999999).
+  return exceedsMaxAmount(next) ? value : next;
 }
 
 /** Maps a physical-keyboard event to a keypad key, or null when the key is not ours. */

@@ -47,13 +47,14 @@ export function posEntry({ blocked = '', inactive = false, amount = '', unitLabe
   </section>`;
 }
 
-export function posWaiting({ amountText, assetCode, memo, uri, requestId, checking = false, helpOpen = false, hashDraft = '' }) {
+export function posWaiting({ amountText, assetCode, memo, uri, requestId, equivalent = '', checking = false, helpOpen = false, hashDraft = '' }) {
   return `<div class="pos-fullscreen pos-waiting-screen" id="pos-overlay" role="dialog" aria-modal="true" aria-labelledby="pos-wait-title" tabindex="-1">
     <div class="pos-fs-inner">
       <div class="pos-fs-top"><span class="pos-fs-brand">AYNQORA</span><button type="button" class="btn btn-outline btn-small pos-fs-cancel" data-action="pos-cancel">${icon('back', 16)} Volver al teclado</button></div>
       <div class="pos-fs-body">
         <p class="pos-fs-kicker">Muestra este código a tu cliente</p>
         <h2 id="pos-wait-title" class="pos-fs-amount">${e(amountText)} <span>${e(assetCode)}</span></h2>
+        ${equivalent ? `<p class="pos-fs-equivalent">${e(equivalent)}</p>` : ''}
         <div class="pos-qr" id="pos-qr" role="img" aria-label="Código QR del cobro"><p class="tiny">Preparando QR...</p></div>
         <p class="pos-waiting" role="status"><span class="pos-pulse" aria-hidden="true"></span> Esperando el pago...</p>
         <p class="pos-reference"><span>Referencia</span> <strong>${e(memo)}</strong></p>

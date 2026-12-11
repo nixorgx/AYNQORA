@@ -41,13 +41,31 @@ export function isTransactionHash(value) {
   return /^[a-f\d]{64}$/i.test(String(value || '').trim());
 }
 
+// Largest amount of a payment request: the CHECK (amount <= 9999999999) on ayn_payment_requests.
+export const MAX_AMOUNT = '9999999999';
+
+/** True when a plain decimal text is above MAX_AMOUNT (only possible with ten integer digits and a non-zero fraction). */
+export function exceedsMaxAmount(text) {
+  const [whole, fraction = ''] = String(text ?? '').split('.');
+  return whole.replace(/^0+(?=\d)/, '').length > MAX_AMOUNT.length
+    || (whole === MAX_AMOUNT && /[1-9]/.test(fraction));
+}
+
 export function cleanAmount(input) {
   const value = String(input ?? '').trim();
   if (!/^(?:0|[1-9]\d{0,9})(?:\.\d{1,7})?$/.test(value)) return null;
   if (!(Number(value) > 0) || !Number.isFinite(Number(value))) return null;
+  if (exceedsMaxAmount(value)) return null;
   return value;
 }
 
+/** Optional ISO deadline: must be a future date; returns it normalized, or '' when none was given. */
+export function normalizeExpiry(expiresAt,nowMs=Date.now()) {
+  if(!expiresAt) return '';
+  const ms=Date.parse(expiresAt);
+  if(!Number.isFinite(ms)||ms<=nowMs) throw new Error('La caducidad de la solicitud no es válida.');
+  return new Date(ms).toISOString();
+}
 export function shorten(value, before = 7, after = 5) {
   if (!value) return '\u2014';
   if (value.length <= before + after + 3) return value;
@@ -66,7 +84,30 @@ export { LOCALE_TAGS, localeTag };
 // The language argument may be a language code ('en') or a BCP-47 tag ('en-US').
 const resolveTag = lang => String(lang || '').includes('-') ? String(lang) : localeTag(lang);
 
+const DECIMAL_TEXT = /^(\d+)(?:\.(\d+))?$/;
+// Formats a plain decimal string without going through Number (a double cannot hold 9999999999.9999999).
+// Returns null when the text is not a plain decimal or when digits beyond `max` would have to be rounded.
+function formatDecimalText(text, min, max, tag) {
+  const match = DECIMAL_TEXT.exec(text);
+  if (!match) return null;
+  let fraction = match[2] || '';
+  if (fraction.length > max) {
+    if (/[1-9]/.test(fraction.slice(max))) return null;
+    fraction = fraction.slice(0, max);
+  }
+  fraction = fraction.replace(/0+$/, '').padEnd(min, '0');
+  const whole = new Intl.NumberFormat(tag, {maximumFractionDigits: 0}).format(BigInt(match[1]));
+  if (!fraction) return whole;
+  const decimal = new Intl.NumberFormat(tag).formatToParts(1.1).find(part => part.type === 'decimal')?.value || '.';
+  return whole + decimal + fraction;
+}
+
+/** Strings are formatted exactly (integer part via BigInt, fraction as text); numbers go through Intl as before. */
 export function formatAmount(value, min = 2, max = 7, lang = getLanguage()) {
+  if (typeof value === 'string') {
+    const exact = formatDecimalText(value.trim(), min, max, resolveTag(lang));
+    if (exact !== null) return exact;
+  }
   const number = Number(value);
   if (!Number.isFinite(number)) return '\u2014';
   return new Intl.NumberFormat(resolveTag(lang), {minimumFractionDigits: min, maximumFractionDigits: max}).format(number);
@@ -77,6 +118,13 @@ export function formatDate(value, lang = getLanguage()) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '\u2014';
   return new Intl.DateTimeFormat(resolveTag(lang), {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}).format(date);
+}
+
+/** Local clock time (hh:mm) of a timestamp in milliseconds; an em dash when it is not a valid date. */
+export function formatTime(valueMs, lang = getLanguage()) {
+  const date = new Date(Number(valueMs));
+  if (!Number.isFinite(date.getTime())) return '\u2014';
+  return new Intl.DateTimeFormat(resolveTag(lang), {hour:'2-digit',minute:'2-digit'}).format(date);
 }
 
 /** Human label for a request deadline; phrases are Spanish i18n keys. Null when the date is invalid. */

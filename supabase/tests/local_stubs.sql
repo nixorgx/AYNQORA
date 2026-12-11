@@ -5,8 +5,9 @@
 --   psql -h localhost -p 55432 -U postgres -d t1 -v ON_ERROR_STOP=1 -f supabase/tests/local_stubs.sql \
 --     -f supabase/migrations/20261210013000_aynqora_core.sql -f supabase/migrations/20261211000000_profiles_language.sql \
 --     -f supabase/migrations/20261211010000_wallet_ownership.sql -f supabase/migrations/20261211020000_public_pay_page.sql \
---     -f supabase/migrations/20261211030000_escrow.sql -f supabase/tests/escrow_checks.sql
--- Expected: a series of "ok: ..." notices, "other user cancel -> false", "owner cancel -> true", "public fields -> 1".
+--     -f supabase/migrations/20261211030000_escrow.sql -f supabase/migrations/20261211040000_payment_request_limits.sql \
+--     -f supabase/tests/escrow_checks.sql -f supabase/tests/payment_request_checks.sql
+-- Expected: a series of "ok: ..." notices (escrow and payment-request limit checks), "other user cancel -> false", "owner cancel -> true", "public fields -> 1".
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;

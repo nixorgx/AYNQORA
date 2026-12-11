@@ -4,7 +4,7 @@ import { resolvePage, UUID_PATTERN } from './routes.js';
 import { fetchAccountSnapshot, fetchMainnetAccountSnapshot, verifyRequest as lookupConfirmedPayment } from './stellar.js';
 import { readQrFromSource } from './qr-reader.js';
 import { getLanguage, setLanguage, applyLanguage, localeOptions, i18n, errorMessage } from './locale.js';
-import { createDataService } from './data.js';
+import { createDataService, REQUEST_AMOUNT_LIMIT_MESSAGE } from './data.js';
 import { createGuestStore } from './demo-store.js';
 import { connectTestnetWalletWithSelector, sendTestnetPayment, enableUsdcTrustline, signServerBuiltTransaction } from './wallet.js';
 import { createEscrowController } from './escrow-controller.js';
@@ -27,7 +27,7 @@ import { applyKey, clampDecimals, keyFromEvent, normalizeAmount, posDecimals } f
 import { posEntry, posWaiting, posPaid } from './pos-view.js';
 import { walletPaymentUrl, parseWalletPaymentQr, receiveQrPayload, safeQrFilename } from './qr-flow.js';
 import {
-  isPublicKey, isTransactionHash, cleanAmount, formatAmount as localizedAmount, formatDate as localizedDate,
+  isPublicKey, isTransactionHash, cleanAmount, exceedsMaxAmount, formatAmount as localizedAmount, formatDate as localizedDate, formatTime as localizedTime,
   shorten, escapeHtml as e, makePaymentUri, uniqueRequestId, makeMemo,
   explorerAccount, explorerTx, describeExpiry, getUsdcIssuer, USDC_CODE, assertSupportedAsset,
 } from './utils.js';
@@ -42,6 +42,12 @@ const pricing = createPricing({contract:window.AYNQORA_CONFIG?.reflectorContract
 const activeStore = () => state.demo ? guestStore : database;
 const canUseTools = () => state.demo || Boolean(state.user);
 const activeUserId = () => state.demo ? null : state.user?.id;
+// Snapshot of who is acting. An await may outlive the session (sign-out, switching to explore mode, another
+// account), so results are applied only while `isCurrent()` still holds; `store` stays the one that started the call.
+function captureSession() {
+  const uid=activeUserId(),demo=state.demo;
+  return {uid,demo,store:activeStore(),isCurrent:()=>activeUserId()===uid&&state.demo===demo};
+}
 const getWorkspacePath = () => state.demo ? 'explore' : 'app';
 const workspaceUrl = (page='overview') => `#/${getWorkspacePath()}/${page}`;
 const NAV = [
@@ -59,7 +65,7 @@ const NAV = [
 function freshPayState() {
   return {id:'',phase:'loading',request:null,detected:null,busy:false,error:'',watchError:false};
 }
-const freshPos=()=>({assetKey:'XLM:',currency:'',amount:'',requestId:'',busy:false,quote:null,message:'',helpOpen:false,hashDraft:''});
+const freshPos=()=>({assetKey:'XLM:',currency:'',amount:'',requestId:'',busy:false,quote:null,message:'',helpOpen:false,hashDraft:'',origin:null});
 const freshOnboarding=()=>({scope:'',stored:{dismissed:false,completed:false},seenIncomplete:false,review:false,shown:false});
 const state = {
   route:'', demo:false, menu:false, activeRequest:null, account:'',
@@ -200,6 +206,7 @@ function forgetUserData() {
   state.error = ''; state.sendUri = ''; state.activeRequest = null; state.business=null; state.sendConfirmed=null; state.trustlineMessage=''; state.trustlineError='';
   state.fundingBusy=false;state.fundingMessage='';state.fundingError='';state.requestBusy=false;
   state.virtualCard=null;state.cardLoading=false;state.cardIssueBusy=false;state.cardError='';state.cardTheme='original';state.cardThemeBusy=false;state.cardThemePickerOpen=false;
+  clearTimeout(posPreviewTimer);posPreviewSeq++;
   state.pos=freshPos();state.onboarding=freshOnboarding();
   drafts.clear();
   resetOwnership();
@@ -909,6 +916,8 @@ async function shareRequestLink(id) {
   await copy(url);
 }
 // "Cobrar" point of sale. The in-progress charge is a real request; its state (waiting/paid) is read from it.
+// A POS charge is shown on a screen waiting for a customer, so its request lives 30 minutes instead of 7 days.
+const POS_CHARGE_TTL_MS=30*60*1000;
 let lastPosPhase='entry',posPreviewTimer,posPreviewSeq=0;
 const posAssetCode=()=>state.pos.assetKey.split(':')[0];
 const posUnit=()=>state.pos.currency||posAssetCode();
@@ -934,6 +943,12 @@ function posEquivalentText() {
   if(quote)return tr(`Equivale a ≈ ${quote.amount} ${quote.asset}`);
   return message?tr(message):'';
 }
+// "Equals 12 USD · quote from 14:32" while the QR waits, when the amount was typed in USD/BOB (Reflector).
+function posOriginText() {
+  const origin=state.pos.origin;
+  if(!origin)return '';
+  return tr(`Equivale a ${origin.amount} ${origin.currency} · cotización de ${localizedTime(origin.quotedAtMs,state.locale)}`);
+}
 function chargePage() {
   const pos=state.pos;
   const choices=posAssetChoices();
@@ -954,7 +969,7 @@ function posOverlay() {
   return posWaiting({
     amountText,assetCode:request.assetCode,memo:request.memo,requestId:request.id,checking:state.isVerifying===request.id,
     uri:makePaymentUri({address:request.address,amount:request.amount,memo:request.memo,assetCode:request.assetCode,assetIssuer:request.assetIssuer}),
-    helpOpen:state.pos.helpOpen,hashDraft:state.pos.hashDraft,
+    equivalent:posOriginText(),helpOpen:state.pos.helpOpen,hashDraft:state.pos.hashDraft,
   });
 }
 // Keypad presses update the display in place: a full render would drop the focus of keyboard users.
@@ -1003,26 +1018,54 @@ async function generatePosCharge() {
   const blocked=posBlocked();
   if(blocked) {notify(blocked==='wallet'?'Vincula una direccion publica antes de cobrar.':'Verifica la propiedad de tu billetera antes de cobrar.');return;}
   let amount=posAmountValue();
-  if(!amount) {notify('Ingresa un monto positivo con hasta siete decimales.');return;}
+  if(!amount) {notify(exceedsMaxAmount(normalizeAmount(pos.amount))?REQUEST_AMOUNT_LIMIT_MESSAGE:'Ingresa un monto positivo con hasta siete decimales.');return;}
   const [assetCode,assetIssuer='']=pos.assetKey.split(':');
   try {assertSupportedAsset(assetCode,assetIssuer);} catch(err) {notify(err.message);return;}
   if(pos.currency&&pricingDown()) {notify(state.pricingMessage);return;}
   const address=state.account;
+  const session=captureSession();
   state.pos={...pos,busy:true};render();
   try {
-    if(pos.currency)amount=(await pricing.quote({amount,currency:pos.currency,asset:assetCode})).amount;
-    const item=await activeStore().createRequest(activeUserId(),{id:uniqueRequestId(),address,amount,assetCode,assetIssuer,concept:''});
-    if(state.account===address)state.pos={...state.pos,requestId:item.id,helpOpen:false,hashDraft:'',quote:null,message:''};
+    let origin=null;
+    if(pos.currency) {
+      const quoted=await pricing.quote({amount,currency:pos.currency,asset:assetCode});
+      origin={amount,currency:pos.currency,quotedAtMs:Number.isFinite(quoted.price?.timestamp)?quoted.price.timestamp*1000:Date.now()};
+      amount=quoted.amount;
+    }
+    if(!session.isCurrent())return;
+    const item=await session.store.createRequest(session.uid,{id:uniqueRequestId(),address,amount,assetCode,assetIssuer,concept:'',expiresAt:new Date(Date.now()+POS_CHARGE_TTL_MS).toISOString()});
+    if(!session.isCurrent())return;
+    if(state.account===address&&state.route==='charge')state.pos={...state.pos,requestId:item.id,origin,helpOpen:false,hashDraft:'',quote:null,message:''};
     state.requests=[item,...state.requests];
   } catch(err) {
+    if(!session.isCurrent())return;
     if(ORACLE_FAILURE_CODES.includes(err?.code))markPosOracleDown(err.message);
     else notify(err?.message||'No se pudo crear la solicitud.');
-  } finally {state.pos={...state.pos,busy:false};render();}
+  } finally {if(session.isCurrent()){state.pos={...state.pos,busy:false};render();}}
 }
 // Starts a new entry keeping the asset and currency the merchant had picked.
 function resetPosEntry() {
   state.pos={...freshPos(),assetKey:state.pos.assetKey,currency:state.pos.currency};
   render();
+}
+// Leaving a QR that is still waiting cancels the request, so it can no longer be paid or watched.
+async function cancelPosCharge() {
+  const request=posRequest();
+  const session=captureSession();
+  resetPosEntry();
+  if(!request||request.status!=='pending')return;
+  state.requests=state.requests.filter(x=>x.id!==request.id);
+  render();
+  try {
+    const removed=await session.store.deleteRequest(session.uid,request.id);
+    if(!removed){
+      const fresh=await session.store.getRequests(session.uid);
+      if(session.isCurrent())state.requests=fresh;
+    }
+  } catch(err) {
+    if(session.isCurrent())notify(errorMessage(err,'No se pudo cancelar el cobro.'));
+  }
+  if(session.isCurrent())render();
 }
 function posQrSize() {
   const width=Number(window.innerWidth)||360,height=Number(window.innerHeight)||640;
@@ -1041,7 +1084,12 @@ function handlePosKeydown(event) {
   if(state.route!=='charge'||event.ctrlKey||event.metaKey||event.altKey||state.menu||state.activeRequest)return;
   const phase=posPhase();
   if(event.key==='Escape') {
-    if(phase==='waiting'||phase==='paid'){event.preventDefault();phase==='paid'?newPosCharge():resetPosEntry();}
+    if(phase==='paid'){event.preventDefault();newPosCharge();}
+    else if(phase==='waiting'){
+      event.preventDefault();
+      // An accidental Escape must not drop a QR the customer may be paying right now.
+      if(confirm(tr('¿Cancelar este cobro? El código QR dejará de ser válido.')))void cancelPosCharge();
+    }
     return;
   }
   if(phase!=='entry')return;
@@ -1059,8 +1107,15 @@ function newPosCharge() {
   state.paymentReceived=null;
   resetPosEntry();
 }
+let lastRenderedRoute='';
 function render({discardInput=false}={}) {
   state.route=route();
+  // A finished or abandoned sale must not come back when the merchant returns to Cobrar later.
+  if(lastRenderedRoute==='charge'&&state.route!=='charge') {
+    clearTimeout(posPreviewTimer);posPreviewSeq++;
+    state.pos=freshPos();
+  }
+  lastRenderedRoute=state.route;
   if(state.route!=='card')state.cardThemePickerOpen=false;
   syncPayRoute();
   escrow.syncRoute();
@@ -1244,6 +1299,7 @@ async function enableUsdc() {
 async function checkRequest(id,hash='') {
   const r=state.requests.find(x=>x.id===id);
   if(!r || state.isVerifying) return;
+  const session=captureSession();
   state.isVerifying=id;render();
   try {
     if (!hash) {
@@ -1252,10 +1308,12 @@ async function checkRequest(id,hash='') {
       hash=proof.hash;
     }
     if (!isTransactionHash(hash)) throw new Error('Hash de transacción inválido.');
-    await activeStore().verifyRequest(id,hash);
-    state.requests=await activeStore().getRequests(activeUserId());
+    await session.store.verifyRequest(id,hash);
+    const fresh=await session.store.getRequests(session.uid);
+    if(!session.isCurrent())return;
+    state.requests=fresh;
     notify(state.demo?'Pago cotejado con Stellar Testnet; resultado guardado solo en este navegador.':'Pago confirmado por Horizon y registrado en Supabase.');
-  } catch(err){ notify(errorMessage(err,'No se pudo verificar el pago en el servidor.'));}
+  } catch(err){ if(session.isCurrent())notify(errorMessage(err,'No se pudo verificar el pago en el servidor.'));}
   finally{state.isVerifying='';render();}
 }
 // Called by the payment watcher once a stream payment matched a pending request.
@@ -1264,10 +1322,12 @@ async function confirmDetectedPayment(id,hash) {
   const r=state.requests.find(x=>x.id===id);
   if(!r || r.status!=='pending') return true;
   if(state.isVerifying) return false;
+  const session=captureSession();
   state.isVerifying=id;render();
   try {
-    await activeStore().verifyRequest(id,hash);
-    state.requests=await activeStore().getRequests(activeUserId());
+    await session.store.verifyRequest(id,hash);
+    const fresh=await session.store.getRequests(session.uid);
+    if(session.isCurrent())state.requests=fresh;
     return true;
   } finally {state.isVerifying='';render();}
 }
@@ -1498,7 +1558,7 @@ document.addEventListener('click',async event => {
   if (action==='pos-key') {pressPosKey(button.dataset.key);return;}
   if (action==='pos-clear') {pressPosKey('clear');return;}
   if (action==='pos-generate') {await generatePosCharge();return;}
-  if (action==='pos-cancel') {resetPosEntry();return;}
+  if (action==='pos-cancel') {await cancelPosCharge();return;}
   if (action==='pos-new') {newPosCharge();return;}
   if (action==='onboarding-dismiss') {updateOnboarding({dismissed:true,review:false});render();notify('Guía omitida. Puedes volver a abrirla desde Guía de inicio.');return;}
   if (action==='onboarding-open') {updateOnboarding({dismissed:false,review:true});render();return;}
