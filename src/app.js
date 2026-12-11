@@ -7,7 +7,7 @@ import { readQrFromSource } from './qr-reader.js';
 import { getLanguage, setLanguage, applyLanguage, localeOptions, i18n, localeTag, errorMessage } from './locale.js';
 import { createDataService } from './data.js';
 import { createGuestStore } from './demo-store.js';
-import { connectTestnetWallet, sendTestnetPayment } from './wallet.js';
+import { connectTestnetWallet, sendTestnetPayment, checkTestnetSubmission } from './wallet.js';
 import { createVirtualCardService, isVirtualCardId, formatVirtualCardId, virtualCardPayUrl, parseVirtualCardQr } from './virtual-card.js';
 import { CARD_THEMES, isCardTheme, normalizeCardTheme, cardThemeInfo } from './card-themes.js';
 import { requestTestnetFunding, waitForTestnetAccount } from './funding.js';
@@ -45,7 +45,7 @@ const NAV = [
 const state = {
   route:'', demo:false, menu:false, activeRequest:null, account:'',
   snapshot:null, isLoading:false, error:'', isVerifying:'', requests:[],
-  sendUri:'', sendDestination:'', sendAmount:'', sendMemo:'', sendConfirmed:null, sending:false, business:null, dataLoading:false, scanning:false,
+  sendUri:'', sendDestination:'', sendAmount:'', sendMemo:'', sendConfirmed:null, sendError:'', sending:false, business:null, dataLoading:false, scanning:false,
   locale:getLanguage(), publicLookup:'', publicSnapshot:null, publicLoading:false, publicError:'',
   user:null, authStatus:auth.available?'checking':(auth.configured?'unavailable':'unconfigured'),
   authBusy:false, authError:'', authInfo:'', returnTo:'overview', recovering:false,
@@ -54,6 +54,20 @@ const state = {
   cardResolveId:'',cardResolveBusy:false,cardResolveError:'',resolvedCard:null,
   requestBusy:false,avatarUrl:'',avatarBusy:false,avatarError:'',
 };
+// Keep only a public transaction hash and its time bound, not signed XDR or keys.
+// Scoped by source wallet; survives a reload in the same tab.
+const pendingTransfers=new Map();
+const pendingKey=address=>'aynqora_pending_testnet_'+address;
+function getPendingTransfer(address=state.account){
+  if(!isPublicKey(address))return null;
+  if(pendingTransfers.has(address))return pendingTransfers.get(address);
+  try{const value=JSON.parse(globalThis.sessionStorage?.getItem(pendingKey(address))||'null');if(isTransactionHash(value?.hash)){pendingTransfers.set(address,value);return value;}}catch{}
+  return null;
+}
+function setPendingTransfer(address,pending){
+  if(pending)pendingTransfers.set(address,pending);else pendingTransfers.delete(address);
+  try{if(pending)globalThis.sessionStorage?.setItem(pendingKey(address),JSON.stringify(pending));else globalThis.sessionStorage?.removeItem(pendingKey(address));}catch{}
+}
 let toastTimer;
 let toastMessage='';
 let lastFocused = null;
@@ -179,7 +193,7 @@ async function changeAvatar(file,remove=false){
 function forgetUserData() {
   ++avatarGeneration;clearAvatar();state.avatarBusy=false;state.avatarError='';
   state.account = ''; state.requests = []; state.snapshot = null;
-  state.error = ''; state.sendUri = ''; state.activeRequest = null; state.business=null; state.sendConfirmed=null;
+  state.error = ''; state.sendUri = ''; state.activeRequest = null; state.business=null; state.sendConfirmed=null;state.sendError='';
   state.fundingBusy=false;state.fundingMessage='';state.fundingError='';state.requestBusy=false;
   state.virtualCard=null;state.cardLoading=false;state.cardIssueBusy=false;state.cardError='';state.cardTheme='original';state.cardThemeBusy=false;state.cardThemePickerOpen=false;
 }
@@ -368,6 +382,7 @@ function requests() {
   </div>`;
 }
 function sendPage() {
+  const pending=getPendingTransfer();
   return `${pageHeader('Transferencias','Enviar un pago','Elige el destinatario, revisa la operación y autorízala en tu billetera Varial conectada.')}
   ${statusNote()}
   <div class="card form-panel narrow"><div class="card-head"><h3>Datos de la transferencia</h3><span class="tag gold">Stellar Testnet</span></div>
@@ -376,9 +391,9 @@ function sendPage() {
     <form id="send-form">
       <div class="field"><label for="send-dest">Destinatario (G...)</label><input id="send-dest" name="destination" value="${e(state.sendDestination||'')}" placeholder="G..." maxlength="56" required autocomplete="off" /></div>
       <div class="form-grid"><div class="field"><label for="send-amount">Monto en XLM de Testnet</label><input id="send-amount" name="amount" value="${e(state.sendAmount||'')}" inputmode="decimal" placeholder="1.00" required /></div><div class="field"><label for="send-memo">Memo opcional</label><input id="send-memo" name="memo" value="${e(state.sendMemo||'')}" maxlength="28" /></div></div>
-      <button class="btn btn-primary" type="submit" ${!state.account||state.sending?'disabled':''}>${icon('check',18)} Revisar transferencia</button>
+      <button class="btn btn-primary" type="submit" ${!state.account||state.sending||pending?'disabled':''}>${icon('check',18)} Revisar transferencia</button>
     </form>
-    ${state.sendUri?`<div class="transfer-review" role="region" aria-label="Revisión de la transferencia">
+    ${state.sendUri&&!pending?`<div class="transfer-review" role="region" aria-label="Revisión de la transferencia">
       <span class="tag gold">Revisa antes de firmar</span><h3>${e(formatAmount(state.sendAmount))} XLM (Testnet)</h3>
       <p>Desde: <strong>${e(shorten(state.account,14,12))}</strong></p>
       <p>Hacia: <strong>${e(shorten(state.sendDestination,14,12))}</strong></p>
@@ -387,6 +402,8 @@ function sendPage() {
       <div class="form-buttons"><button type="button" class="btn btn-primary" data-action="sign-transfer" ${state.sending?'disabled':''}>${state.sending?'<span class="loader"></span>':icon('shield',17)} Firmar y enviar con Varial</button>
       <a class="btn btn-outline" href="${e(state.sendUri)}">Abrir SEP-7</a></div>
     </div>`:''}
+    ${state.sendError?`<div class="notice" role="alert"><strong>${e(state.sendError)}</strong></div>`:''}
+    ${pending?`<div class="notice transfer-confirm" role="status"><strong>Resultado del envío pendiente de verificar.</strong><p class="tiny">No repitas el pago hasta comprobar su estado en Stellar.</p><p><a href="${explorerTx(pending.hash)}" target="_blank" rel="noopener noreferrer">Ver en Explorer</a></p><button type="button" class="btn btn-outline btn-small" data-action="check-transfer" ${state.sending?'disabled':''}>Verificar estado del envío</button></div>`:''}
     ${state.sendConfirmed?`<div class="notice confirmed transfer-confirm"><strong>Transacción confirmada en Stellar Testnet.</strong><a href="${explorerTx(state.sendConfirmed.hash)}" target="_blank" rel="noopener noreferrer">Ver comprobante: ${e(shorten(state.sendConfirmed.hash,12,12))} ${icon('external',15)}</a></div>`:''}
   </div>`;
 }
@@ -921,16 +938,40 @@ document.addEventListener('click',async event => {
     return;
   }
   if (action==='verify') {await checkRequest(button.dataset.id);return;}
-  if (action==='sign-transfer') {
-    if(!canUseTools()||state.sending||!state.sendUri||!state.account)return;
-    if(!confirm(i18n(`Enviar ${state.sendAmount} XLM de Testnet a ${state.sendDestination}? Debes confirmar la firma en Varial.`,state.locale))) return;
-    state.sending=true;render();
-    try {
-      const result=await sendTestnetPayment({source:state.account,destination:state.sendDestination,amount:state.sendAmount,memo:state.sendMemo});
-      state.sendConfirmed=result;state.sendUri='';notify('Transacción confirmada. Consulta el comprobante en Stellar Expert.');
-      await refreshAccount();
-    } catch(err){notify(errorMessage(err,'No se pudo enviar la transacción.'));}
+  if (action==='check-transfer') {
+    const source=state.account,pending=getPendingTransfer(source);
+    if(!canUseTools()||state.sending||!pending)return;
+    const userId=activeUserId();
+    state.sending=true;state.sendError='';render();
+    try{
+      const result=await checkTestnetSubmission(pending);
+      if(result.status!=='pending')setPendingTransfer(source,null);
+      if(state.account!==source||activeUserId()!==userId)return;
+      if(result.status==='confirmed'){state.sendConfirmed={...result,confirmed:true};state.sendUri='';notify('Transacción confirmada. Consulta el comprobante en Stellar Expert.');await refreshAccount(source);}
+      else if(result.status==='failed'||result.status==='expired'){state.sendUri='';state.sendError=result.status==='failed'?'Stellar registró la transacción como fallida.':'El plazo de la transacción terminó sin confirmación en Stellar. Revisa tus movimientos antes de preparar otro pago.';}
+      else notify('Resultado del envío pendiente de verificar.');
+    }catch{if(state.account===source&&activeUserId()===userId)state.sendError='No se pudo consultar el estado del envío. No repitas el pago.';}
     finally{state.sending=false;render();}
+    return;
+  }
+  if (action==='sign-transfer') {
+    if(!canUseTools()||state.sending||!state.sendUri||!state.account||getPendingTransfer())return;
+    const source=state.account,userId=activeUserId(),destination=state.sendDestination,amount=state.sendAmount,memo=state.sendMemo;
+    if(!confirm(i18n('Enviar '+amount+' XLM de Testnet a '+destination+'? Debes confirmar la firma en Varial.',state.locale)))return;
+    state.sending=true;state.sendError='';state.sendConfirmed=null;render();
+    try {
+      const result=await sendTestnetPayment({source,destination,amount,memo},{onSubmission:pending=>{
+        if(state.account!==source||activeUserId()!==userId)throw new Error('Tu sesión no está disponible. Vuelve a iniciar sesión.');
+        setPendingTransfer(source,pending);
+      }});
+      if(result.confirmed)setPendingTransfer(source,null);
+      if(state.account!==source||activeUserId()!==userId)return;
+      if(result.confirmed){state.sendConfirmed=result;state.sendUri='';notify('Transacción confirmada. Consulta el comprobante en Stellar Expert.');await refreshAccount(source);}
+      else{state.sendUri='';notify('Resultado del envío pendiente de verificar.');}
+    }catch(err){
+      if(err?.submissionRejected)setPendingTransfer(source,null);
+      if(state.account===source&&activeUserId()===userId){state.sendError=errorMessage(err,'No se pudo preparar el pago.');notify(state.sendError);}
+    }finally{state.sending=false;render();}
     return;
   }
 });
@@ -1074,6 +1115,8 @@ document.addEventListener('submit',async event => {
     return;
   }
   if(form.id==='send-form') {
+    if(state.sending||getPendingTransfer())return;
+    state.sendError='';
     const destination=String(data.get('destination')||'').trim().toUpperCase();
     const amount=cleanAmount(data.get('amount'));
     const memo=String(data.get('memo')||'').trim();

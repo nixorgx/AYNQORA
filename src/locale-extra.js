@@ -1912,5 +1912,131 @@ export const extraEntries = [
     "Could not access profile photos.",
     "Não foi possível acessar as fotos de perfil.",
     "Impossible d’accéder aux photos de profil."
+  ],
+  [
+    "La secuencia de la cuenta cambió. Revisa tus movimientos antes de preparar otro pago.",
+    "The account sequence changed. Check your transactions before preparing another payment.",
+    "A sequência da conta mudou. Confira suas transações antes de preparar outro pagamento.",
+    "La séquence du compte a changé. Consultez vos opérations avant de préparer un autre paiement."
+  ],
+  [
+    "La transacción venció antes de ser aceptada. Revisa tus movimientos antes de preparar otro pago.",
+    "The transaction expired before acceptance. Check your transactions before preparing another payment.",
+    "A transação expirou antes da aceitação. Confira suas transações antes de preparar outro pagamento.",
+    "La transaction a expiré avant son acceptation. Consultez vos opérations avant de préparer un autre paiement."
+  ],
+  [
+    "La transacción aún no es válida.",
+    "The transaction is not yet valid.",
+    "A transação ainda não é válida.",
+    "La transaction n'est pas encore valide."
+  ],
+  [
+    "Stellar rechazó la firma de la billetera.",
+    "Stellar rejected the wallet signature.",
+    "A Stellar rejeitou a assinatura da carteira.",
+    "Stellar a rejeté la signature du portefeuille."
+  ],
+  [
+    "Stellar rechazó las firmas adicionales de la transacción.",
+    "Stellar rejected the additional transaction signatures.",
+    "A Stellar rejeitou as assinaturas adicionais da transação.",
+    "Stellar a rejeté les signatures supplémentaires de la transaction."
+  ],
+  [
+    "La comisión de red es insuficiente. Prepara otra transferencia.",
+    "The network fee is insufficient. Prepare another transfer.",
+    "A taxa de rede é insuficiente. Prepare outra transferência.",
+    "Les frais réseau sont insuffisants. Préparez un autre transfert."
+  ],
+  [
+    "No hay saldo disponible suficiente después de descontar las reservas y la comisión.",
+    "Available balance is insufficient after reserves and fees.",
+    "O saldo disponível é insuficiente após as reservas e a taxa.",
+    "Le solde disponible est insuffisant après les réserves et les frais."
+  ],
+  [
+    "La cuenta de origen no está activa en Testnet.",
+    "The source account is not active on Testnet.",
+    "A conta de origem não está ativa na Testnet.",
+    "Le compte source n'est pas actif sur Testnet."
+  ],
+  [
+    "El destinatario no admite el activo seleccionado.",
+    "The recipient does not accept the selected asset.",
+    "O destinatário não aceita o ativo selecionado.",
+    "Le destinataire n'accepte pas l'actif sélectionné."
+  ],
+  [
+    "El destinatario alcanzó el límite para este activo.",
+    "The recipient reached the limit for this asset.",
+    "O destinatário atingiu o limite para este ativo.",
+    "Le destinataire a atteint la limite pour cet actif."
+  ],
+  [
+    "La cuenta no está autorizada para operar con este activo.",
+    "The account is not authorized to use this asset.",
+    "A conta não está autorizada a usar este ativo.",
+    "Le compte n'est pas autorisé à utiliser cet actif."
+  ],
+  [
+    "El destinatario exige un memo. Solicita el memo correcto antes de pagar.",
+    "The recipient requires a memo. Ask for the correct memo before paying.",
+    "O destinatário exige um memo. Solicite o memo correto antes de pagar.",
+    "Le destinataire exige un mémo. Demandez le bon mémo avant de payer."
+  ],
+  [
+    "La firma fue cancelada o rechazada en la billetera.",
+    "Signing was canceled or rejected in the wallet.",
+    "A assinatura foi cancelada ou rejeitada na carteira.",
+    "La signature a été annulée ou refusée dans le portefeuille."
+  ],
+  [
+    "La billetera rechazó la red de la solicitud. Comprueba que siga en Stellar Testnet.",
+    "The wallet rejected the requested network. Check that it is still on Stellar Testnet.",
+    "A carteira rejeitou a rede solicitada. Confira se continua na Stellar Testnet.",
+    "Le portefeuille a rejeté le réseau demandé. Vérifiez qu'il est toujours sur Stellar Testnet."
+  ],
+  [
+    "La billetera no pudo completar la firma. Desbloquéala y comprueba su conexión.",
+    "The wallet could not complete signing. Unlock it and check its connection.",
+    "A carteira não conseguiu concluir a assinatura. Desbloqueie-a e verifique sua conexão.",
+    "Le portefeuille n'a pas pu terminer la signature. Déverrouillez-le et vérifiez sa connexion."
+  ],
+  [
+    "Stellar registró la transacción como fallida.",
+    "Stellar recorded the transaction as failed.",
+    "A Stellar registrou a transação como falha.",
+    "Stellar a enregistré la transaction comme échouée."
+  ],
+  [
+    "Resultado del envío pendiente de verificar.",
+    "Transfer outcome pending verification.",
+    "Resultado do envio pendente de verificação.",
+    "Résultat du transfert en attente de vérification."
+  ],
+  [
+    "No repitas el pago hasta comprobar su estado en Stellar.",
+    "Do not repeat the payment until you check its status on Stellar.",
+    "Não repita o pagamento até verificar seu estado na Stellar.",
+    "Ne répétez pas le paiement avant d'avoir vérifié son état sur Stellar."
+  ],
+  [
+    "Verificar estado del envío",
+    "Check transfer status",
+    "Verificar estado do envio",
+    "Vérifier l'état du transfert"
+  ],
+  [
+    "El plazo de la transacción terminó sin confirmación en Stellar. Revisa tus movimientos antes de preparar otro pago.",
+    "The transaction expired without confirmation on Stellar. Check your transactions before preparing another payment.",
+    "O prazo da transação terminou sem confirmação na Stellar. Confira suas transações antes de preparar outro pagamento.",
+    "La transaction a expiré sans confirmation sur Stellar. Consultez vos opérations avant de préparer un autre paiement."
+  ],
+  [
+    "No se pudo consultar el estado del envío. No repitas el pago.",
+    "Could not check the transfer status. Do not repeat the payment.",
+    "Não foi possível consultar o estado do envio. Não repita o pagamento.",
+    "Impossible de vérifier l'état du transfert. Ne répétez pas le paiement."
   ]
 ];
