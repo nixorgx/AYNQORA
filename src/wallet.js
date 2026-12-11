@@ -13,7 +13,8 @@ export async function connectTestnetWallet(api=globalThis.freighterApi) {
   const network=await (api.getNetworkDetails?.() || api.getNetwork?.() || Promise.reject(new Error('No se pudo comprobar la red de la billetera.')));
   if(network.error) throw new Error(network.error.message||'No se pudo comprobar la red.');
   const networkName=String(network.network||'').toUpperCase();
-  if(network.networkPassphrase!==PASS_PHRASE && networkName!=='TESTNET')
+  // A reported passphrase is authoritative; never accept a conflicting network name.
+  if(network.networkPassphrase ? network.networkPassphrase!==PASS_PHRASE : networkName!=='TESTNET')
     throw new Error('Cambia la billetera a Stellar Testnet antes de continuar.');
   return access.address;
 }
@@ -49,7 +50,9 @@ export async function sendTestnetPayment(params,opts={}) {
   if(memo)txBuilder.addMemo(sdk.Memo.text(memo));
   const unsigned=txBuilder.setTimeout(60).build();
   const unsignedHash=unsigned.hash().toString('hex');
-  const response=await api.signTransaction(unsigned.toXDR(),{network:'TESTNET',address:source});
+  // Freighter/Varial versions differ in their handling of the network-name option.
+  // Supply only the explicit passphrase so the wallet cannot fall back to Mainnet.
+  const response=await api.signTransaction(unsigned.toXDR(),{networkPassphrase:PASS_PHRASE,address:source});
   if(response.error) throw new Error(response.error.message||'La firma fue rechazada.');
   if(!response.signedTxXdr) throw new Error('La billetera no devolvió una firma válida.');
   const signed=sdk.TransactionBuilder.fromXDR(response.signedTxXdr,sdk.Networks.TESTNET);

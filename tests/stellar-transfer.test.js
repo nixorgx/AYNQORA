@@ -19,6 +19,7 @@ test('SEP-7 QR parsing accepts Testnet and rejects wrong networks and mixed asse
 test('Varial wallet must be on Testnet',async()=>{
   assert.equal(await connectTestnetWallet(api),A);
   await assert.rejects(()=>connectTestnetWallet({...api,getNetworkDetails:async()=>({network:'PUBLIC',networkPassphrase:'Public'})}),/Testnet/);
+  await assert.rejects(()=>connectTestnetWallet({...api,getNetworkDetails:async()=>({network:'TESTNET',networkPassphrase:'Public Global Stellar Network ; September 2015'})}),/Testnet/);
 });
 
 test('send validates source, destination, amount before any network or signature',async()=>{
@@ -49,4 +50,20 @@ test('RLS client creates pending payment requests only and never accepts client-
   assert.equal(calls[0].status,'pending');
   assert.ok(!('transaction_hash' in calls[0]));
   assert.equal(fromRequestRow(row).address,A);
+});
+
+
+test('wallet signing receives the explicit Testnet passphrase and never a network-name fallback',async()=>{
+  let requests=0,submits=0;
+  const hash='a'.repeat(64);
+  const tx={hash:()=>Buffer.from(hash,'hex'),toXDR:()=> 'unsigned'};
+  const signed={hash:()=>Buffer.from(hash,'hex')};
+  function mk(_account,opts){assert.equal(opts.networkPassphrase,PASS_PHRASE);return {addOperation(){return this},addMemo(){return this},setTimeout(){return this},build(){return tx}};}
+  const sdk={StrKey:{isValidEd25519PublicKey:()=>true},Horizon:{Server:class{}},Asset:{native:()=>({})},Networks:{TESTNET:PASS_PHRASE},TransactionBuilder:Object.assign(mk,{fromXDR(xdr,passphrase){assert.equal(xdr,'signed');assert.equal(passphrase,PASS_PHRASE);return signed;}}),Operation:{payment:()=>({})},Memo:{text:()=>({})}};
+  const wallet={...api,async signTransaction(xdr,options){requests++;assert.equal(xdr,'unsigned');assert.deepEqual(options,{networkPassphrase:PASS_PHRASE,address:A});return {signedTxXdr:'signed'};}};
+  const server={loadAccount:async()=>({balances:[{asset_type:'native',balance:'10000'}]}),fetchBaseFee:async()=>100,submitTransaction:async tx=>{assert.equal(tx,signed);submits++;return {successful:true,hash,ledger:1}}};
+  assert.deepEqual(await sendTestnetPayment({source:A,destination:B,amount:'10'},{sdk,api:wallet,server}),{hash,ledger:1,confirmed:true,network:'testnet'});
+  assert.equal(requests,1);assert.equal(submits,1);
+  await assert.rejects(()=>sendTestnetPayment({source:A,destination:B,amount:'10'},{sdk,api:{...wallet,getNetworkDetails:async()=>({network:'TESTNET',networkPassphrase:'Public Global Stellar Network ; September 2015'})},server}),/Testnet/);
+  assert.equal(requests,1);assert.equal(submits,1);
 });
