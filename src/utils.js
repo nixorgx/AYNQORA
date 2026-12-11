@@ -32,17 +32,17 @@ export function amountToUnits(value) {
   return BigInt(whole) * 10000000n + BigInt(fraction.padEnd(7,'0'));
 }
 
-export function formatAmount(value, min = 2, max = 7) {
+export function formatAmount(value, min = 2, max = 7, locale = 'es-BO') {
   const number = Number(value);
   if (!Number.isFinite(number)) return '\u2014';
-  return new Intl.NumberFormat('es-BO', {minimumFractionDigits: min, maximumFractionDigits: max}).format(number);
+  return new Intl.NumberFormat(locale, {minimumFractionDigits: min, maximumFractionDigits: max}).format(number);
 }
 
-export function formatDate(value) {
+export function formatDate(value, locale = 'es-BO') {
   if (!value) return '\u2014';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '\u2014';
-  return new Intl.DateTimeFormat('es-BO',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}).format(date);
+  return new Intl.DateTimeFormat(locale,{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}).format(date);
 }
 
 export function escapeHtml(value) {

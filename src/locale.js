@@ -1,3 +1,4 @@
+import { extraEntries } from './locale-extra.js';
 
 export const LOCALES=Object.freeze(['es','en','pt','fr']);
 const labels={es:'Español',en:'English',pt:'Português',fr:'Français'};
@@ -309,7 +310,51 @@ const entries=[
 ["Vincula una dirección pública para ver tus datos.","Link a public address to view your account.","Vincule um endereço público para consultar sua conta.","Associez une adresse publique pour consulter votre compte."],
 ["No uses fondos reales ni claves secretas.","Do not use real funds or secret keys.","Não use fundos reais ou chaves secretas.","N’utilisez pas de fonds réels ni de clés secrètes."],
 ];
-const map = new Map(entries.map(([es,en,pt,fr])=>[es,{en,pt,fr}]));
+const allEntries=[...entries,...extraEntries];
+const map = new Map(allEntries.map(([es,en,pt,fr])=>[es,{en,pt,fr}]));
+const normalize=(value)=>String(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+const normalizedMap=new Map(allEntries.map(([es,en,pt,fr])=>[normalize(es),{en,pt,fr}]));
+const lookup=(phrase)=>map.get(phrase)||normalizedMap.get(normalize(phrase));
+const localeTags={es:'es-BO',en:'en-US',pt:'pt-BR',fr:'fr-FR'};
+export const localeTag=(locale)=>localeTags[locale]||localeTags.es;
+// Anchored patterns for UI-generated text. Never translate addresses, amounts, memos or identifiers.
+const dynamicMessages=[
+  [/^Hola, (.+)$/u, (m,l)=>({en:'Hello, ',pt:'Olá, ',fr:'Bonjour, '}[l]+m[1])],
+  [/^Cuenta: (.+)$/u, (m,l)=>({en:'Account: ',pt:'Conta: ',fr:'Compte : '}[l]+m[1])],
+  [/^(\d+) registradas$/u,(m,l)=>m[1]+({en:' registered',pt:' registradas',fr:' enregistrées'}[l])],
+  [/^(\d+) movimientos consultados$/u,(m,l)=>m[1]+({en:' transactions retrieved',pt:' movimentações consultadas',fr:' transactions consultées'}[l])],
+  [/^Ver comprobante: (.+)$/u,(m,l)=>({en:'View receipt: ',pt:'Ver comprovante: ',fr:'Voir le justificatif : '}[l]+m[1])],
+  [/^Emisor: (.+)$/u,(m,l)=>({en:'Issuer: ',pt:'Emissor: ',fr:'Émetteur : '}[l]+m[1])],
+  [/^([A-Z0-9]{1,12})\s*·\s*activo emitido$/u,(m,l)=>m[1]+' · '+i18n('activo emitido',l)],
+  [/^Billetera remitente: (.+)\. Solo se permiten cuentas de destino activas en Testnet\.$/u,(m,l)=>i18n('Billetera remitente:',l)+' '+(m[1]==='no vinculada'?i18n(m[1],l):m[1])+'. '+i18n('Solo se permiten cuentas de destino activas en Testnet.',l)],
+  [/^No se pudo consultar (Stellar|Mainnet) \((\d{3})\)\.$/u,(m,l)=>i18n('No se pudo consultar '+m[1]+'.',l).replace(/\.$/,'')+' ('+m[2]+').'],
+  [/^Enviar (.+) XLM de Testnet a (G[A-Z2-7]{55})\? Debes confirmar la firma en Varial\.$/u,(m,l)=>({
+    en:'Send '+m[1]+' Testnet XLM to '+m[2]+'? You must confirm the signature in Varial.',
+    pt:'Enviar '+m[1]+' XLM da Testnet para '+m[2]+'? Você deve confirmar a assinatura na Varial.',
+    fr:'Envoyer '+m[1]+' XLM Testnet à '+m[2]+' ? Vous devez confirmer la signature dans Varial.'
+  }[l])]
+];
+const externalErrors=new Map([
+  ['invalid login credentials','Credenciales incorrectas.'],
+  ['email not confirmed','Confirma tu correo electrónico antes de iniciar sesión.'],
+  ['user already registered','Ya existe una cuenta con ese correo electrónico.'],
+  ['email rate limit exceeded','Demasiados intentos. Intenta nuevamente más tarde.'],
+  ['too many requests','Demasiados intentos. Intenta nuevamente más tarde.'],
+  ['failed to fetch','No hay conexión. Comprueba tu conexión a internet.'],
+  ['networkerror when attempting to fetch resource.','No hay conexión. Comprueba tu conexión a internet.'],
+  ['permission denied','Permiso de cámara denegado.'],
+  ['permission dismissed','Permiso de cámara denegado.']
+]);
+// Keep owned/recognized messages in their canonical form so changing locale can retranslate them.
+// Unknown third-party diagnostics are replaced by a contextual, translatable message.
+export function errorMessage(error,fallback='No se pudo completar la operación.'){
+  const raw=String(error?.message||'').trim();
+  if(error?.name==='NotAllowedError')return 'Permiso de cámara denegado.';
+  const known=externalErrors.get(raw.toLowerCase());
+  if(known)return known;
+  if(lookup(raw)||dynamicMessages.some(([pattern])=>pattern.test(raw)))return raw;
+  return fallback;
+}
 const localeKey='aynqora_language';
 export function getLanguage(storage=globalThis.localStorage){
   try {const v=storage?.getItem(localeKey);if(LOCALES.includes(v))return v;} catch{}
@@ -323,25 +368,33 @@ export function setLanguage(lang,storage=globalThis.localStorage){
 }
 export function localeOptions(selected){return LOCALES.map(v=>`<option value="${v}" ${v===selected?'selected':''}>${labels[v]}</option>`).join('');}
 export function i18n(phrase,locale='es'){
-  if(locale==='es')return phrase;
-  return map.get(String(phrase))?.[locale] || phrase;
+  if(locale==='es'||!LOCALES.includes(locale))return phrase;
+  const value=String(phrase);
+  const direct=lookup(value)?.[locale];
+  if(direct!==undefined)return direct;
+  for(const [pattern,render] of dynamicMessages){
+    const match=value.match(pattern);if(match)return render(match,locale);
+  }
+  return phrase;
 }
 export function applyLanguage(root,locale){
   if(!root||!LOCALES.includes(locale))return;
   if (globalThis.document?.documentElement) globalThis.document.documentElement.lang=locale;
+  const meta=globalThis.document?.querySelector?.('meta[name="description"]');
+  meta?.setAttribute('content',i18n('AYNQORA: cobros con QR, pagos Stellar y transacciones verificables.',locale));
   if(locale==='es'||typeof globalThis.document?.createTreeWalker!=='function')return;
   const walker=globalThis.document.createTreeWalker(root,4);
   let node;
   while((node=walker.nextNode())) {
-    if(['SCRIPT','STYLE','TEXTAREA','CODE'].includes(node.parentElement?.tagName))continue;
+    if(['SCRIPT','STYLE','TEXTAREA','CODE'].includes(node.parentElement?.tagName)||node.parentElement?.closest?.('[translate="no"]'))continue;
     const raw=node.nodeValue||'';const plain=raw.trim();
     if(!plain)continue;
-    let translated=i18n(plain,locale);
-    if(translated===plain&&plain.startsWith('Hola, '))translated=`${{en:'Hello, ',pt:'Olá, ',fr:'Bonjour, '}[locale]}${plain.slice(6)}`;
+    const translated=i18n(plain,locale);
     if(translated!==plain){const first=raw.indexOf(plain);node.nodeValue=raw.slice(0,first)+translated+raw.slice(first+plain.length);}
   }
-  for(const el of root.querySelectorAll?.('[placeholder],[aria-label],[title]')||[]) {
-    for(const attr of ['placeholder','aria-label','title']) {
+  for(const el of root.querySelectorAll?.('[placeholder],[aria-label],[title],[alt]')||[]) {
+    if(el.closest?.('[translate="no"]'))continue;
+    for(const attr of ['placeholder','aria-label','title','alt']) {
       const value=el.getAttribute(attr);
       if(value){const next=i18n(value,locale);if(next!==value)el.setAttribute(attr,next);}
     }
