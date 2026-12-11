@@ -1864,5 +1864,11 @@ export const extraEntries = [
     "The request expiry is not valid.",
     "A validade da solicitação não é válida.",
     "L'expiration de la demande n'est pas valide."
+  ],
+  [
+    "El monto supera el máximo permitido de 9999999999.",
+    "The amount exceeds the maximum allowed, 9999999999.",
+    "O valor excede o máximo permitido de 9999999999.",
+    "Le montant dépasse le maximum autorisé de 9999999999."
   ]
 ];

@@ -41,10 +41,21 @@ export function isTransactionHash(value) {
   return /^[a-f\d]{64}$/i.test(String(value || '').trim());
 }
 
+// Largest amount of a payment request: the CHECK (amount <= 9999999999) on ayn_payment_requests.
+export const MAX_AMOUNT = '9999999999';
+
+/** True when a plain decimal text is above MAX_AMOUNT (only possible with ten integer digits and a non-zero fraction). */
+export function exceedsMaxAmount(text) {
+  const [whole, fraction = ''] = String(text ?? '').split('.');
+  return whole.replace(/^0+(?=\d)/, '').length > MAX_AMOUNT.length
+    || (whole === MAX_AMOUNT && /[1-9]/.test(fraction));
+}
+
 export function cleanAmount(input) {
   const value = String(input ?? '').trim();
   if (!/^(?:0|[1-9]\d{0,9})(?:\.\d{1,7})?$/.test(value)) return null;
   if (!(Number(value) > 0) || !Number.isFinite(Number(value))) return null;
+  if (exceedsMaxAmount(value)) return null;
   return value;
 }
 

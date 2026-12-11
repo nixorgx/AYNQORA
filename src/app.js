@@ -4,7 +4,7 @@ import { resolvePage, UUID_PATTERN } from './routes.js';
 import { fetchAccountSnapshot, fetchMainnetAccountSnapshot, verifyRequest as lookupConfirmedPayment } from './stellar.js';
 import { readQrFromSource } from './qr-reader.js';
 import { getLanguage, setLanguage, applyLanguage, localeOptions, i18n, errorMessage } from './locale.js';
-import { createDataService } from './data.js';
+import { createDataService, REQUEST_AMOUNT_LIMIT_MESSAGE } from './data.js';
 import { createGuestStore } from './demo-store.js';
 import { connectTestnetWalletWithSelector, sendTestnetPayment, enableUsdcTrustline, signServerBuiltTransaction } from './wallet.js';
 import { createEscrowController } from './escrow-controller.js';
@@ -27,7 +27,7 @@ import { applyKey, clampDecimals, keyFromEvent, normalizeAmount, posDecimals } f
 import { posEntry, posWaiting, posPaid } from './pos-view.js';
 import { walletPaymentUrl, parseWalletPaymentQr, receiveQrPayload, safeQrFilename } from './qr-flow.js';
 import {
-  isPublicKey, isTransactionHash, cleanAmount, formatAmount as localizedAmount, formatDate as localizedDate,
+  isPublicKey, isTransactionHash, cleanAmount, exceedsMaxAmount, formatAmount as localizedAmount, formatDate as localizedDate,
   shorten, escapeHtml as e, makePaymentUri, uniqueRequestId, makeMemo,
   explorerAccount, explorerTx, describeExpiry, getUsdcIssuer, USDC_CODE, assertSupportedAsset,
 } from './utils.js';
@@ -1011,7 +1011,7 @@ async function generatePosCharge() {
   const blocked=posBlocked();
   if(blocked) {notify(blocked==='wallet'?'Vincula una direccion publica antes de cobrar.':'Verifica la propiedad de tu billetera antes de cobrar.');return;}
   let amount=posAmountValue();
-  if(!amount) {notify('Ingresa un monto positivo con hasta siete decimales.');return;}
+  if(!amount) {notify(exceedsMaxAmount(normalizeAmount(pos.amount))?REQUEST_AMOUNT_LIMIT_MESSAGE:'Ingresa un monto positivo con hasta siete decimales.');return;}
   const [assetCode,assetIssuer='']=pos.assetKey.split(':');
   try {assertSupportedAsset(assetCode,assetIssuer);} catch(err) {notify(err.message);return;}
   if(pos.currency&&pricingDown()) {notify(state.pricingMessage);return;}

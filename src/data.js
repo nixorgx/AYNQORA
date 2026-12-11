@@ -76,8 +76,10 @@ export function fromRequestRow(row) {
 // surface as raw error text; show a readable message instead. The strings are i18n keys.
 export const REQUEST_RATE_LIMIT_MESSAGE='Has creado demasiadas solicitudes en poco tiempo. Espera unos minutos e inténtalo de nuevo.';
 export const REQUEST_PENDING_LIMIT_MESSAGE='Tienes demasiadas solicitudes pendientes. Espera a que venzan o cancela algunas antes de crear otra.';
+export const REQUEST_AMOUNT_LIMIT_MESSAGE='El monto supera el máximo permitido de 9999999999.';
 export function friendlyRequestError(message) {
   const text=String(message||'');
+  if(text.includes('ayn_payment_requests_amount_check')) return REQUEST_AMOUNT_LIMIT_MESSAGE;
   if(text.includes('ayn_request_rate_limited')) return REQUEST_RATE_LIMIT_MESSAGE;
   if(text.includes('ayn_request_pending_limit')) return REQUEST_PENDING_LIMIT_MESSAGE;
   return text;
