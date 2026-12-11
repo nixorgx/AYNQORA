@@ -2548,5 +2548,47 @@ export const extraEntries = [
     "Set up your business before collecting payments.",
     "Configure seu negócio antes de cobrar.",
     "Configurez votre entreprise avant d'encaisser."
+  ],
+  [
+    "Foto de perfil del destinatario",
+    "Recipient profile photo",
+    "Foto de perfil do destinatário",
+    "Photo de profil du destinataire"
+  ],
+  [
+    "Perfil AYNQORA encontrado",
+    "AYNQORA profile found",
+    "Perfil AYNQORA encontrado",
+    "Profil AYNQORA trouvé"
+  ],
+  [
+    "Comprueba la dirección antes de firmar. La foto no acredita la titularidad de la billetera.",
+    "Check the address before signing. The photo does not prove wallet ownership.",
+    "Confira o endereço antes de assinar. A foto não comprova a titularidade da carteira.",
+    "Vérifiez l'adresse avant de signer. La photo ne prouve pas la propriété du portefeuille."
+  ],
+  [
+    "Mostrar mi foto al recibir pagos",
+    "Show my photo when receiving payments",
+    "Mostrar minha foto ao receber pagamentos",
+    "Afficher ma photo lors de la réception de paiements"
+  ],
+  [
+    "Solo usuarios con sesión iniciada que encuentren tu AYNQORA ID podrán ver tu foto. Puedes desactivarlo cuando quieras.",
+    "Only signed-in users who find your AYNQORA ID can see your photo. You can turn this off at any time.",
+    "Somente usuários conectados que encontrarem seu AYNQORA ID poderão ver sua foto. Você pode desativar quando quiser.",
+    "Seuls les utilisateurs connectés qui trouvent votre AYNQORA ID peuvent voir votre photo. Vous pouvez désactiver cette option à tout moment."
+  ],
+  [
+    "Preferencia de foto guardada.",
+    "Photo preference saved.",
+    "Preferência de foto salva.",
+    "Préférence de photo enregistrée."
+  ],
+  [
+    "No se pudo guardar la preferencia de foto.",
+    "Could not save the photo preference.",
+    "Não foi possível salvar a preferência de foto.",
+    "Impossible d'enregistrer la préférence de photo."
   ]
 ];
