@@ -113,6 +113,7 @@ async function loadVirtualCard(user) {
 }
 async function issueVirtualCard() {
   if(!state.user || state.demo || state.cardLoading || state.cardIssueBusy || state.virtualCard || !isPublicKey(state.account))return;
+  if(needsVerifiedWallet()){notify('Verifica la propiedad de tu billetera antes de emitir la tarjeta.');return;}
   const userId=state.user.id,address=state.account,theme=normalizeCardTheme(state.cardTheme);
   if(!confirm(i18n('La tarjeta será única para esta cuenta y quedará vinculada permanentemente a la dirección Stellar seleccionada. ¿Quieres emitirla?',state.locale)))return;
   state.cardIssueBusy=true;state.cardError='';render();
@@ -694,7 +695,10 @@ function virtualCardPage() {
               <div class="ayn-card-linked"><span>Destino de los pagos</span><code>${e(card.wallet_address)}</code></div>
               <p class="tiny">La dirección se fijó al emitir la tarjeta. Si cambias de billetera en el panel, esta tarjeta seguirá recibiendo en su dirección original.</p>`
           :!state.account?`<div class="notice warning">${icon('info',18)} Antes de emitirla debes vincular tu dirección pública Stellar Testnet.</div><a href="#/app/wallet" class="btn btn-primary">Vincular billetera</a>`
-          :`<div class="notice warning">${icon('info',18)} Emite la tarjeta solo para una dirección que controles. Vincularla no demuestra por sí solo su propiedad. El número y el destino quedarán fijos tras la emisión.</div>
+          :needsVerifiedWallet()?`<div class="notice warning" role="alert" data-card-needs-verification>${icon('info',18)} Para emitir tu tarjeta primero debes demostrar que controlas esta billetera con una firma. Vincularla no basta.</div>
+             <div class="ayn-card-linked"><span>Dirección pendiente de verificar</span><code>${e(state.account)}</code></div>
+             <a class="btn btn-primary" href="#/app/wallet">${icon('shield',17)} Verificar propiedad</a>`
+          :`<div class="notice">${icon('check',18)} Billetera verificada. El número y el destino quedarán fijos tras la emisión.</div>
              <div class="ayn-card-linked"><span>Dirección que quedará asociada</span><code>${e(state.account)}</code></div>
              <button class="btn btn-primary ayn-issue-button" type="button" data-action="issue-virtual-card" ${state.cardIssueBusy?'disabled':''}>${state.cardIssueBusy?'<span class="loader"></span>':icon('card',19)} ${state.cardIssueBusy?'Emitiendo tarjeta...':'OBTENER TARJETA VIRTUAL'}</button>`}
         ${state.cardError?`<div class="notice error" role="alert">${icon('info',18)} ${e(state.cardError)}</div>`:''}
