@@ -1840,5 +1840,77 @@ export const extraEntries = [
     "AYNQORA requires JavaScript to view transactions and create payment requests.",
     "A AYNQORA exige JavaScript para consultar operações e criar solicitações de pagamento.",
     "AYNQORA nécessite JavaScript pour consulter les opérations et créer des demandes de paiement."
+  ],
+  [
+    "Foto de perfil",
+    "Profile photo",
+    "Foto de perfil",
+    "Photo de profil"
+  ],
+  [
+    "Añade una imagen. Al cambiarla, la anterior se reemplaza sin guardar versiones.",
+    "Add an image. Changing it replaces the previous one without keeping versions.",
+    "Adicione uma imagem. Ao trocá-la, a anterior é substituída sem guardar versões.",
+    "Ajoutez une image. La remplacer supprime la version précédente sans historique."
+  ],
+  [
+    "Cambiar foto",
+    "Change photo",
+    "Trocar foto",
+    "Changer la photo"
+  ],
+  [
+    "Añadir foto",
+    "Add photo",
+    "Adicionar foto",
+    "Ajouter une photo"
+  ],
+  [
+    "Eliminar foto",
+    "Remove photo",
+    "Excluir foto",
+    "Supprimer la photo"
+  ],
+  [
+    "¿Eliminar tu foto de perfil?",
+    "Remove your profile photo?",
+    "Excluir sua foto de perfil?",
+    "Supprimer votre photo de profil ?"
+  ],
+  [
+    "Foto de perfil eliminada.",
+    "Profile photo removed.",
+    "Foto de perfil excluída.",
+    "Photo de profil supprimée."
+  ],
+  [
+    "Foto de perfil actualizada.",
+    "Profile photo updated.",
+    "Foto de perfil atualizada.",
+    "Photo de profil mise à jour."
+  ],
+  [
+    "No se pudo actualizar la foto de perfil.",
+    "Could not update profile photo.",
+    "Não foi possível atualizar a foto de perfil.",
+    "Impossible de mettre à jour la photo de profil."
+  ],
+  [
+    "Selecciona una imagen JPG, PNG o WebP de hasta 10 MB.",
+    "Select a JPG, PNG or WebP image up to 10 MB.",
+    "Selecione uma imagem JPG, PNG ou WebP de até 10 MB.",
+    "Sélectionnez une image JPG, PNG ou WebP de 10 Mo maximum."
+  ],
+  [
+    "No se pudo procesar la imagen.",
+    "Could not process the image.",
+    "Não foi possível processar a imagem.",
+    "Impossible de traiter l’image."
+  ],
+  [
+    "No se pudo acceder a las fotos de perfil.",
+    "Could not access profile photos.",
+    "Não foi possível acessar as fotos de perfil.",
+    "Impossible d’accéder aux photos de profil."
   ]
 ];

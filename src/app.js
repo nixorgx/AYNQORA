@@ -1,4 +1,5 @@
 import { icon } from './icons.js';
+import { createAvatarService, prepareAvatar } from './avatar.js';
 import { createAuthService } from './auth.js';
 import { resolvePage } from './routes.js';
 import { fetchAccountSnapshot, fetchMainnetAccountSnapshot, verifyRequest as lookupConfirmedPayment } from './stellar.js';
@@ -23,6 +24,7 @@ const toastNode = document.querySelector('#toast');
 const auth = createAuthService(window.AYNQORA_CONFIG || {}, window.supabase);
 const database = createDataService(auth);
 const cards = createVirtualCardService(auth);
+const avatars=createAvatarService(auth);
 const guestStore = createGuestStore();
 const activeStore = () => state.demo ? guestStore : database;
 const canUseTools = () => state.demo || Boolean(state.user);
@@ -50,7 +52,7 @@ const state = {
   fundingBusy:false, fundingMessage:'', fundingError:'',
   virtualCard:null,cardLoading:false,cardIssueBusy:false,cardError:'',cardTheme:'original',cardThemeBusy:false,cardThemePickerOpen:false,
   cardResolveId:'',cardResolveBusy:false,cardResolveError:'',resolvedCard:null,
-  requestBusy:false,
+  requestBusy:false,avatarUrl:'',avatarBusy:false,avatarError:'',
 };
 let toastTimer;
 let toastMessage='';
@@ -155,7 +157,27 @@ async function loadUserData() {
     if(state.user?.id===currentUser.id){state.error=errorMessage(err,'No se pudo cargar la información privada.');}
   } finally {state.dataLoading=false;render();}
 }
+function clearAvatar(){if(state.avatarUrl)URL.revokeObjectURL(state.avatarUrl);state.avatarUrl='';}
+let avatarGeneration=0;
+async function loadAvatar(user){
+  const generation=++avatarGeneration;
+  try{const photo=await avatars.read(user.id);if(generation!==avatarGeneration||state.user?.id!==user.id)return;clearAvatar();if(photo)state.avatarUrl=URL.createObjectURL(photo);render();}catch{ /* absence or temporary storage failure leaves initials */ }
+}
+async function changeAvatar(file,remove=false){
+  if(!state.user||state.avatarBusy)return;
+  const id=state.user.id,generation=++avatarGeneration;state.avatarBusy=true;state.avatarError='';render();
+  try{
+    const photo=remove?null:await prepareAvatar(file);
+    if(state.user?.id!==id||generation!==avatarGeneration)return;
+    if(remove)await avatars.remove(id);else await avatars.save(id,photo);
+    if(state.user?.id!==id||generation!==avatarGeneration)return;
+    clearAvatar();if(photo)state.avatarUrl=URL.createObjectURL(photo);
+    notify(remove?'Foto de perfil eliminada.':'Foto de perfil actualizada.');
+  }catch(err){if(state.user?.id===id&&generation===avatarGeneration)state.avatarError=errorMessage(err,'No se pudo actualizar la foto de perfil.');}
+  finally{if(state.user?.id===id&&generation===avatarGeneration){state.avatarBusy=false;render();}}
+}
 function forgetUserData() {
+  ++avatarGeneration;clearAvatar();state.avatarBusy=false;state.avatarError='';
   state.account = ''; state.requests = []; state.snapshot = null;
   state.error = ''; state.sendUri = ''; state.activeRequest = null; state.business=null; state.sendConfirmed=null;
   state.fundingBusy=false;state.fundingMessage='';state.fundingError='';state.requestBusy=false;
@@ -166,7 +188,7 @@ function assignUser(user) {
   forgetUserData();
   state.user = user || null;
   state.authStatus = user ? 'authenticated' : 'anonymous';
-  if (user) void loadUserData();
+  if (user) {void loadUserData();void loadAvatar(user);}
 }
 function userLabel() { return state.demo?i18n('visitante',state.locale):e(state.user?.email?state.user.email.split('@')[0].slice(0,32):i18n('Mi cuenta',state.locale)); }
 
@@ -178,6 +200,8 @@ function route() {
   return resolved.page;
 }
 function viewUrl(page) {return page === 'landing' ? '#/' : ['login','register','forgot','reset'].includes(page) ? `#/${page}` : workspaceUrl(page);}
+function avatarMarkup(){return state.avatarUrl?`<img class="avatar-photo" src="${e(state.avatarUrl)}" alt="Foto de perfil">`:e((state.user?.email||'U')[0].toUpperCase());}
+function avatarControls(){return state.user&&!state.demo?`<section class="profile-photo-panel"><div class="profile-avatar-large user-avatar">${avatarMarkup()}</div><div class="profile-photo-content"><strong>Foto de perfil</strong><p class="tiny">Añade una imagen. Al cambiarla, la anterior se reemplaza sin guardar versiones.</p><label class="btn btn-outline btn-small profile-upload ${state.avatarBusy?'disabled':''}">${state.avatarBusy?'Procesando...':state.avatarUrl?'Cambiar foto':'Añadir foto'}<input id="profile-photo-input" type="file" accept="image/jpeg,image/png,image/webp" ${state.avatarBusy?'disabled':''}></label>${state.avatarUrl?`<button type="button" class="btn btn-ghost btn-small" data-action="remove-avatar" ${state.avatarBusy?'disabled':''}>Eliminar foto</button>`:''}${state.avatarError?`<p class="tiny" role="alert">${e(state.avatarError)}</p>`:''}</div></section>`:'';}
 function header() {
   return `<header class="site-header">
     <div class="header-inner">
@@ -187,7 +211,7 @@ function header() {
       <div class="header-spacer"></div>
       <label class="lang-control" aria-label="Idioma"><span class="lang-icon">${icon('globe',16)}</span><select id="language-select" name="language" aria-label="Idioma">${localeOptions(state.locale)}</select></label>
       ${state.demo ? `<span class="network-pill"><span class="live-dot"></span> Stellar Testnet</span><div class="header-actions"><a class="btn btn-outline btn-small" href="#/">Volver al sitio</a><a class="btn btn-primary btn-small" href="#/explore/wallet">Abrir billetera</a></div>` : state.user ? `<span class="network-pill"><span class="live-dot"></span> Stellar Testnet</span>
-        <div class="user-summary"><span class="user-avatar" aria-hidden="true">${e((state.user.email||'U')[0].toUpperCase())}</span><span class="user-email">${e(state.user.email||'Cuenta')}</span></div>
+        <div class="user-summary"><a class="user-avatar" href="#/app/overview" aria-label="Foto de perfil">${avatarMarkup()}</a><span class="user-email">${e(state.user.email||'Cuenta')}</span></div>
         <div class="header-actions"><a class="btn btn-outline btn-small" href="#/app/overview">Mi panel</a><button type="button" class="btn btn-ghost btn-small" data-action="signout">Salir ${icon('back',16)}</button></div>` : `<div class="header-actions"><a class="btn btn-outline btn-small" href="#/login">Iniciar sesión</a><a class="btn btn-primary btn-small" href="#/explore/overview">Explorar plataforma ${icon('arrow',16)}</a></div>`}
     </div>
   </header>`;
@@ -300,6 +324,7 @@ function overview() {
   const count=state.snapshot?.payments?.length || 0;
   return `${pageHeader('Tu espacio financiero',`Hola, ${userLabel()}`,'Consulta tus saldos, cobros y movimientos en Stellar Testnet.',`<button class="btn btn-outline btn-small" data-action="refresh" ${state.isLoading||!state.account?'disabled':''}>${state.isLoading?'<span class="loader"></span>':icon('refresh',17)} Actualizar</button>`)}
   ${statusNote()}
+  ${avatarControls()}
   ${state.error ? `<div class="notice error status-banner">${icon('info')} ${e(state.error)}</div>`:''}
   <section class="account-hero">
     <div class="balance-hero"><p>${state.account?'Saldo de la cuenta':'Sin billetera vinculada'}</p><h2>${e(state.isLoading?'Consultando...':shown)}</h2><p style="margin-top:8px;position:relative;z-index:1">${state.account ? `Cuenta: ${e(shorten(state.account,9,7))}`:'Vincula una direcci&oacute;n p&uacute;blica para ver tus datos.'}</p><div class="hero-bottom"><a href="#/app/wallet" class="btn btn-primary btn-small">${icon('wallet',16)} ${state.account?'Administrar billetera':'Vincular billetera'}</a>${state.account?`<button class="btn btn-outline btn-small" data-action="copy" data-copy="${e(state.account)}">${icon('copy',14)} Copiar</button>`:''}</div></div>
@@ -830,6 +855,7 @@ async function startCamera() {
   scanTimer=setTimeout(poll,300);
 }
 document.addEventListener('change',event=>{
+  if(event.target?.id==='profile-photo-input'&&event.target.files?.[0]){void changeAvatar(event.target.files[0]);return;}
   if (event.target?.id==='language-select') {
     state.locale=setLanguage(event.target.value);render();
   }
@@ -849,6 +875,7 @@ document.addEventListener('click',async event => {
     finally {state.authBusy=false;render();}
     return;
   }
+  if(action==='remove-avatar'){if(confirm(i18n('¿Eliminar tu foto de perfil?',state.locale)))await changeAvatar(null,true);return;}
   if (action==='signout') {
     if (!state.user || state.authBusy) return;
     state.authBusy=true;
