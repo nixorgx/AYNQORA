@@ -73,7 +73,30 @@ export { LOCALE_TAGS, localeTag };
 // The language argument may be a language code ('en') or a BCP-47 tag ('en-US').
 const resolveTag = lang => String(lang || '').includes('-') ? String(lang) : localeTag(lang);
 
+const DECIMAL_TEXT = /^(\d+)(?:\.(\d+))?$/;
+// Formats a plain decimal string without going through Number (a double cannot hold 9999999999.9999999).
+// Returns null when the text is not a plain decimal or when digits beyond `max` would have to be rounded.
+function formatDecimalText(text, min, max, tag) {
+  const match = DECIMAL_TEXT.exec(text);
+  if (!match) return null;
+  let fraction = match[2] || '';
+  if (fraction.length > max) {
+    if (/[1-9]/.test(fraction.slice(max))) return null;
+    fraction = fraction.slice(0, max);
+  }
+  fraction = fraction.replace(/0+$/, '').padEnd(min, '0');
+  const whole = new Intl.NumberFormat(tag, {maximumFractionDigits: 0}).format(BigInt(match[1]));
+  if (!fraction) return whole;
+  const decimal = new Intl.NumberFormat(tag).formatToParts(1.1).find(part => part.type === 'decimal')?.value || '.';
+  return whole + decimal + fraction;
+}
+
+/** Strings are formatted exactly (integer part via BigInt, fraction as text); numbers go through Intl as before. */
 export function formatAmount(value, min = 2, max = 7, lang = getLanguage()) {
+  if (typeof value === 'string') {
+    const exact = formatDecimalText(value.trim(), min, max, resolveTag(lang));
+    if (exact !== null) return exact;
+  }
   const number = Number(value);
   if (!Number.isFinite(number)) return '\u2014';
   return new Intl.NumberFormat(resolveTag(lang), {minimumFractionDigits: min, maximumFractionDigits: max}).format(number);

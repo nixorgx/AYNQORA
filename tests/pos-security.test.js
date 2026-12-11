@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createDataService, friendlyRequestError, REQUEST_RATE_LIMIT_MESSAGE, REQUEST_PENDING_LIMIT_MESSAGE } from '../src/data.js';
 import { createGuestStore } from '../src/demo-store.js';
 import { i18n, LOCALES } from '../src/locale.js';
+import { formatAmount, localeTag } from '../src/utils.js';
 
 const ADDRESS = `G${'A'.repeat(55)}`;
 const ID = 'e23e4567-e89b-12d3-a456-426614174000';
@@ -22,6 +23,31 @@ test('the request limits raised by the database become readable messages in ever
     for (const locale of LOCALES.filter(l => l !== 'es')) assert.notEqual(i18n(message, locale), message, `${locale}: ${message}`);
   }
   assert.equal(friendlyRequestError('otro error'), 'otro error');
+});
+
+// ---- L1: amounts are formatted from their text, not from a double ----
+test('formatAmount keeps every digit of an amount given as text', () => {
+  assert.equal(formatAmount('9999999999.9999999', 2, 7, 'en'), '9,999,999,999.9999999');
+  assert.equal(formatAmount('9999999999.9999999', 2, 7, 'fr'), new Intl.NumberFormat('fr-FR').format(9999999999n) + ',9999999');
+  assert.equal(formatAmount('9999999999.9999999', 2, 7, 'es').endsWith(',9999999'), true);
+  assert.equal(formatAmount('9999999999', 2, 7, 'en'), '9,999,999,999.00');
+  assert.equal(formatAmount('0.1', 2, 7, 'en'), '0.10');
+  assert.equal(formatAmount('12.50', 2, 7, 'pt'), '12,50');
+  assert.equal(formatAmount('1234.5', 2, 7, 'en'), '1,234.50');
+  assert.equal(formatAmount('0.0000001', 2, 7, 'en'), '0.0000001');
+});
+
+test('formatAmount text path matches Intl for ordinary amounts and falls back to Number when it would have to round', () => {
+  for (const lang of ['es', 'en', 'pt', 'fr']) {
+    for (const amount of ['0', '1', '12.5', '1234.5678', '1000000', '0.05']) {
+      const expected = new Intl.NumberFormat(localeTag(lang), { minimumFractionDigits: 2, maximumFractionDigits: 7 }).format(Number(amount));
+      assert.equal(formatAmount(amount, 2, 7, lang), expected, `${lang} ${amount}`);
+    }
+  }
+  assert.equal(formatAmount('1.23456789', 2, 4, 'en'), '1.2346'); // rounding needed -> same as before
+  assert.equal(formatAmount('1.50000000', 2, 4, 'en'), '1.50'); // only zeros beyond max
+  assert.equal(formatAmount('abc', 2, 7, 'en'), '—');
+  assert.equal(formatAmount('-5', 2, 7, 'en'), '-5.00');
 });
 
 // ---- M2: short expiry and cancellation of pending requests ----
