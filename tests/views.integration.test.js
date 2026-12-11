@@ -50,8 +50,14 @@ test('valid user unlocks private routes while preserving public landing',async()
   globalThis.localStorage={getItem(){return null;},setItem(){},removeItem(){}};
   await import(`../src/app.js?auth=${Date.now()}`);
   await new Promise(resolve=>setTimeout(resolve,20));
-  assert.match(app.innerHTML,/Resumen financiero|Hola, test/);
+  assert.match(app.innerHTML,/<h1>Resumen<\/h1>/);
+  assert.doesNotMatch(app.innerHTML,/test-user@example\.com/);
+  assert.doesNotMatch(app.innerHTML,/id="profile-photo-input"/);
   assert.match(app.innerHTML,/Cobrar/);
+  globalThis.location.hash='#/app/profile';
+  listeners.hashchange();
+  assert.match(app.innerHTML,/<h1>Mi perfil<\/h1>/);
+  assert.match(app.innerHTML,/test-user@example\.com/);
   globalThis.location.hash='#/app/wallet';
   listeners.hashchange();
   assert.match(app.innerHTML,/Tu cuenta en Stellar/);

@@ -15,7 +15,7 @@ function setup({route='#/app/send',defer=false,shared=true,name='',profileName='
       async maybeSingle(){return {data:table==='ayn_recipient_photo_preferences'?{share_with_payers:false,public_name:profileName}:null,error:null};},async upsert(value){assert.equal(table,'ayn_recipient_photo_preferences');profileWrites.push(value);return {error:null};}};
   },
   async rpc(name,params){assert.equal(name,'resolve_ayn_virtual_card');return {data:params.p_public_id===ID?[card]:[],error:null};},
-  functions:{async invoke(name,params){assert.equal(name,'recipient-photo');logs.push(params.body);const result={data:shared||name?{card_id:ID,wallet_address:ADDRESS,photo:shared?PHOTO:null,...(name?{public_name:name}:{})}:{photo:null},error:null};if(defer)return new Promise(resolve=>{finishPhoto=()=>resolve(result);});return result;}}
+  functions:{async invoke(functionName,params){assert.equal(functionName,'recipient-photo');logs.push(params.body);const result={data:shared||name?{card_id:ID,wallet_address:ADDRESS,photo:shared?PHOTO:null,...(name?{public_name:name}:{})}:{photo:null},error:null};if(defer)return new Promise(resolve=>{finishPhoto=()=>resolve(result);});return result;}}
  };
  globalThis.document={body:{classList:{toggle(){}}},documentElement:{},querySelector(q){return q==='#app'?app:q==='#toast'?toast:q==='#send-card-id'?input:null;},addEventListener(name,fn){listeners[name]=fn;}};
  globalThis.location={hash:route,origin:'https://aynqora.vercel.app',pathname:'/'};
