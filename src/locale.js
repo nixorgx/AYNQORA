@@ -1,7 +1,9 @@
+import { extraEntries } from './locale-extra.js';
 
 export const LOCALES=Object.freeze(['es','en','pt','fr']);
 const labels={es:'Español',en:'English',pt:'Português',fr:'Français'};
 const entries=[
+["DECIDE TU DISEÑO","CHOOSE YOUR DESIGN","ESCOLHA SEU DESIGN","CHOISISSEZ VOTRE STYLE"],
 ["Personaliza tu tarjeta","Personalize your card","Personalize seu cartão","Personnalisez votre carte"],
 ["Elige tu diseño","Choose your design","Escolha seu design","Choisissez votre style"],
 ["Seis estilos, una misma identidad. Cambiar la apariencia no modifica tu número AYNQORA, tu dirección Stellar ni tu QR.","Six styles, one identity. Changing appearance never changes your AYNQORA number, Stellar address, or QR.","Seis estilos, uma identidade. Mudar a aparência não altera seu número AYNQORA, endereço Stellar ou QR.","Six styles, une seule identité. Changer le design ne modifie ni votre numéro AYNQORA, ni votre adresse Stellar, ni votre QR."],
@@ -139,9 +141,7 @@ const entries=[
 ['La billetera {0} no permite firmar mensajes, necesarios para verificar la propiedad. Conecta Varial o LOBSTR con «Conectar billetera».','The {0} wallet cannot sign messages, which are required to verify ownership. Connect Varial or LOBSTR with “Connect wallet”.','A carteira {0} não permite assinar mensagens, necessárias para verificar a propriedade. Conecte Varial ou LOBSTR com «Conectar carteira».','Le portefeuille {0} ne peut pas signer de messages, nécessaires pour vérifier la propriété. Connectez Varial ou LOBSTR avec « Connecter le portefeuille ».'],
 ['Tu billetera no permite firmar mensajes. Actualiza Varial.','Your wallet cannot sign messages. Update Varial.','Sua carteira não permite assinar mensagens. Atualize o Varial.','Votre portefeuille ne peut pas signer de messages. Mettez Varial à jour.'],
 ['La cuenta activa en la billetera no coincide con la dirección vinculada.','The active wallet account does not match the linked address.','A conta ativa na carteira não corresponde ao endereço vinculado.','Le compte actif du portefeuille ne correspond pas à l’adresse associée.'],
-['La firma fue rechazada.','The signature was rejected.','A assinatura foi recusada.','La signature a été refusée.'],
 ['La billetera firmó con otra cuenta.','The wallet signed with a different account.','A carteira assinou com outra conta.','Le portefeuille a signé avec un autre compte.'],
-['La billetera no devolvió una firma válida.','The wallet did not return a valid signature.','A carteira não retornou uma assinatura válida.','Le portefeuille n’a pas renvoyé de signature valide.'],
 ['El servidor tardó demasiado en responder. Intenta de nuevo.','The server took too long to respond. Try again.','O servidor demorou demais para responder. Tente novamente.','Le serveur a mis trop de temps à répondre. Réessayez.'],
 ['La transacción firmada se envió, pero el servidor tardó en responder. Estamos comprobando el estado; actualiza en unos segundos.','The signed transaction was sent, but the server took too long to respond. We are checking its status; refresh in a few seconds.','A transação assinada foi enviada, mas o servidor demorou a responder. Estamos verificando o estado; atualize em alguns segundos.','La transaction signée a été envoyée, mais le serveur a mis trop de temps à répondre. Nous vérifions son état ; actualisez dans quelques secondes.'],
 ['No se pudo verificar la billetera.','The wallet could not be verified.','Não foi possível verificar a carteira.','Impossible de vérifier le portefeuille.'],
@@ -342,151 +342,15 @@ const entries=[
 ["Activo nativo de Stellar","Stellar native asset","Ativo nativo Stellar","Actif natif Stellar"],
 ["Vincula una dirección pública para ver tus datos.","Link a public address to view your account.","Vincule um endereço público para consultar sua conta.","Associez une adresse publique pour consulter votre compte."],
 ["No uses fondos reales ni claves secretas.","Do not use real funds or secret keys.","Não use fundos reais ou chaves secretas.","N’utilisez pas de fonds réels ni de clés secrètes."],
-["Sitio público","Public site","Site público","Site public"],
-["Mi cuenta","My account","Minha conta","Mon compte"],
-["Ir a mi panel","Go to my dashboard","Ir para o meu painel","Aller à mon tableau de bord"],
-["Abrir panel","Open dashboard","Abrir painel","Ouvrir le tableau de bord"],
-["Cuando conectes una dirección activa, aquí aparecerán pagos reales obtenidos de Stellar Testnet.","Once you connect an active address, real payments from Stellar Testnet will appear here.","Quando você conectar um endereço ativo, os pagamentos reais da Stellar Testnet aparecerão aqui.","Une fois une adresse active connectée, les paiements réels de Stellar Testnet apparaîtront ici."],
-["Pago recibido","Payment received","Pagamento recebido","Paiement reçu"],
-["Pago enviado","Payment sent","Pagamento enviado","Paiement envoyé"],
-["Consulta tus saldos, cobros y movimientos en Stellar Testnet.","View your balances, payment requests and transactions on Stellar Testnet.","Consulte seus saldos, cobranças e movimentações na Stellar Testnet.","Consultez vos soldes, demandes et transactions sur Stellar Testnet."],
-["Consultando...","Loading...","Consultando...","Consultation..."],
-["Aquí aparecerán tus solicitudes de cobro de esta cuenta.","Your payment requests for this account will appear here.","Suas cobranças desta conta aparecerão aqui.","Vos demandes de paiement pour ce compte apparaîtront ici."],
-["Consulta Stellar para comprobar las solicitudes guardadas en este dispositivo. Para conciliación asociada a una cuenta, inicia sesión.","Check Stellar to verify the requests saved on this device. For reconciliation tied to an account, sign in.","Consulte a Stellar para verificar as solicitações salvas neste dispositivo. Para conciliação vinculada a uma conta, entre.","Vérifiez sur Stellar les demandes enregistrées sur cet appareil. Pour un rapprochement lié à un compte, connectez-vous."],
-["Solicitudes asociadas a tu cuenta; la verificación exige confirmación en blockchain y en el servidor.","Requests tied to your account; verification requires confirmation on the blockchain and on the server.","Solicitações vinculadas à sua conta; a verificação exige confirmação na blockchain e no servidor.","Demandes liées à votre compte ; la vérification exige une confirmation sur la blockchain et sur le serveur."],
-["Genera una solicitud SEP-7, compártela y verifica su recepción en Stellar.","Generate a SEP-7 request, share it and verify its receipt on Stellar.","Gere uma solicitação SEP-7, compartilhe-a e verifique o recebimento na Stellar.","Générez une demande SEP-7, partagez-la et vérifiez sa réception sur Stellar."],
-["Solicitud de pago","Payment request","Solicitação de pagamento","Demande de paiement"],
-["Crea una solicitud; se guardará en este navegador.","Create a request; it will be saved in this browser.","Crie uma solicitação; ela será salva neste navegador.","Créez une demande ; elle sera enregistrée dans ce navigateur."],
-["Crea una solicitud y quedará guardada de forma privada en tu cuenta.","Create a request and it will be saved privately in your account.","Crie uma solicitação e ela ficará salva de forma privada na sua conta.","Créez une demande ; elle sera enregistrée de façon privée dans votre compte."],
-["Elige el destinatario, revisa la operación y autorízala en tu billetera Varial conectada.","Choose the recipient, review the transaction and approve it in your connected Varial wallet.","Escolha o destinatário, revise a operação e autorize-a na sua carteira Varial conectada.","Choisissez le destinataire, vérifiez l’opération et autorisez-la dans votre portefeuille Varial connecté."],
-["Ninguno","None","Nenhum","Aucun"],
 ["Códigos QR","QR codes","Códigos QR","Codes QR"],
 ["Importa una imagen, usa la cámara o pega una solicitud SEP-7; revisa los datos antes de enviarla.","Import an image, use the camera or paste a SEP-7 request; review the details before sending.","Importe uma imagem, use a câmera ou cole uma solicitação SEP-7; confira os dados antes de enviar.","Importez une image, utilisez la caméra ou collez une demande SEP-7 ; vérifiez les données avant l’envoi."],
-["Transacciones consultadas directamente desde Stellar Testnet.","Transactions read directly from Stellar Testnet.","Transações consultadas diretamente na Stellar Testnet.","Transactions consultées directement sur Stellar Testnet."],
-["Vincula una dirección pública para consultar balances y operaciones sin entregar claves secretas.","Link a public address to view balances and transactions without sharing secret keys.","Vincule um endereço público para consultar saldos e operações sem informar chaves secretas.","Associez une adresse publique pour consulter soldes et opérations sans fournir de clés secrètes."],
-["Vincula una cuenta activa para mostrar saldos consultados en vivo.","Link an active account to show live balances.","Vincule uma conta ativa para mostrar saldos consultados ao vivo.","Associez un compte actif pour afficher les soldes en direct."],
-["Ver cuenta en Stellar Expert","View account on Stellar Expert","Ver conta no Stellar Expert","Voir le compte sur Stellar Expert"],
-["Configura tu negocio y revisa tus cobros verificados.","Set up your business and review your verified payment requests.","Configure seu negócio e revise suas cobranças verificadas.","Configurez votre commerce et vérifiez vos encaissements validés."],
-["Coincidencias verificadas con Stellar, registradas en este dispositivo. Para conciliación centralizada, inicia sesión.","Matches verified on Stellar, recorded on this device. For centralized reconciliation, sign in.","Correspondências verificadas na Stellar, registradas neste dispositivo. Para conciliação centralizada, entre.","Correspondances vérifiées sur Stellar, enregistrées sur cet appareil. Pour un rapprochement centralisé, connectez-vous."],
-["Solicitudes confirmadas por Stellar Testnet y registradas por el servidor.","Requests confirmed by Stellar Testnet and recorded by the server.","Solicitações confirmadas pela Stellar Testnet e registradas pelo servidor.","Demandes confirmées par Stellar Testnet et enregistrées par le serveur."],
-["Cobro","Payment request","Cobrança","Encaissement"],
-["Pendiente de verificar","Pending verification","Pendente de verificação","En attente de vérification"],
-["QR SEP-7 para Stellar Testnet. El estado verificado se conserva únicamente en este navegador.","SEP-7 QR for Stellar Testnet. The verified status is kept only in this browser.","QR SEP-7 para a Stellar Testnet. O status verificado fica salvo somente neste navegador.","QR SEP-7 pour Stellar Testnet. Le statut vérifié n’est conservé que dans ce navigateur."],
-["QR SEP-7 en Stellar Testnet. Comprueba la recepción con Verificar; el servidor valida la operación antes de confirmarla.","SEP-7 QR on Stellar Testnet. Check receipt with Verify; the server validates the transaction before confirming it.","QR SEP-7 na Stellar Testnet. Confira o recebimento com Verificar; o servidor valida a operação antes de confirmá-la.","QR SEP-7 sur Stellar Testnet. Vérifiez la réception avec Vérifier ; le serveur valide l’opération avant de la confirmer."],
-["El generador QR no está disponible sin conexión al proveedor. Puedes copiar el enlace SEP-7.","The QR generator is unavailable without a connection to the provider. You can copy the SEP-7 link.","O gerador de QR não está disponível sem conexão com o provedor. Você pode copiar o link SEP-7.","Le générateur de QR n’est pas disponible sans connexion au fournisseur. Vous pouvez copier le lien SEP-7."],
-["El QR no pudo generarse. Copia el enlace SEP-7.","The QR code could not be generated. Copy the SEP-7 link.","Não foi possível gerar o QR. Copie o link SEP-7.","Le QR n’a pas pu être généré. Copiez le lien SEP-7."],
-["No se pudo cargar el espacio público.","The public space could not be loaded.","Não foi possível carregar o espaço público.","Impossible de charger l’espace public."],
-["No se pudo obtener la información.","The information could not be retrieved.","Não foi possível obter as informações.","Impossible de récupérer les informations."],
-["Copiado al portapapeles.","Copied to clipboard.","Copiado para a área de transferência.","Copié dans le presse-papiers."],
-["No se pudo copiar. Selecciona el texto manualmente.","Could not copy. Select the text manually.","Não foi possível copiar. Selecione o texto manualmente.","Copie impossible. Sélectionnez le texte manuellement."],
-["Tu sesión no está disponible. Vuelve a iniciar sesión.","Your session is unavailable. Sign in again.","Sua sessão não está disponível. Entre novamente.","Votre session n’est pas disponible. Reconnectez-vous."],
-["Tu sesión expiró. Vuelve a iniciar sesión.","Your session has expired. Sign in again.","Sua sessão expirou. Entre novamente.","Votre session a expiré. Reconnectez-vous."],
-["Esta cuenta ya está activa. Puedes recibir XLM desde otra billetera Testnet.","This account is already active. You can receive XLM from another Testnet wallet.","Esta conta já está ativa. Você pode receber XLM de outra carteira Testnet.","Ce compte est déjà actif. Vous pouvez recevoir des XLM d’un autre portefeuille Testnet."],
-["Cuenta activada. El saldo de XLM de prueba ya está disponible.","Account activated. Your test XLM balance is now available.","Conta ativada. O saldo de XLM de teste já está disponível.","Compte activé. Le solde en XLM de test est maintenant disponible."],
-["Friendbot recibió la solicitud. Pulsa Actualizar saldo en unos segundos para verificarla.","Friendbot received the request. Tap Refresh balance in a few seconds to verify it.","O Friendbot recebeu a solicitação. Toque em Atualizar saldo em alguns segundos para verificá-la.","Friendbot a reçu la demande. Appuyez sur Actualiser le solde dans quelques secondes pour la vérifier."],
-["No se pudo activar la cuenta de Testnet.","The Testnet account could not be activated.","Não foi possível ativar a conta Testnet.","Impossible d’activer le compte Testnet."],
-["Billetera conectada en Testnet; dirección guardada en este navegador.","Wallet connected on Testnet; address saved in this browser.","Carteira conectada na Testnet; endereço salvo neste navegador.","Portefeuille connecté sur Testnet ; adresse enregistrée dans ce navigateur."],
-["Billetera conectada en Testnet; dirección guardada en tu cuenta.","Wallet connected on Testnet; address saved to your account.","Carteira conectada na Testnet; endereço salvo na sua conta.","Portefeuille connecté sur Testnet ; adresse enregistrée dans votre compte."],
-["No se pudo conectar la billetera.","The wallet could not be connected.","Não foi possível conectar a carteira.","Impossible de connecter le portefeuille."],
-["Aún no se ha detectado un pago confirmado con este monto y referencia.","No confirmed payment with this amount and reference has been detected yet.","Ainda não foi detectado um pagamento confirmado com este valor e referência.","Aucun paiement confirmé avec ce montant et cette référence n’a encore été détecté."],
-["Hash de transacción inválido.","Invalid transaction hash.","Hash de transação inválido.","Hash de transaction invalide."],
-["Pago cotejado con Stellar Testnet; resultado guardado solo en este navegador.","Payment matched on Stellar Testnet; result saved only in this browser.","Pagamento conferido na Stellar Testnet; resultado salvo somente neste navegador.","Paiement vérifié sur Stellar Testnet ; résultat enregistré uniquement dans ce navigateur."],
-["Pago confirmado por Horizon y registrado en Supabase.","Payment confirmed by Horizon and recorded in Supabase.","Pagamento confirmado pelo Horizon e registrado no Supabase.","Paiement confirmé par Horizon et enregistré dans Supabase."],
-["No se pudo verificar el pago en el servidor.","The payment could not be verified on the server.","Não foi possível verificar o pagamento no servidor.","Impossible de vérifier le paiement sur le serveur."],
-["Solicitud leída. Revisa los datos y autoriza el pago cuando estés conforme.","Request read. Review the details and approve the payment when you are ready.","Solicitação lida. Revise os dados e autorize o pagamento quando estiver de acordo.","Demande lue. Vérifiez les données et autorisez le paiement lorsque vous êtes prêt."],
-["El lector QR no está disponible. Pega el enlace SEP-7.","The QR reader is unavailable. Paste the SEP-7 link.","O leitor de QR não está disponível. Cole o link SEP-7.","Le lecteur QR n’est pas disponible. Collez le lien SEP-7."],
-["No se pudo interpretar el código.","The code could not be read.","Não foi possível interpretar o código.","Impossible d’interpréter le code."],
-["No se pudo iniciar sesión con Google. Comprueba que el proveedor esté habilitado en Supabase.","Could not sign in with Google. Check that the provider is enabled in Supabase.","Não foi possível entrar com o Google. Verifique se o provedor está habilitado no Supabase.","Impossible de se connecter avec Google. Vérifiez que le fournisseur est activé dans Supabase."],
-["No se pudo cerrar sesión.","Could not sign out.","Não foi possível sair.","Impossible de se déconnecter."],
-["Sesión cerrada.","Signed out.","Sessão encerrada.","Déconnexion effectuée."],
-["Dirección desvinculada.","Address unlinked.","Endereço desvinculado.","Adresse dissociée."],
-["No se pudo desvincular.","Could not unlink.","Não foi possível desvincular.","Impossible de dissocier."],
-["Cámara no disponible.","Camera unavailable.","Câmera indisponível.","Caméra indisponible."],
-["Transacción confirmada. Consulta el comprobante en Stellar Expert.","Transaction confirmed. View the receipt on Stellar Expert.","Transação confirmada. Consulte o comprovante na Stellar Expert.","Transaction confirmée. Consultez le reçu sur Stellar Expert."],
-["Transacción confirmada en Stellar Testnet.","Transaction confirmed on Stellar Testnet.","Transação confirmada na Stellar Testnet.","Transaction confirmée sur Stellar Testnet."],
-["No se pudo enviar la transacción.","The transaction could not be sent.","Não foi possível enviar a transação.","Impossible d’envoyer la transaction."],
-["La contraseña debe tener al menos 8 caracteres.","Password must be at least 8 characters.","A senha deve ter pelo menos 8 caracteres.","Le mot de passe doit contenir au moins 8 caractères."],
-["Las contraseñas no coinciden.","Passwords do not match.","As senhas não coincidem.","Les mots de passe ne correspondent pas."],
-["No se pudo verificar tu sesión. Intenta nuevamente.","Could not verify your session. Try again.","Não foi possível verificar sua sessão. Tente novamente.","Impossible de vérifier votre session. Réessayez."],
-["Sesión iniciada.","Signed in.","Sessão iniciada.","Connexion réussie."],
-["Cuenta creada.","Account created.","Conta criada.","Compte créé."],
-["Revisa tu correo para confirmar la cuenta. Después podrás iniciar sesión.","Check your email to confirm your account. Then you can sign in.","Verifique seu e-mail para confirmar a conta. Depois você poderá entrar.","Vérifiez votre e-mail pour confirmer votre compte. Vous pourrez ensuite vous connecter."],
-["Si existe una cuenta con ese correo, recibirás un enlace de recuperación.","If an account exists for that email, you will receive a recovery link.","Se existir uma conta com esse e-mail, você receberá um link de recuperação.","Si un compte existe pour cet e-mail, vous recevrez un lien de récupération."],
-["Solicita un enlace de recuperación antes de actualizar la contraseña.","Request a recovery link before updating your password.","Solicite um link de recuperação antes de atualizar a senha.","Demandez un lien de récupération avant de mettre à jour le mot de passe."],
-["Contraseña actualizada.","Password updated.","Senha atualizada.","Mot de passe mis à jour."],
-["No se pudo completar la operación.","The operation could not be completed.","Não foi possível concluir a operação.","Impossible de terminer l’opération."],
-["Inicia sesión o utiliza el espacio público.","Sign in or use the public space.","Entre ou use o espaço público.","Connectez-vous ou utilisez l’espace public."],
-["No se pudo consultar Mainnet.","Could not check Mainnet.","Não foi possível consultar a Mainnet.","Impossible de consulter Mainnet."],
-["La direccion publica debe empezar con G y contener 56 caracteres.","The public address must start with G and contain 56 characters.","O endereço público deve começar com G e ter 56 caracteres.","L’adresse publique doit commencer par G et contenir 56 caractères."],
-["No se pudo guardar la dirección.","Could not save the address.","Não foi possível salvar o endereço.","Impossible d’enregistrer l’adresse."],
-["Vincula una direccion publica antes de cobrar.","Link a public address before requesting payment.","Vincule um endereço público antes de cobrar.","Associez une adresse publique avant de demander un paiement."],
-["Ingresa un monto positivo con hasta siete decimales.","Enter a positive amount with up to seven decimals.","Informe um valor positivo com até sete casas decimais.","Saisissez un montant positif avec jusqu’à sept décimales."],
-["Solicitud de Testnet guardada solo en este navegador.","Testnet request saved only in this browser.","Solicitação de Testnet salva somente neste navegador.","Demande Testnet enregistrée uniquement dans ce navigateur."],
-["Solicitud guardada en tu cuenta de forma privada.","Request saved privately to your account.","Solicitação salva de forma privada na sua conta.","Demande enregistrée de façon privée dans votre compte."],
-["No se pudo crear la solicitud.","The request could not be created.","Não foi possível criar a solicitação.","Impossible de créer la demande."],
 ["Selecciona una imagen o pega un enlace SEP-7.","Select an image or paste a SEP-7 link.","Selecione uma imagem ou cole um link SEP-7.","Sélectionnez une image ou collez un lien SEP-7."],
-["Formato o tamaño de imagen no admitido.","Unsupported image format or size.","Formato ou tamanho de imagem não suportado.","Format ou taille d’image non pris en charge."],
-["No se encontró un código QR en la imagen.","No QR code was found in the image.","Nenhum código QR foi encontrado na imagem.","Aucun code QR trouvé dans l’image."],
-["No fue posible leer el QR.","The QR code could not be read.","Não foi possível ler o QR.","Impossible de lire le QR."],
-["Información guardada en este navegador.","Information saved in this browser.","Informações salvas neste navegador.","Informations enregistrées dans ce navigateur."],
-["Comercio guardado en tu cuenta.","Business saved to your account.","Negócio salvo na sua conta.","Commerce enregistré dans votre compte."],
-["No se pudo guardar el negocio.","Could not save the business.","Não foi possível salvar o negócio.","Impossible d’enregistrer le commerce."],
-["Enlace de pago listo para revisar en tu billetera.","Payment link ready to review in your wallet.","Link de pagamento pronto para revisar na sua carteira.","Lien de paiement prêt à vérifier dans votre portefeuille."],
-["No se pudo preparar el pago.","The payment could not be prepared.","Não foi possível preparar o pagamento.","Impossible de préparer le paiement."],
-["Stellar Testnet utiliza activos sin valor monetario. No ingreses claves privadas ni frases de recuperación.","Stellar Testnet uses assets with no monetary value. Do not enter private keys or recovery phrases.","A Stellar Testnet usa ativos sem valor monetário. Não informe chaves privadas nem frases de recuperação.","Stellar Testnet utilise des actifs sans valeur monétaire. Ne saisissez pas de clés privées ni de phrases de récupération."],
-["AYNQORA funciona inicialmente en Stellar Testnet. Nunca te pediremos claves privadas de billeteras.","AYNQORA runs on Stellar Testnet for now. We will never ask for wallet private keys.","A AYNQORA funciona inicialmente na Stellar Testnet. Nunca pediremos chaves privadas de carteiras.","AYNQORA fonctionne d’abord sur Stellar Testnet. Nous ne vous demanderons jamais de clés privées de portefeuille."],
-["Comprobando tu sesión","Checking your session","Verificando sua sessão","Vérification de votre session"],
-["Validamos tu acceso antes de abrir las herramientas.","We verify your access before opening the tools.","Validamos seu acesso antes de abrir as ferramentas.","Nous vérifions votre accès avant d’ouvrir les outils."],
-["Stellar Testnet · acceso público.","Stellar Testnet · public access.","Stellar Testnet · acesso público.","Stellar Testnet · accès public."],
-["Activos sin valor monetario. Los datos que guardes se conservarán solo en este navegador; inicia sesión para utilizar el espacio privado.","Assets have no monetary value. Data you save is kept only in this browser; sign in to use the private space.","Ativos sem valor monetário. Os dados que você salvar ficarão somente neste navegador; entre para usar o espaço privado.","Actifs sans valeur monétaire. Les données enregistrées ne sont conservées que dans ce navigateur ; connectez-vous pour utiliser l’espace privé."],
-["AYNQORA consulta Stellar Testnet. Los activos de esta red no tienen valor monetario. No ingreses claves secretas.","AYNQORA reads Stellar Testnet. Assets on this network have no monetary value. Do not enter secret keys.","A AYNQORA consulta a Stellar Testnet. Os ativos desta rede não têm valor monetário. Não informe chaves secretas.","AYNQORA consulte Stellar Testnet. Les actifs de ce réseau n’ont aucune valeur monétaire. N’indiquez pas de clés secrètes."],
-["Desde:","From:","De:","De :"],
-["Hacia:","To:","Para:","Vers :"],
-["Memo:","Memo:","Memo:","Mémo :"],
-["Comisión: determinada por Stellar; consulta el detalle final en la billetera.","Fee: set by Stellar; check the final details in your wallet.","Taxa: definida pela Stellar; consulte o detalhe final na carteira.","Frais : fixés par Stellar ; consultez le détail final dans votre portefeuille."],
 ["Solo Testnet","Testnet only","Somente Testnet","Testnet uniquement"],
 ["La cámara se activa únicamente al pulsar el botón; no se envían imágenes a ningún servidor.","The camera starts only when you press the button; no images are sent to any server.","A câmera só é ativada ao pressionar o botão; nenhuma imagem é enviada a qualquer servidor.","La caméra ne s’active qu’en appuyant sur le bouton ; aucune image n’est envoyée à un serveur."],
-["Se muestran hasta 25 operaciones de tipo pago asociadas a la cuenta. La consulta no incluye todas las operaciones de contratos, trades o ajustes de red.","Up to 25 payment operations linked to the account are shown. The lookup does not include all contract, trade or network adjustment operations.","São exibidas até 25 operações de pagamento vinculadas à conta. A consulta não inclui todas as operações de contratos, negociações ou ajustes da rede.","Jusqu’à 25 opérations de paiement liées au compte sont affichées. La consultation n’inclut pas toutes les opérations de contrats, d’échanges ou d’ajustements du réseau."],
-["Clave pública Stellar (G...)","Stellar public key (G...)","Chave pública Stellar (G...)","Clé publique Stellar (G...)"],
-["Introduce exclusivamente una dirección pública. Nunca escribas tu clave secreta (S...) ni frase de recuperación.","Enter a public address only. Never type your secret key (S...) or recovery phrase.","Informe somente um endereço público. Nunca digite sua chave secreta (S...) nem sua frase de recuperação.","Saisissez uniquement une adresse publique. Ne saisissez jamais votre clé secrète (S...) ni votre phrase de récupération."],
-["Consulta los saldos de una dirección Stellar real sin firmar transacciones ni transferir fondos. Esta vista no vincula una billetera para pagos.","Check the balances of a real Stellar address without signing transactions or transferring funds. This view does not link a wallet for payments.","Consulte os saldos de um endereço Stellar real sem assinar transações nem transferir fundos. Esta visão não vincula uma carteira para pagamentos.","Consultez les soldes d’une adresse Stellar réelle sans signer de transactions ni transférer de fonds. Cette vue ne lie aucun portefeuille pour les paiements."],
-["Dirección pública Mainnet","Public Mainnet address","Endereço público Mainnet","Adresse publique Mainnet"],
-["Abrir menú","Open menu","Abrir menu","Ouvrir le menu"],
-["Menú de navegación","Navigation menu","Menu de navegação","Menu de navigation"],
-["Menú principal","Main menu","Menu principal","Menu principal"],
-["Idioma","Language","Idioma","Langue"],
-["Vista ilustrativa del proceso de cobro","Illustrative view of the payment request process","Visualização ilustrativa do processo de cobrança","Aperçu illustratif du processus de demande de paiement"],
-["nombre@correo.com","name@email.com","nome@email.com","nom@e-mail.com"],
-["Mínimo 8 caracteres","At least 8 characters","Mínimo de 8 caracteres","8 caractères minimum"],
-["Ej. 25.50","E.g. 25.50","Ex.: 25.50","Ex. : 25.50"],
-["Vincula una direccion primero","Link an address first","Vincule um endereço primeiro","Associez d’abord une adresse"],
-["Revisión de la transferencia","Transfer review","Revisão da transferência","Vérification du transfert"],
-["Fondos de Stellar Testnet","Stellar Testnet funds","Fundos da Stellar Testnet","Fonds Stellar Testnet"],
-["Detalle de solicitud","Request details","Detalhes da solicitação","Détails de la demande"],
-["Cerrar detalle","Close details","Fechar detalhes","Fermer le détail"],
-["Ver transaccion en Stellar Expert","View transaction on Stellar Expert","Ver transação no Stellar Expert","Voir la transaction sur Stellar Expert"],
-["Instala y desbloquea Varial (antes Freighter).","Install and unlock Varial (formerly Freighter).","Instale e desbloqueie a Varial (antes Freighter).","Installez et déverrouillez Varial (anciennement Freighter)."],
-["La extensión Varial no está disponible.","The Varial extension is not available.","A extensão Varial não está disponível.","L’extension Varial n’est pas disponible."],
-["La billetera devolvió una cuenta inválida.","The wallet returned an invalid account.","A carteira devolveu uma conta inválida.","Le portefeuille a renvoyé un compte invalide."],
-["No se pudo comprobar la red de la billetera.","Could not check the wallet network.","Não foi possível verificar a rede da carteira.","Impossible de vérifier le réseau du portefeuille."],
-["Cambia la billetera a Stellar Testnet antes de continuar.","Switch the wallet to Stellar Testnet before continuing.","Mude a carteira para a Stellar Testnet antes de continuar.","Passez le portefeuille sur Stellar Testnet avant de continuer."],
-["Se requiere una billetera Varial compatible para firmar.","A compatible Varial wallet is required to sign.","É necessária uma carteira Varial compatível para assinar.","Un portefeuille Varial compatible est requis pour signer."],
-["Una de las direcciones Stellar no es válida.","One of the Stellar addresses is not valid.","Um dos endereços Stellar não é válido.","L’une des adresses Stellar n’est pas valide."],
-["No se permiten pagos a la misma cuenta.","Payments to the same account are not allowed.","Pagamentos para a mesma conta não são permitidos.","Les paiements vers le même compte ne sont pas autorisés."],
-["El monto debe ser positivo y tener como máximo siete decimales.","The amount must be positive and have at most seven decimals.","O valor deve ser positivo e ter no máximo sete casas decimais.","Le montant doit être positif et comporter au maximum sept décimales."],
-["El memo supera los 28 bytes permitidos.","The memo exceeds the 28 bytes allowed.","O memo excede os 28 bytes permitidos.","Le mémo dépasse les 28 octets autorisés."],
-["La cuenta de la billetera no coincide con el remitente seleccionado.","The wallet account does not match the selected sender.","A conta da carteira não corresponde ao remetente selecionado.","Le compte du portefeuille ne correspond pas à l’expéditeur sélectionné."],
 ["No se pudo consultar la cuenta de destino. Intenta de nuevo.","Could not check the destination account. Try again.","Não foi possível consultar a conta de destino. Tente novamente.","Impossible de consulter le compte de destination. Réessayez."],
-["Activo no válido.","Invalid asset.","Ativo inválido.","Actif non valide."],
-["El emisor del activo no es válido.","The asset issuer is not valid.","O emissor do ativo não é válido.","L’émetteur de l’actif n’est pas valide."],
 ["No tienes XLM libres suficientes para cubrir la comisión de red y la reserva de la cuenta.","You do not have enough free XLM to cover the network fee and the account reserve.","Você não tem XLM livre suficiente para cobrir a taxa de rede e a reserva da conta.","Vous n’avez pas assez de XLM disponibles pour couvrir les frais de réseau et la réserve du compte."],
-["El saldo disponible es insuficiente.","The available balance is insufficient.","O saldo disponível é insuficiente.","Le solde disponible est insuffisant."],
 ["La cuenta de destino no está activa en Testnet. Solo puede crearse enviando XLM.","The destination account is not active on Testnet. It can only be created by sending XLM.","A conta de destino não está ativa na Testnet. Só pode ser criada enviando XLM.","Le compte de destination n’est pas actif sur Testnet. Il ne peut être créé qu’en envoyant des XLM."],
 ["La cuenta de destino no está activa. Para crearla debes enviar al menos 1 XLM.","The destination account is not active. To create it you must send at least 1 XLM.","A conta de destino não está ativa. Para criá-la, envie pelo menos 1 XLM.","Le compte de destination n’est pas actif. Pour le créer, envoyez au moins 1 XLM."],
-["La billetera devolvió una transacción diferente a la revisada.","The wallet returned a transaction different from the one reviewed.","A carteira devolveu uma transação diferente da revisada.","Le portefeuille a renvoyé une transaction différente de celle vérifiée."],
-["La red no confirmó la transferencia.","The network did not confirm the transfer.","A rede não confirmou a transferência.","Le réseau n’a pas confirmé le transfert."],
-["Autorización rechazada.","Authorization rejected.","Autorização rejeitada.","Autorisation refusée."],
-["No se pudo comprobar la red.","Could not check the network.","Não foi possível verificar a rede.","Impossible de vérifier le réseau."],
 ["El saldo es insuficiente para este envío. Recuerda que Stellar reserva una parte del saldo de XLM.","The balance is insufficient for this payment. Stellar reserves part of the XLM balance.","O saldo é insuficiente para este envio. Lembre-se de que a Stellar reserva uma parte do saldo de XLM.","Le solde est insuffisant pour cet envoi. Stellar réserve une partie du solde en XLM."],
 ["La cuenta de destino no existe en Testnet. Para crearla envía al menos 1 XLM.","The destination account does not exist on Testnet. To create it, send at least 1 XLM.","A conta de destino não existe na Testnet. Para criá-la, envie pelo menos 1 XLM.","Le compte de destination n’existe pas sur Testnet. Pour le créer, envoyez au moins 1 XLM."],
 ["La cuenta de destino no tiene línea de confianza con este activo, por lo que no puede recibirlo.","The destination account has no trustline for this asset, so it cannot receive it.","A conta de destino não tem linha de confiança para este ativo, por isso não pode recebê-lo.","Le compte de destination n’a pas de ligne de confiance pour cet actif, il ne peut donc pas le recevoir."],
@@ -497,61 +361,9 @@ const entries=[
 ["La transacción expiró antes de enviarse. Intenta de nuevo.","The transaction expired before it was sent. Try again.","A transação expirou antes de ser enviada. Tente novamente.","La transaction a expiré avant d’être envoyée. Réessayez."],
 ["La red rechazó la transacción ({0}).","The network rejected the transaction ({0}).","A rede rejeitou a transação ({0}).","Le réseau a rejeté la transaction ({0})."],
 ["El saldo disponible es insuficiente. Puedes enviar hasta {0} XLM; el resto es la reserva mínima de la cuenta y la comisión de red.","The available balance is insufficient. You can send up to {0} XLM; the rest is the account minimum reserve and the network fee.","O saldo disponível é insuficiente. Você pode enviar até {0} XLM; o restante é a reserva mínima da conta e a taxa de rede.","Le solde disponible est insuffisant. Vous pouvez envoyer jusqu’à {0} XLM ; le reste correspond à la réserve minimale du compte et aux frais de réseau."],
-["La cuenta no existe o aún no está activada en Stellar Testnet.","The account does not exist or is not yet activated on Stellar Testnet.","A conta não existe ou ainda não foi ativada na Stellar Testnet.","Le compte n’existe pas ou n’est pas encore activé sur Stellar Testnet."],
 ["No se pudo consultar Stellar ({0}).","Could not query Stellar ({0}).","Não foi possível consultar a Stellar ({0}).","Impossible d’interroger Stellar ({0})."],
-["La red tardó demasiado. Intenta actualizar.","The network took too long. Try refreshing.","A rede demorou demais. Tente atualizar.","Le réseau a mis trop de temps. Essayez d’actualiser."],
-["Sin conexión con Stellar Testnet.","No connection to Stellar Testnet.","Sem conexão com a Stellar Testnet.","Aucune connexion à Stellar Testnet."],
-["Ingresa una dirección pública Stellar válida.","Enter a valid public Stellar address.","Informe um endereço público Stellar válido.","Saisissez une adresse publique Stellar valide."],
-["Solicitud o hash inválido.","Invalid request or hash.","Solicitação ou hash inválido.","Demande ou hash invalide."],
-["Solo se verifican pagos XLM en Testnet.","Only XLM payments on Testnet can be verified.","Somente pagamentos em XLM na Testnet podem ser verificados.","Seuls les paiements en XLM sur Testnet peuvent être vérifiés."],
-["Stellar no confirmó esa transacción.","Stellar did not confirm that transaction.","A Stellar não confirmou essa transação.","Stellar n’a pas confirmé cette transaction."],
-["El memo de la transacción no coincide con esta solicitud.","The transaction memo does not match this request.","O memo da transação não corresponde a esta solicitação.","Le mémo de la transaction ne correspond pas à cette demande."],
-["Pago fuera del período de validez.","Payment outside the validity period.","Pagamento fora do período de validade.","Paiement hors de la période de validité."],
-["No coincide el destinatario, el activo o el monto.","The recipient, asset or amount does not match.","O destinatário, o ativo ou o valor não correspondem.","Le destinataire, l’actif ou le montant ne correspond pas."],
-["Introduce una dirección pública válida (G...).","Enter a valid public address (G...).","Informe um endereço público válido (G...).","Saisissez une adresse publique valide (G...)."],
-["La cuenta no está activa en Stellar Mainnet.","The account is not active on Stellar Mainnet.","A conta não está ativa na Stellar Mainnet.","Le compte n’est pas actif sur Stellar Mainnet."],
 ["No se pudo consultar Mainnet ({0}).","Could not query Mainnet ({0}).","Não foi possível consultar a Mainnet ({0}).","Impossible d’interroger Mainnet ({0})."],
-["La consulta de Mainnet tardó demasiado.","The Mainnet lookup took too long.","A consulta à Mainnet demorou demais.","La consultation de Mainnet a pris trop de temps."],
-["Vincula una direccion publica Stellar valida.","Link a valid public Stellar address.","Vincule um endereço público Stellar válido.","Associez une adresse publique Stellar valide."],
-["Inicia sesion antes de solicitar XLM de Testnet.","Sign in before requesting Testnet XLM.","Entre antes de solicitar XLM da Testnet.","Connectez-vous avant de demander des XLM Testnet."],
-["La solicitud a Friendbot tardo demasiado. Actualiza el saldo antes de reintentar.","The Friendbot request took too long. Refresh the balance before retrying.","A solicitação ao Friendbot demorou demais. Atualize o saldo antes de tentar novamente.","La demande à Friendbot a pris trop de temps. Actualisez le solde avant de réessayer."],
-["Direccion Stellar no valida.","Invalid Stellar address.","Endereço Stellar inválido.","Adresse Stellar non valide."],
-["El código QR no contiene una solicitud SEP-7 válida.","The QR code does not contain a valid SEP-7 request.","O código QR não contém uma solicitação SEP-7 válida.","Le code QR ne contient pas de demande SEP-7 valide."],
-["Solicitud mal formada.","Malformed request.","Solicitação malformada.","Demande mal formée."],
-["Esta solicitud contiene parámetros incompatibles.","This request contains incompatible parameters.","Esta solicitação contém parâmetros incompatíveis.","Cette demande contient des paramètres incompatibles."],
-["La solicitud tiene valores duplicados.","The request has duplicate values.","A solicitação tem valores duplicados.","La demande contient des valeurs en double."],
-["Solo se admiten pagos en Stellar Testnet.","Only payments on Stellar Testnet are supported.","Somente pagamentos na Stellar Testnet são aceitos.","Seuls les paiements sur Stellar Testnet sont acceptés."],
-["Destinatario o monto inválido.","Invalid recipient or amount.","Destinatário ou valor inválido.","Destinataire ou montant invalide."],
-["El escáner de esta versión admite únicamente XLM de prueba.","This version’s scanner only supports test XLM.","O leitor desta versão aceita somente XLM de teste.","Le scanner de cette version ne prend en charge que les XLM de test."],
-["Emisor inesperado para XLM.","Unexpected issuer for XLM.","Emissor inesperado para XLM.","Émetteur inattendu pour XLM."],
-["Memo incompatible.","Incompatible memo.","Memo incompatível.","Mémo incompatible."],
-["Se especificó un memo vacío.","An empty memo was specified.","Foi especificado um memo vazio.","Un mémo vide a été spécifié."],
-["No hay un lector QR compatible. Pega el enlace de pago SEP-7.","No compatible QR reader is available. Paste the SEP-7 payment link.","Não há um leitor de QR compatível. Cole o link de pagamento SEP-7.","Aucun lecteur QR compatible n’est disponible. Collez le lien de paiement SEP-7."],
-["El lector QR requiere un navegador compatible.","The QR reader requires a compatible browser.","O leitor de QR requer um navegador compatível.","Le lecteur QR nécessite un navigateur compatible."],
-["No se puede abrir el lector QR en este dispositivo.","The QR reader cannot be opened on this device.","Não é possível abrir o leitor de QR neste dispositivo.","Le lecteur QR ne peut pas être ouvert sur cet appareil."],
-["Conecta Supabase antes de guardar datos.","Connect Supabase before saving data.","Conecte o Supabase antes de salvar dados.","Connectez Supabase avant d’enregistrer des données."],
-["Dirección pública no válida.","Invalid public address.","Endereço público inválido.","Adresse publique invalide."],
-["Dirección o monto inválidos.","Invalid address or amount.","Endereço ou valor inválido.","Adresse ou montant invalide."],
-["Ingresa un hash válido de Stellar Testnet.","Enter a valid Stellar Testnet hash.","Informe um hash válido da Stellar Testnet.","Saisissez un hash Stellar Testnet valide."],
-["La red no confirmó este pago.","The network did not confirm this payment.","A rede não confirmou este pagamento.","Le réseau n’a pas confirmé ce paiement."],
-["El comercio debe tener un nombre entre 2 y 90 caracteres.","The business name must be between 2 and 90 characters.","O nome do negócio deve ter entre 2 e 90 caracteres.","Le nom du commerce doit comporter entre 2 et 90 caractères."],
-["Error de base de datos.","Database error.","Erro de banco de dados.","Erreur de base de données."],
-["La dirección pública no tiene un formato válido.","The public address has an invalid format.","O endereço público não tem um formato válido.","L’adresse publique n’a pas un format valide."],
-["La cuenta o el importe no es válido.","The account or amount is not valid.","A conta ou o valor não é válido.","Le compte ou le montant n’est pas valide."],
-["Se admiten solicitudes en XLM de Stellar Testnet.","Requests in Stellar Testnet XLM are supported.","São aceitas solicitações em XLM da Stellar Testnet.","Les demandes en XLM de Stellar Testnet sont acceptées."],
-["Identificador duplicado.","Duplicate identifier.","Identificador duplicado.","Identifiant en double."],
-["Se alcanzó el límite de 100 solicitudes locales.","The limit of 100 local requests has been reached.","Foi atingido o limite de 100 solicitações locais.","La limite de 100 demandes locales a été atteinte."],
-["El hash debe contener 64 caracteres hexadecimales.","The hash must contain 64 hexadecimal characters.","O hash deve conter 64 caracteres hexadecimais.","Le hash doit contenir 64 caractères hexadécimaux."],
-["Solicitud local no encontrada.","Local request not found.","Solicitação local não encontrada.","Demande locale introuvable."],
-["La solicitud ya no está pendiente.","The request is no longer pending.","A solicitação não está mais pendente.","La demande n’est plus en attente."],
-["Esta transacción ya se vinculó a otra solicitud en este navegador.","This transaction is already linked to another request in this browser.","Esta transação já foi vinculada a outra solicitação neste navegador.","Cette transaction est déjà liée à une autre demande dans ce navigateur."],
-["La solicitud cambió durante la verificación.","The request changed during verification.","A solicitação mudou durante a verificação.","La demande a changé pendant la vérification."],
-["Transacción duplicada.","Duplicate transaction.","Transação duplicada.","Transaction en double."],
-["Indica un nombre de comercio de 2 a 90 caracteres.","Enter a business name of 2 to 90 characters.","Informe um nome de negócio de 2 a 90 caracteres.","Indiquez un nom de commerce de 2 à 90 caractères."],
 ["Dirección Stellar no válida.","Invalid Stellar address.","Endereço Stellar inválido.","Adresse Stellar invalide."],
-["Introduce un monto mayor a cero con hasta siete decimales.","Enter an amount greater than zero with up to seven decimals.","Informe um valor maior que zero com até sete casas decimais.","Saisissez un montant supérieur à zéro avec jusqu’à sept décimales."],
-["El activo requiere un emisor válido.","The asset requires a valid issuer.","O ativo exige um emissor válido.","L’actif nécessite un émetteur valide."],
-["La referencia admite hasta 28 caracteres.","The reference allows up to 28 characters.","A referência aceita até 28 caracteres.","La référence accepte jusqu’à 28 caractères."],
 ['Ingresar el monto en','Enter the amount in','Informar o valor em','Saisir le montant en'],
 ['Mismo activo de la solicitud','Same asset as the request','Mesmo ativo da solicitação','Même actif que la demande'],
 ['USD (dólares)','USD (US dollars)','USD (dólares)','USD (dollars américains)'],
@@ -869,21 +681,14 @@ const entries=[
 ['{0} registrados','{0} registered','{0} registrados','{0} enregistrés'],
 ["No se pudo cargar la información privada:","Could not load private information:","Não foi possível carregar as informações privadas:","Impossible de charger les informations privées :"],
 ["Error de base de datos","Database error","Erro de banco de dados","Erreur de base de données"],
-["AYNQORA · Pagos sobre Stellar","AYNQORA · Payments on Stellar","AYNQORA · Pagamentos na Stellar","AYNQORA · Paiements sur Stellar"],
 ["Elige el destinatario, revisa la operación y autorízala en tu billetera conectada.","Choose the recipient, review the operation and authorize it in your connected wallet.","Escolha o destinatário, revise a operação e autorize-a na sua carteira conectada.","Choisissez le destinataire, vérifiez l’opération et autorisez-la dans votre portefeuille connecté."],
-["no vinculada","not linked","não vinculada","non associée"],
-["Ver comprobante:","View receipt:","Ver comprovante:","Voir le reçu :"],
 ["Ver comprobante","View receipt","Ver comprovante","Voir le reçu"],
-["Ver transacción confirmada","View confirmed transaction","Ver transação confirmada","Voir la transaction confirmée"],
-["activo emitido","issued asset","ativo emitido","actif émis"],
 ["Ruta de escrow no válida.","Invalid escrow route.","Rota de escrow inválida.","Route d’escrow non valide."],
 ["Inicia sesión para continuar.","Sign in to continue.","Entre para continuar.","Connectez-vous pour continuer."],
 ["No se pudo conectar con el servidor. Intenta nuevamente.","Could not connect to the server. Try again.","Não foi possível conectar ao servidor. Tente novamente.","Impossible de se connecter au serveur. Réessayez."],
 ["El servidor no pudo completar la operación.","The server could not complete the operation.","O servidor não conseguiu concluir a operação.","Le serveur n’a pas pu terminer l’opération."],
-["El servidor no pudo verificar el pago.","The server could not verify the payment.","O servidor não conseguiu verificar o pagamento.","Le serveur n’a pas pu vérifier le paiement."],
 ["La billetera del pagador no es válida.","The payer wallet is not valid.","A carteira do pagador não é válida.","Le portefeuille du payeur n’est pas valide."],
 ["Acción no válida.","Invalid action.","Ação inválida.","Action non valide."],
-["No se pudo solicitar fondos de Testnet.","Could not request Testnet funds.","Não foi possível solicitar fundos da Testnet.","Impossible de demander des fonds Testnet."],
 ["Inicia sesión para verificar tu billetera.","Sign in to verify your wallet.","Entre para verificar sua carteira.","Connectez-vous pour vérifier votre portefeuille."],
 ["El servidor devolvió un desafío no válido.","The server returned an invalid challenge.","O servidor devolveu um desafio inválido.","Le serveur a renvoyé un défi non valide."],
 ["Selección de billetera cancelada.","Wallet selection cancelled.","Seleção de carteira cancelada.","Sélection du portefeuille annulée."],
@@ -894,28 +699,11 @@ const entries=[
 ["La cuenta que firmó no coincide con el remitente seleccionado.","The signing account does not match the selected sender.","A conta que assinou não corresponde ao remetente selecionado.","Le compte qui a signé ne correspond pas à l’expéditeur sélectionné."],
 ["Se requiere una billetera compatible para firmar.","A compatible wallet is required to sign.","É necessária uma carteira compatível para assinar.","Un portefeuille compatible est requis pour signer."],
 ["La firma no corresponde a la cuenta remitente.","The signature does not match the sending account.","A assinatura não corresponde à conta remetente.","La signature ne correspond pas au compte expéditeur."],
-["No se pudo cargar el SDK de autenticación.","Could not load the authentication SDK.","Não foi possível carregar o SDK de autenticação.","Impossible de charger le SDK d’authentification."],
 ["Cuenta:","Account:","Conta:","Compte :"],
 ["Cobro con garantia","Escrow payment","Cobrança com garantia","Encaissement avec garantie"],
 ["cobro con garantia","escrow payment","cobrança com garantia","encaissement avec garantie"],
 ["Antes de cobrar, verifica la propiedad de tu billetera.","Before charging, verify ownership of your wallet.","Antes de cobrar, verifique a propriedade da sua carteira.","Avant d’encaisser, vérifiez la propriété de votre portefeuille."],
 ["{0} registradas","{0} recorded","{0} registradas","{0} enregistrées"],
-["Metodo no permitido.","Method not allowed.","Método não permitido.","Méthode non autorisée."],
-["Origen no permitido.","Origin not allowed.","Origem não permitida.","Origine non autorisée."],
-["Solicitud demasiado grande.","Request too large.","Solicitação grande demais.","Requête trop volumineuse."],
-["Solicitud JSON no valida.","Invalid JSON request.","Solicitação JSON inválida.","Requête JSON non valide."],
-["Inicia sesion para solicitar fondos de prueba.","Sign in to request test funds.","Entre para solicitar fundos de teste.","Connectez-vous pour demander des fonds de test."],
-["La conexion de cuentas no esta disponible.","Account linking is not available.","A conexão de contas não está disponível.","La liaison de comptes n’est pas disponible."],
-["La sesion no es valida. Vuelve a iniciar sesion.","The session is not valid. Sign in again.","A sessão não é válida. Entre novamente.","La session n’est pas valide. Reconnectez-vous."],
-["No se pudo verificar la identidad.","Could not verify identity.","Não foi possível verificar a identidade.","Impossible de vérifier l’identité."],
-["No se pudo comprobar la billetera vinculada.","Could not check the linked wallet.","Não foi possível verificar a carteira vinculada.","Impossible de vérifier le portefeuille associé."],
-["La cuenta ya esta activa. Friendbot solo activa cuentas nuevas.","The account is already active. Friendbot only activates new accounts.","A conta já está ativa. O Friendbot só ativa contas novas.","Le compte est déjà actif. Friendbot n’active que les nouveaux comptes."],
-["No se pudo comprobar el estado de la cuenta en Stellar. Intenta mas tarde.","Could not check the account status on Stellar. Try again later.","Não foi possível verificar o status da conta na Stellar. Tente mais tarde.","Impossible de vérifier l’état du compte sur Stellar. Réessayez plus tard."],
-["La cuenta ya ha sido activada en Stellar Testnet.","The account has already been activated on Stellar Testnet.","A conta já foi ativada na Stellar Testnet.","Le compte a déjà été activé sur Stellar Testnet."],
-["Friendbot esta ocupado. Intenta nuevamente en unos minutos.","Friendbot is busy. Try again in a few minutes.","O Friendbot está ocupado. Tente novamente em alguns minutos.","Friendbot est occupé. Réessayez dans quelques minutes."],
-["Friendbot no pudo activar esta cuenta. Verifica la direccion y vuelve a intentarlo mas tarde.","Friendbot could not activate this account. Check the address and try again later.","O Friendbot não conseguiu ativar esta conta. Verifique o endereço e tente mais tarde.","Friendbot n’a pas pu activer ce compte. Vérifiez l’adresse et réessayez plus tard."],
-["Solicitud enviada a Stellar Testnet. Estamos comprobando el saldo.","Request sent to Stellar Testnet. We are checking the balance.","Solicitação enviada à Stellar Testnet. Estamos verificando o saldo.","Demande envoyée à Stellar Testnet. Nous vérifions le solde."],
-["No se pudo conectar con Stellar o con el servicio de cuentas. Intenta nuevamente.","Could not connect to Stellar or the account service. Try again.","Não foi possível conectar à Stellar nem ao serviço de contas. Tente novamente.","Impossible de se connecter à Stellar ou au service de comptes. Réessayez."],
 ["Identificador no valido.","Invalid identifier.","Identificador inválido.","Identifiant non valide."],
 ["Demasiadas consultas. Espera un momento.","Too many requests. Wait a moment.","Muitas consultas. Aguarde um momento.","Trop de requêtes. Patientez un instant."],
 ["El cobro con garantia no existe.","The escrow payment does not exist.","A cobrança com garantia não existe.","L’encaissement avec garantie n’existe pas."],
@@ -961,8 +749,52 @@ const entries=[
 ["Enviar {0} {1} de Testnet a {2}? Debes confirmar la firma en tu billetera.","Send {0} {1} of Testnet to {2}? You must confirm the signature in your wallet.","Enviar {0} {1} da Testnet para {2}? Você deve confirmar a assinatura na sua carteira.","Envoyer {0} {1} de Testnet à {2} ? Vous devez confirmer la signature dans votre portefeuille."],
 ["Inicia sesion para verificar tu billetera.","Sign in to verify your wallet.","Entre para verificar sua carteira.","Connectez-vous pour vérifier votre portefeuille."],
 ];
-export const TRANSLATION_ENTRIES=entries;
-const map = new Map(entries.map(([es,en,pt,fr])=>[es,{en,pt,fr}]));
+const allEntries=[...entries,...extraEntries];
+export const TRANSLATION_ENTRIES=allEntries;
+const map = new Map(allEntries.map(([es,en,pt,fr])=>[es,{en,pt,fr}]));
+const normalize=(value)=>String(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim();
+const normalizedMap=new Map(allEntries.map(([es,en,pt,fr])=>[normalize(es),{en,pt,fr}]));
+const lookup=(phrase)=>map.get(phrase)||normalizedMap.get(normalize(phrase));
+export const LOCALE_TAGS=Object.freeze({es:'es-BO',en:'en-US',pt:'pt-BR',fr:'fr-FR'});
+export const localeTag=(locale)=>LOCALE_TAGS[locale]||LOCALE_TAGS.es;
+// Anchored patterns for UI-generated text. Never translate addresses, amounts, memos or identifiers.
+const dynamicMessages=[
+  [/^Hola, (.+)$/u, (m,l)=>({en:'Hello, ',pt:'Olá, ',fr:'Bonjour, '}[l]+m[1])],
+  [/^Cuenta: (.+)$/u, (m,l)=>({en:'Account: ',pt:'Conta: ',fr:'Compte : '}[l]+m[1])],
+  [/^(\d+) registradas$/u,(m,l)=>m[1]+({en:' registered',pt:' registradas',fr:' enregistrées'}[l])],
+  [/^(\d+) movimientos consultados$/u,(m,l)=>m[1]+({en:' transactions retrieved',pt:' movimentações consultadas',fr:' transactions consultées'}[l])],
+  [/^Ver comprobante: (.+)$/u,(m,l)=>({en:'View receipt: ',pt:'Ver comprovante: ',fr:'Voir le justificatif : '}[l]+m[1])],
+  [/^Emisor: (.+)$/u,(m,l)=>({en:'Issuer: ',pt:'Emissor: ',fr:'Émetteur : '}[l]+m[1])],
+  [/^([A-Z0-9]{1,12})\s*·\s*activo emitido$/u,(m,l)=>m[1]+' · '+i18n('activo emitido',l)],
+  [/^Billetera remitente: (.+)\. Solo se permiten cuentas de destino activas en Testnet\.$/u,(m,l)=>i18n('Billetera remitente:',l)+' '+(m[1]==='no vinculada'?i18n(m[1],l):m[1])+'. '+i18n('Solo se permiten cuentas de destino activas en Testnet.',l)],
+  [/^No se pudo consultar (Stellar|Mainnet) \((\d{3})\)\.$/u,(m,l)=>i18n('No se pudo consultar '+m[1]+'.',l).replace(/\.$/,'')+' ('+m[2]+').'],
+  [/^Enviar (.+) XLM de Testnet a (G[A-Z2-7]{55})\? Debes confirmar la firma en Varial\.$/u,(m,l)=>({
+    en:'Send '+m[1]+' Testnet XLM to '+m[2]+'? You must confirm the signature in Varial.',
+    pt:'Enviar '+m[1]+' XLM da Testnet para '+m[2]+'? Você deve confirmar a assinatura na Varial.',
+    fr:'Envoyer '+m[1]+' XLM Testnet à '+m[2]+' ? Vous devez confirmer la signature dans Varial.'
+  }[l])]
+];
+const externalErrors=new Map([
+  ['invalid login credentials','Credenciales incorrectas.'],
+  ['email not confirmed','Confirma tu correo electrónico antes de iniciar sesión.'],
+  ['user already registered','Ya existe una cuenta con ese correo electrónico.'],
+  ['email rate limit exceeded','Demasiados intentos. Intenta nuevamente más tarde.'],
+  ['too many requests','Demasiados intentos. Intenta nuevamente más tarde.'],
+  ['failed to fetch','No hay conexión. Comprueba tu conexión a internet.'],
+  ['networkerror when attempting to fetch resource.','No hay conexión. Comprueba tu conexión a internet.'],
+  ['permission denied','Permiso de cámara denegado.'],
+  ['permission dismissed','Permiso de cámara denegado.']
+]);
+// Keep owned/recognized messages in their canonical form so changing locale can retranslate them.
+// Unknown third-party diagnostics are replaced by a contextual, translatable message.
+export function errorMessage(error,fallback='No se pudo completar la operación.'){
+  const raw=String(error?.message||'').trim();
+  if(error?.name==='NotAllowedError')return fallback==='Cámara no disponible.'?'Permiso de cámara denegado.':fallback;
+  const known=externalErrors.get(raw.toLowerCase());
+  if(known)return known==='Permiso de cámara denegado.'&&fallback!=='Cámara no disponible.'?fallback:known;
+  if(lookup(raw)||dynamicMessages.some(([pattern])=>pattern.test(raw)))return raw;
+  return fallback;
+}
 const localeKey='aynqora_language';
 export function getLanguage(storage=globalThis.localStorage){
   try {const v=storage?.getItem(localeKey);if(LOCALES.includes(v))return v;} catch{}
@@ -977,7 +809,7 @@ export function setLanguage(lang,storage=globalThis.localStorage){
 export function localeOptions(selected){return LOCALES.map(v=>`<option value="${v}" ${v===selected?'selected':''}>${labels[v]}</option>`).join('');}
 const PLACEHOLDER=/\{(\d+)\}/g;
 const escapeRegExp=text=>text.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-const templates=entries.filter(([es])=>/\{\d+\}/.test(es)).map(([es,en,pt,fr])=>{
+const templates=allEntries.filter(([es])=>/\{\d+\}/.test(es)).map(([es,en,pt,fr])=>{
   const names=[...es.matchAll(PLACEHOLDER)].map(m=>m[1]);
   const pattern=es.split(/\{\d+\}/).map(escapeRegExp).join('([\\s\\S]*?)');
   return {names,re:new RegExp(`^${pattern}$`),tr:{en,pt,fr}};
@@ -991,25 +823,32 @@ function translateTemplate(text,locale){
   return null;
 }
 export function i18n(phrase,locale='es'){
-  if(locale==='es')return phrase;
-  const text=String(phrase);
-  return map.get(text)?.[locale] || translateTemplate(text,locale) || phrase;
+  if(locale==='es'||!LOCALES.includes(locale))return phrase;
+  const value=String(phrase);
+  const direct=lookup(value)?.[locale];
+  if(direct!==undefined)return direct;
+  for(const [pattern,render] of dynamicMessages){
+    const match=value.match(pattern);if(match)return render(match,locale);
+  }
+  return translateTemplate(value,locale)||phrase;
 }
 export function applyLanguage(root,locale){
   if(!root||!LOCALES.includes(locale))return;
   if (globalThis.document?.documentElement) globalThis.document.documentElement.lang=locale;
+  const meta=globalThis.document?.querySelector?.('meta[name="description"]');
+  meta?.setAttribute?.('content',i18n('AYNQORA: cobros con QR, pagos Stellar y transacciones verificables.',locale));
   if(locale==='es'||typeof globalThis.document?.createTreeWalker!=='function')return;
   const walker=globalThis.document.createTreeWalker(root,4);
   let node;
   while((node=walker.nextNode())) {
-    if(['SCRIPT','STYLE','TEXTAREA','CODE'].includes(node.parentElement?.tagName))continue;
+    if(['SCRIPT','STYLE','TEXTAREA','CODE'].includes(node.parentElement?.tagName)||node.parentElement?.closest?.('[translate="no"]'))continue;
     const raw=node.nodeValue||'';const plain=raw.trim();
     if(!plain)continue;
-    let translated=i18n(plain,locale);
-    if(translated===plain&&plain.startsWith('Hola, '))translated=`${{en:'Hello, ',pt:'Olá, ',fr:'Bonjour, '}[locale]}${plain.slice(6)}`;
+    const translated=i18n(plain,locale);
     if(translated!==plain){const first=raw.indexOf(plain);node.nodeValue=raw.slice(0,first)+translated+raw.slice(first+plain.length);}
   }
   for(const el of root.querySelectorAll?.('[placeholder],[aria-label],[title],[alt]')||[]) {
+    if(el.closest?.('[translate="no"]'))continue;
     for(const attr of ['placeholder','aria-label','title','alt']) {
       const value=el.getAttribute(attr);
       if(value){const next=i18n(value,locale);if(next!==value)el.setAttribute(attr,next);}

@@ -20,6 +20,6 @@ test('the pay-with-wallet confirmation and the request counter are translated', 
   assert.ok(appSource.includes('¿Pagar ${request.amount} ${request.assetCode} a ${who}? Confirmarás la firma en tu billetera Varial.'));
   assert.ok(appSource.includes('`${list.length} registradas`'));
   assert.equal(i18n('¿Pagar 5 XLM a Café? Confirmarás la firma en tu billetera Varial.', 'en'), 'Pay 5 XLM to Café? You will confirm the signature in your Varial wallet.');
-  assert.equal(i18n('3 registradas', 'en'), '3 recorded');
+  assert.equal(i18n('3 registradas', 'en'), '3 registered'); // the team's dynamic-message translation wins over the {0} template
   assert.equal(i18n('3 registradas', 'fr'), '3 enregistrées');
 });

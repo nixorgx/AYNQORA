@@ -1,4 +1,4 @@
-import { getLanguage } from './locale.js';
+import { getLanguage, localeTag, LOCALE_TAGS } from './locale.js';
 
 export const PASS_PHRASE = 'Test SDF Network ; September 2015';
 export const EXPLORER_ROOT = 'https://stellar.expert/explorer/testnet';
@@ -61,23 +61,22 @@ export function amountToUnits(value) {
   return BigInt(whole) * 10000000n + BigInt(fraction.padEnd(7,'0'));
 }
 
-export const LOCALE_TAGS = Object.freeze({es:'es-BO', en:'en-US', pt:'pt-BR', fr:'fr-FR'});
+export { LOCALE_TAGS, localeTag };
 
-export function localeTag(lang) {
-  return LOCALE_TAGS[lang] || LOCALE_TAGS.es;
-}
+// The language argument may be a language code ('en') or a BCP-47 tag ('en-US').
+const resolveTag = lang => String(lang || '').includes('-') ? String(lang) : localeTag(lang);
 
 export function formatAmount(value, min = 2, max = 7, lang = getLanguage()) {
   const number = Number(value);
   if (!Number.isFinite(number)) return '\u2014';
-  return new Intl.NumberFormat(localeTag(lang), {minimumFractionDigits: min, maximumFractionDigits: max}).format(number);
+  return new Intl.NumberFormat(resolveTag(lang), {minimumFractionDigits: min, maximumFractionDigits: max}).format(number);
 }
 
 export function formatDate(value, lang = getLanguage()) {
   if (!value) return '\u2014';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '\u2014';
-  return new Intl.DateTimeFormat(localeTag(lang), {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}).format(date);
+  return new Intl.DateTimeFormat(resolveTag(lang), {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}).format(date);
 }
 
 /** Human label for a request deadline; phrases are Spanish i18n keys. Null when the date is invalid. */

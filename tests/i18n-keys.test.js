@@ -27,7 +27,7 @@ test('every key translates to a non-empty text in each non-default locale and ke
 });
 
 test('translates the Horizon and wallet error messages added for the non-UI modules', () => {
-  assert.equal(i18n('Solo se verifican pagos XLM en Testnet.', 'en'), 'Only XLM payments on Testnet can be verified.');
+  assert.equal(i18n('Solo se verifican pagos XLM en Testnet.', 'en'), 'Only XLM payments on Testnet are verified.');
   assert.equal(
     i18n('La cuenta de destino no está activa. Para crearla debes enviar al menos 1 XLM.', 'fr'),
     'Le compte de destination n’est pas actif. Pour le créer, envoyez au moins 1 XLM.',
@@ -37,7 +37,7 @@ test('translates the Horizon and wallet error messages added for the non-UI modu
 
 test('template keys fill {0} and {1} placeholders with runtime values', () => {
   assert.equal(i18n('No se pudo consultar Stellar (503).', 'en'), 'Could not query Stellar (503).');
-  assert.equal(i18n('No se pudo consultar Mainnet (404).', 'fr'), 'Impossible d’interroger Mainnet (404).');
+  assert.equal(i18n('No se pudo consultar Mainnet (404).', 'fr'), "Impossible d'interroger Mainnet (404).");
   assert.equal(
     i18n('El saldo disponible es insuficiente. Puedes enviar hasta 12.5 XLM; el resto es la reserva mínima de la cuenta y la comisión de red.', 'en'),
     'The available balance is insufficient. You can send up to 12.5 XLM; the rest is the account minimum reserve and the network fee.',
