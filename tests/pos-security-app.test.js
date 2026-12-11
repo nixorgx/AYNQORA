@@ -37,11 +37,13 @@ async function openCharge(tag, { storage = exploreStorage(), hash = '#/explore/c
   globalThis.location = { hash, origin: 'http://127.0.0.1', pathname: '/' };
   globalThis.window = { AYNQORA_CONFIG: {}, location: globalThis.location, scrollTo() {}, addEventListener(type, cb) { listeners[type] = cb; } };
   globalThis.localStorage = storage;
-  globalThis.EventSource = class { close() {} };
-  globalThis.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) });
+  const sources = [];
+  const network = { handler: null }; // the watcher keeps the fetch it saw at import time, so route through a swappable handler
+  globalThis.EventSource = class { constructor() { sources.push(this); } close() {} };
+  globalThis.fetch = async (...args) => network.handler ? network.handler(...args) : { ok: false, status: 404, json: async () => ({}) };
   await import(`../src/app.js?${tag}=${Date.now()}`);
   await settle();
-  return { app, toast, listeners, storage };
+  return { app, toast, listeners, storage, sources, network };
 }
 const closeCharge = () => { delete globalThis.EventSource; delete globalThis.fetch; delete globalThis.confirm; };
 async function typeAndGenerate(listeners, keys) {
@@ -80,6 +82,48 @@ test('Cobrar creates a 30-minute request and cancelling it (button or confirmed 
     await settle();
     assert.doesNotMatch(app.innerHTML, /pos-overlay/);
     assert.equal(savedRequests(storage).length, 0);
+  } finally { closeCharge(); }
+});
+
+// ---- L4: the POS state does not outlive the route or the session ----
+test('leaving Cobrar clears the finished sale so it does not reappear on return', async () => {
+  const hash = 'd'.repeat(64);
+  const { app, listeners, storage, sources, network } = await openCharge('pos-leave-route');
+  try {
+    await typeAndGenerate(listeners, '7');
+    const [request] = savedRequests(storage);
+    network.handler = async url => {
+      const body = String(url).endsWith(`/transactions/${hash}`)
+        ? { hash, successful: true, memo_type: 'text', memo: request.memo, created_at: new Date().toISOString() }
+        : String(url).includes(`/transactions/${hash}/operations`)
+          ? { _embedded: { records: [{ type: 'payment', to: A, asset_type: 'native', amount: '7' }] } } : null;
+      return body ? { ok: true, status: 200, json: async () => body } : { ok: false, status: 404, json: async () => ({}) };
+    };
+    sources.at(-1).onmessage({ data: JSON.stringify({ type: 'payment', id: '1', paging_token: '1', to: A, amount: '7', asset_type: 'native', transaction_hash: hash }) });
+    await settle(80);
+    assert.match(app.innerHTML, /pos-paid-title/);
+
+    globalThis.location.hash = '#/explore/wallet';
+    listeners.hashchange();
+    globalThis.location.hash = '#/explore/charge';
+    listeners.hashchange();
+    await settle();
+    assert.doesNotMatch(app.innerHTML, /pos-overlay|pos-paid-title/);
+    assert.match(app.innerHTML, /<output id="pos-amount"[^>]*>0<\/output>/);
+  } finally { closeCharge(); }
+});
+
+test('switching context cancels a pending equivalent preview', async () => {
+  const { app, listeners } = await openSignedIn('pos-preview-forget');
+  try {
+    await click(listeners, 'pos-key', { key: '5' });
+    listeners.change({ target: { name: 'pos-currency', value: 'USD' } }); // schedules the 350 ms oracle preview
+    globalThis.location.hash = '#/explore/charge';
+    listeners.hashchange(); // forgets the private context before the timer fires
+    await settle(700);
+    // A preview left running would have failed against the oracle and flagged it as down for the guest view.
+    assert.doesNotMatch(app.innerHTML, /pos-oracle-note/);
+    assert.match(app.innerHTML, /<output id="pos-amount"[^>]*>0<\/output>/);
   } finally { closeCharge(); }
 });
 

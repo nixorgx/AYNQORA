@@ -206,6 +206,7 @@ function forgetUserData() {
   state.error = ''; state.sendUri = ''; state.activeRequest = null; state.business=null; state.sendConfirmed=null; state.trustlineMessage=''; state.trustlineError='';
   state.fundingBusy=false;state.fundingMessage='';state.fundingError='';state.requestBusy=false;
   state.virtualCard=null;state.cardLoading=false;state.cardIssueBusy=false;state.cardError='';state.cardTheme='original';state.cardThemeBusy=false;state.cardThemePickerOpen=false;
+  clearTimeout(posPreviewTimer);posPreviewSeq++;
   state.pos=freshPos();state.onboarding=freshOnboarding();
   drafts.clear();
   resetOwnership();
@@ -1034,7 +1035,7 @@ async function generatePosCharge() {
     if(!session.isCurrent())return;
     const item=await session.store.createRequest(session.uid,{id:uniqueRequestId(),address,amount,assetCode,assetIssuer,concept:'',expiresAt:new Date(Date.now()+POS_CHARGE_TTL_MS).toISOString()});
     if(!session.isCurrent())return;
-    if(state.account===address)state.pos={...state.pos,requestId:item.id,origin,helpOpen:false,hashDraft:'',quote:null,message:''};
+    if(state.account===address&&state.route==='charge')state.pos={...state.pos,requestId:item.id,origin,helpOpen:false,hashDraft:'',quote:null,message:''};
     state.requests=[item,...state.requests];
   } catch(err) {
     if(!session.isCurrent())return;
@@ -1106,8 +1107,15 @@ function newPosCharge() {
   state.paymentReceived=null;
   resetPosEntry();
 }
+let lastRenderedRoute='';
 function render({discardInput=false}={}) {
   state.route=route();
+  // A finished or abandoned sale must not come back when the merchant returns to Cobrar later.
+  if(lastRenderedRoute==='charge'&&state.route!=='charge') {
+    clearTimeout(posPreviewTimer);posPreviewSeq++;
+    state.pos=freshPos();
+  }
+  lastRenderedRoute=state.route;
   if(state.route!=='card')state.cardThemePickerOpen=false;
   syncPayRoute();
   escrow.syncRoute();
