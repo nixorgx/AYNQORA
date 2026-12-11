@@ -4,7 +4,7 @@
 
 
 
-import { isPublicKey, cleanAmount, makePaymentUri, makeMemo, isTransactionHash, assertSupportedAsset } from './utils.js';
+import { isPublicKey, cleanAmount, makePaymentUri, makeMemo, isTransactionHash, assertSupportedAsset, normalizeExpiry } from './utils.js';
 import { verifyTestnetPayment } from './stellar.js';
 const STORAGE_KEY='aynqora.testnet.workspace.v1';
 const MAX_REQUESTS=100;
@@ -39,19 +39,26 @@ export function createGuestStore({storage,fetcher}={}) {
     },
     async removeWallet() {const state=load();state.address='';save(state);return true;},
     async getRequests() {return [...load().requests].sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));},
-    async createRequest(_unused,{id,address,amount,assetCode='XLM',assetIssuer='',concept=''}) {
+    async createRequest(_unused,{id,address,amount,assetCode='XLM',assetIssuer='',concept='',expiresAt=''}) {
       const value=cleanAmount(amount);
       if(!isPublicKey(address)||!value)throw new Error('La cuenta o el importe no es válido.');
       assertSupportedAsset(assetCode,assetIssuer);
+      const expiry=normalizeExpiry(expiresAt);
       const state=load();
       if(state.requests.some(r=>r.id===id))throw new Error('Identificador duplicado.');
       if(state.requests.length>=MAX_REQUESTS)throw new Error('Se alcanzó el límite de 100 solicitudes locales.');
       const memo=makeMemo(id);
       makePaymentUri({address,amount:value,memo,assetCode,assetIssuer});
       const now=Date.now();
-      const result={id,address,amount:value,assetCode,assetIssuer,concept:String(concept).slice(0,90),memo,createdAt:new Date(now).toISOString(),expiresAt:new Date(now+7*86400000).toISOString(),status:'pending',network:'testnet',hash:'',confirmedAt:''};
+      const result={id,address,amount:value,assetCode,assetIssuer,concept:String(concept).slice(0,90),memo,createdAt:new Date(now).toISOString(),expiresAt:expiry||new Date(now+7*86400000).toISOString(),status:'pending',network:'testnet',hash:'',confirmedAt:''};
       state.requests.unshift(result);save(state);
       return result;
+    },
+    async deleteRequest(_unused,id) {
+      const state=load();
+      const keep=state.requests.filter(r=>!(r.id===id&&r.status==='pending'));
+      if(keep.length===state.requests.length)return false;
+      state.requests=keep;save(state);return true;
     },
     async verifyRequest(id,hash) {
       const normalized=String(hash||'').toLowerCase();

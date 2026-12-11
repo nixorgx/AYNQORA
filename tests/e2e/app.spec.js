@@ -198,6 +198,7 @@ test.describe('AYNQORA E2E', () => {
       await overlay.locator('#pos-hash').fill('abc');
       await overlay.getByRole('button', { name: 'Verificar pago' }).click();
       await expect(page.locator('#toast')).toContainText('Hash de transacción inválido');
+      page.once('dialog', dialog => dialog.accept());
       await page.keyboard.press('Escape');
       await expect(page.locator('#pos-overlay')).toHaveCount(0);
     });

@@ -48,6 +48,13 @@ export function cleanAmount(input) {
   return value;
 }
 
+/** Optional ISO deadline: must be a future date; returns it normalized, or '' when none was given. */
+export function normalizeExpiry(expiresAt,nowMs=Date.now()) {
+  if(!expiresAt) return '';
+  const ms=Date.parse(expiresAt);
+  if(!Number.isFinite(ms)||ms<=nowMs) throw new Error('La caducidad de la solicitud no es válida.');
+  return new Date(ms).toISOString();
+}
 export function shorten(value, before = 7, after = 5) {
   if (!value) return '\u2014';
   if (value.length <= before + after + 3) return value;

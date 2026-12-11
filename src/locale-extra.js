@@ -1852,5 +1852,17 @@ export const extraEntries = [
     "You have too many pending requests. Wait for some to expire or cancel a few before creating another.",
     "Você tem solicitações pendentes demais. Aguarde algumas vencerem ou cancele algumas antes de criar outra.",
     "Vous avez trop de demandes en attente. Attendez que certaines expirent ou annulez-en avant d'en créer une autre."
+  ],
+  [
+    "¿Cancelar este cobro? El código QR dejará de ser válido.",
+    "Cancel this charge? The QR code will stop being valid.",
+    "Cancelar esta cobrança? O código QR deixará de ser válido.",
+    "Annuler cet encaissement ? Le code QR ne sera plus valide."
+  ],
+  [
+    "La caducidad de la solicitud no es válida.",
+    "The request expiry is not valid.",
+    "A validade da solicitação não é válida.",
+    "L'expiration de la demande n'est pas valide."
   ]
 ];

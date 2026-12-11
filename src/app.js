@@ -909,6 +909,8 @@ async function shareRequestLink(id) {
   await copy(url);
 }
 // "Cobrar" point of sale. The in-progress charge is a real request; its state (waiting/paid) is read from it.
+// A POS charge is shown on a screen waiting for a customer, so its request lives 30 minutes instead of 7 days.
+const POS_CHARGE_TTL_MS=30*60*1000;
 let lastPosPhase='entry',posPreviewTimer,posPreviewSeq=0;
 const posAssetCode=()=>state.pos.assetKey.split(':')[0];
 const posUnit=()=>state.pos.currency||posAssetCode();
@@ -1011,7 +1013,7 @@ async function generatePosCharge() {
   state.pos={...pos,busy:true};render();
   try {
     if(pos.currency)amount=(await pricing.quote({amount,currency:pos.currency,asset:assetCode})).amount;
-    const item=await activeStore().createRequest(activeUserId(),{id:uniqueRequestId(),address,amount,assetCode,assetIssuer,concept:''});
+    const item=await activeStore().createRequest(activeUserId(),{id:uniqueRequestId(),address,amount,assetCode,assetIssuer,concept:'',expiresAt:new Date(Date.now()+POS_CHARGE_TTL_MS).toISOString()});
     if(state.account===address)state.pos={...state.pos,requestId:item.id,helpOpen:false,hashDraft:'',quote:null,message:''};
     state.requests=[item,...state.requests];
   } catch(err) {
@@ -1023,6 +1025,22 @@ async function generatePosCharge() {
 function resetPosEntry() {
   state.pos={...freshPos(),assetKey:state.pos.assetKey,currency:state.pos.currency};
   render();
+}
+// Leaving a QR that is still waiting cancels the request, so it can no longer be paid or watched.
+async function cancelPosCharge() {
+  const request=posRequest();
+  const uid=activeUserId(),demo=state.demo,store=activeStore();
+  resetPosEntry();
+  if(!request||request.status!=='pending')return;
+  state.requests=state.requests.filter(x=>x.id!==request.id);
+  render();
+  try {
+    const removed=await store.deleteRequest(uid,request.id);
+    if(!removed&&activeUserId()===uid&&state.demo===demo)state.requests=await store.getRequests(uid);
+  } catch(err) {
+    notify(errorMessage(err,'No se pudo cancelar el cobro.'));
+  }
+  if(activeUserId()===uid&&state.demo===demo)render();
 }
 function posQrSize() {
   const width=Number(window.innerWidth)||360,height=Number(window.innerHeight)||640;
@@ -1041,7 +1059,12 @@ function handlePosKeydown(event) {
   if(state.route!=='charge'||event.ctrlKey||event.metaKey||event.altKey||state.menu||state.activeRequest)return;
   const phase=posPhase();
   if(event.key==='Escape') {
-    if(phase==='waiting'||phase==='paid'){event.preventDefault();phase==='paid'?newPosCharge():resetPosEntry();}
+    if(phase==='paid'){event.preventDefault();newPosCharge();}
+    else if(phase==='waiting'){
+      event.preventDefault();
+      // An accidental Escape must not drop a QR the customer may be paying right now.
+      if(confirm(tr('¿Cancelar este cobro? El código QR dejará de ser válido.')))void cancelPosCharge();
+    }
     return;
   }
   if(phase!=='entry')return;
@@ -1498,7 +1521,7 @@ document.addEventListener('click',async event => {
   if (action==='pos-key') {pressPosKey(button.dataset.key);return;}
   if (action==='pos-clear') {pressPosKey('clear');return;}
   if (action==='pos-generate') {await generatePosCharge();return;}
-  if (action==='pos-cancel') {resetPosEntry();return;}
+  if (action==='pos-cancel') {await cancelPosCharge();return;}
   if (action==='pos-new') {newPosCharge();return;}
   if (action==='onboarding-dismiss') {updateOnboarding({dismissed:true,review:false});render();notify('Guía omitida. Puedes volver a abrirla desde Guía de inicio.');return;}
   if (action==='onboarding-open') {updateOnboarding({dismissed:false,review:true});render();return;}

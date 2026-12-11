@@ -1,5 +1,5 @@
 
-import { isPublicKey, cleanAmount, makePaymentUri, makeMemo, assertSupportedAsset, getUsdcIssuer, USDC_CODE } from './utils.js';
+import { isPublicKey, cleanAmount, makePaymentUri, makeMemo, assertSupportedAsset, getUsdcIssuer, normalizeExpiry, USDC_CODE } from './utils.js';
 
 // ---- Escrow ("cobro con garantia", Trustless Work) ----
 // The browser can only create a draft (RLS: verified wallet, status forced to 'draft') and cancel a draft via RPC.
@@ -117,9 +117,11 @@ export function createDataService(auth) {
       const c=requireClient();const rows=check(await c.from('ayn_payment_requests').select(REQUEST_COLUMNS).eq('user_id',userId).order('created_at',{ascending:false}).limit(200));
       return rows.map(fromRequestRow);
     },
-    async createRequest(userId,{id,address,amount,assetCode,assetIssuer='',concept=''}) {
+    /** `expiresAt` (ISO date, optional) shortens the default 7-day lifetime: the POS uses 30 minutes. */
+    async createRequest(userId,{id,address,amount,assetCode,assetIssuer='',concept='',expiresAt=''}) {
       const clean=cleanAmount(amount);
       if(!isPublicKey(address)||!clean) throw new Error('Dirección o monto inválidos.');
+      const expiry=normalizeExpiry(expiresAt);
       assertSupportedAsset(assetCode,assetIssuer);
       const memo=makeMemo(id);
       makePaymentUri({address,amount:clean,assetCode,assetIssuer,memo});
@@ -127,9 +129,17 @@ export function createDataService(auth) {
       const result=await c.from('ayn_payment_requests').insert({
         id,user_id:userId,wallet_address:address,amount:clean,asset_code:assetCode,
         asset_issuer:assetIssuer,memo,concept:concept.slice(0,90),network:'testnet',status:'pending',
+        ...(expiry?{expires_at:expiry}:{}),
       }).select(REQUEST_COLUMNS).single();
       if(result.error) throw new Error(friendlyRequestError(result.error.message)||'Error de base de datos.');
       return fromRequestRow(result.data);
+    },
+    /** Removes a request that is still pending (RLS only allows that); resolves false when it was no longer pending. */
+    async deleteRequest(userId,id) {
+      if(!userId||typeof id!=='string'||!id) throw new Error('Identificador no válido.');
+      const c=requireClient();
+      const rows=check(await c.from('ayn_payment_requests').delete().eq('id',id).eq('user_id',userId).eq('status','pending').select('id'));
+      return Array.isArray(rows)&&rows.length>0;
     },
     async verifyRequest(id,hash) {
       if(!/^[a-f0-9]{64}$/i.test(hash)) throw new Error('Ingresa un hash válido de Stellar Testnet.');
