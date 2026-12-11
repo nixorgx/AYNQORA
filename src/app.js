@@ -48,7 +48,7 @@ const state = {
   user:null, authStatus:auth.available?'checking':(auth.configured?'unavailable':'unconfigured'),
   authBusy:false, authError:'', authInfo:'', returnTo:'overview', recovering:false,
   fundingBusy:false, fundingMessage:'', fundingError:'',
-  virtualCard:null,cardLoading:false,cardIssueBusy:false,cardError:'',cardTheme:'original',cardThemeBusy:false,
+  virtualCard:null,cardLoading:false,cardIssueBusy:false,cardError:'',cardTheme:'original',cardThemeBusy:false,cardThemePickerOpen:false,
   cardResolveId:'',cardResolveBusy:false,cardResolveError:'',resolvedCard:null,
   requestBusy:false,
 };
@@ -155,7 +155,7 @@ function forgetUserData() {
   state.account = ''; state.requests = []; state.snapshot = null;
   state.error = ''; state.sendUri = ''; state.activeRequest = null; state.business=null; state.sendConfirmed=null;
   state.fundingBusy=false;state.fundingMessage='';state.fundingError='';state.requestBusy=false;
-  state.virtualCard=null;state.cardLoading=false;state.cardIssueBusy=false;state.cardError='';state.cardTheme='original';state.cardThemeBusy=false;
+  state.virtualCard=null;state.cardLoading=false;state.cardIssueBusy=false;state.cardError='';state.cardTheme='original';state.cardThemeBusy=false;state.cardThemePickerOpen=false;
 }
 function assignUser(user) {
   if (user && state.user?.id === user.id) { state.authStatus='authenticated'; return; }
@@ -537,7 +537,10 @@ function virtualCardPage() {
         ${card?`<div class="card panel ayn-qr-panel"><div class="ayn-qr-frame" id="ayn-virtual-card-qr" aria-label="Código QR de la tarjeta virtual"></div><div><strong>Comparte tu tarjeta</strong><p class="tiny">Este QR abre el pago por AYNQORA ID. El destinatario no necesita compartir ningún código secreto.</p><a class="text-link" href="${e(shareUrl)}">Ver enlace de cobro ${icon('arrow',16)}</a></div></div>`:`<p class="tiny ayn-card-hint">La tarjeta aparecerá aquí después de emitirla y seguirá disponible al iniciar sesión de nuevo.</p>`}
       </div>
     </section>
-    ${cardThemePicker()}`;
+    <div class="ayn-card-display">
+      <div class="ayn-card-actions"><button class="btn btn-outline" type="button" id="ayn-card-theme-trigger" data-action="toggle-card-themes" aria-expanded="${state.cardThemePickerOpen}" aria-controls="ayn-card-theme-picker">DECIDE TU DISEÑO ${icon(state.cardThemePickerOpen?'close':'chevron',17)}</button></div>
+      <div id="ayn-card-theme-picker" ${state.cardThemePickerOpen?'':'hidden'}>${state.cardThemePickerOpen?cardThemePicker():''}</div>
+    </div>`;
 }
 function publicCardPaymentPage() {
   const id=String(location.hash||'').slice(6).split('?')[0].toUpperCase();
@@ -631,6 +634,7 @@ function drawQr() {
 }
 function render() {
   state.route=route();
+  if(state.route!=='card')state.cardThemePickerOpen=false;
   const views={landing,overview,receive:receivePage,requests,send:sendPage,scan:scanPage,transactions,wallet:walletPage,business:businessPage,card:virtualCardPage,'pay-card':publicCardPaymentPage,'pay-wallet':publicWalletPaymentPage,
     login:()=>authPage('login'),register:()=>authPage('register'),forgot:()=>authPage('forgot'),reset:()=>authPage('reset'),
     'auth-loading':authLoading};
@@ -870,7 +874,11 @@ document.addEventListener('click',async event => {
   if (action==='wallet-connect') {await connectWallet();return;}
   if (action==='fund-testnet') {await fundTestnetAccount();return;}
   if (action==='issue-virtual-card') {await issueVirtualCard();return;}
-  if (action==='choose-card-theme') {await selectCardTheme(button.dataset.theme);return;}
+  if (action==='toggle-card-themes' && state.route==='card') {
+    state.cardThemePickerOpen=!state.cardThemePickerOpen;
+    render();document.querySelector('#ayn-card-theme-trigger')?.focus();return;
+  }
+  if (action==='choose-card-theme') {if(state.route==='card'&&state.cardThemePickerOpen)await selectCardTheme(button.dataset.theme);return;}
   if (action==='resolve-send-card') {
     const id=String(document.querySelector('#send-card-id')?.value||'').trim().toUpperCase();
     try {

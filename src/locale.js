@@ -2,6 +2,7 @@
 export const LOCALES=Object.freeze(['es','en','pt','fr']);
 const labels={es:'Español',en:'English',pt:'Português',fr:'Français'};
 const entries=[
+["DECIDE TU DISEÑO","CHOOSE YOUR DESIGN","ESCOLHA SEU DESIGN","CHOISISSEZ VOTRE STYLE"],
 ["Personaliza tu tarjeta","Personalize your card","Personalize seu cartão","Personnalisez votre carte"],
 ["Elige tu diseño","Choose your design","Escolha seu design","Choisissez votre style"],
 ["Seis estilos, una misma identidad. Cambiar la apariencia no modifica tu número AYNQORA, tu dirección Stellar ni tu QR.","Six styles, one identity. Changing appearance never changes your AYNQORA number, Stellar address, or QR.","Seis estilos, uma identidade. Mudar a aparência não altera seu número AYNQORA, endereço Stellar ou QR.","Six styles, une seule identité. Changer le design ne modifie ni votre numéro AYNQORA, ni votre adresse Stellar, ni votre QR."],

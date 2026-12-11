@@ -48,6 +48,10 @@ function setup({alreadyIssued=true,theme='pearl'}={}) {
   globalThis.localStorage={getItem(){return null;},setItem(){},removeItem(){}};
   globalThis.confirm=()=>true;
   globalThis.fetch=async()=>({status:200,ok:true,json:async()=>({balances:[{asset_type:'native',balance:'25'}]})});
+  function toggleThemes() {
+    const node={dataset:{action:'toggle-card-themes'}};
+    return listeners.click({target:{closest(selector){return selector==='[data-action]'?node:null;}}});
+  }
   function clickTheme(id) {
     const node={dataset:{action:'choose-card-theme',theme:id}};
     return listeners.click({target:{closest(selector){return selector==='[data-action]'?node:null;}}});
@@ -56,7 +60,7 @@ function setup({alreadyIssued=true,theme='pearl'}={}) {
     const node={dataset:{action:'issue-virtual-card'}};
     return listeners.click({target:{closest(selector){return selector==='[data-action]'?node:null;}}});
   }
-  return {logs,app,listeners,clickTheme,clickIssue,getCard:()=>stored};
+  return {logs,app,listeners,toggleThemes,clickTheme,clickIssue,getCard:()=>stored};
 }
 
 test('existing card loads a saved style and swaps designs without creating another card',async()=>{
@@ -65,7 +69,16 @@ test('existing card loads a saved style and swaps designs without creating anoth
   await new Promise(resolve=>setTimeout(resolve,45));
   assert.match(f.app.innerHTML,/ayn-card-visual theme-pearl issued/);
   assert.match(f.app.innerHTML,/class="ayn-card-brand-mark" src="\.\/assets\/aynqora-original-mark\.png"/);
+  assert.match(f.app.innerHTML,/DECIDE TU DISEÑO/);
+  assert.match(f.app.innerHTML,/data-action="toggle-card-themes" aria-expanded="false"/);
+  assert.doesNotMatch(f.app.innerHTML,/data-action="choose-card-theme"/);
+  await f.toggleThemes();
+  assert.match(f.app.innerHTML,/data-action="toggle-card-themes" aria-expanded="true"/);
   assert.equal((f.app.innerHTML.match(/data-action="choose-card-theme"/g)||[]).length,6);
+  await f.toggleThemes();
+  assert.doesNotMatch(f.app.innerHTML,/data-action="choose-card-theme"/);
+  assert.match(f.app.innerHTML,/data-action="toggle-card-themes" aria-expanded="false"/);
+  await f.toggleThemes();
   assert.match(f.app.innerHTML,/data-theme="pearl" aria-pressed="true"/);
   assert.doesNotMatch(f.app.innerHTML,/\bCVV\b|chip de tarjeta|VENCE \d/);
   await f.clickTheme('aurora');
@@ -81,6 +94,8 @@ test('new card can be issued once with a theme selected before issuance',async()
   await import('../src/app.js?selectBeforeIssuance='+Date.now());
   await new Promise(resolve=>setTimeout(resolve,40));
   assert.match(f.app.innerHTML,/OBTENER TARJETA VIRTUAL/);
+  assert.doesNotMatch(f.app.innerHTML,/data-action="choose-card-theme"/);
+  await f.toggleThemes();
   await f.clickTheme('ocean');
   assert.match(f.app.innerHTML,/ayn-card-visual theme-ocean not-issued/);
   await f.clickIssue();
