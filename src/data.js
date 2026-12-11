@@ -72,6 +72,16 @@ export function fromRequestRow(row) {
     hash:row.transaction_hash||'',confirmedAt:row.confirmed_at||'',
   };
 }
+// Postgres limits on ayn_payment_requests (20261211040000_payment_request_limits.sql) and the amount CHECK
+// surface as raw error text; show a readable message instead. The strings are i18n keys.
+export const REQUEST_RATE_LIMIT_MESSAGE='Has creado demasiadas solicitudes en poco tiempo. Espera unos minutos e inténtalo de nuevo.';
+export const REQUEST_PENDING_LIMIT_MESSAGE='Tienes demasiadas solicitudes pendientes. Espera a que venzan o cancela algunas antes de crear otra.';
+export function friendlyRequestError(message) {
+  const text=String(message||'');
+  if(text.includes('ayn_request_rate_limited')) return REQUEST_RATE_LIMIT_MESSAGE;
+  if(text.includes('ayn_request_pending_limit')) return REQUEST_PENDING_LIMIT_MESSAGE;
+  return text;
+}
 export function createDataService(auth) {
   const client=auth.client;
   function requireClient() {if(!client) throw new Error('Conecta Supabase antes de guardar datos.');return client;}
@@ -114,11 +124,12 @@ export function createDataService(auth) {
       const memo=makeMemo(id);
       makePaymentUri({address,amount:clean,assetCode,assetIssuer,memo});
       const c=requireClient();
-      const row=check(await c.from('ayn_payment_requests').insert({
+      const result=await c.from('ayn_payment_requests').insert({
         id,user_id:userId,wallet_address:address,amount:clean,asset_code:assetCode,
         asset_issuer:assetIssuer,memo,concept:concept.slice(0,90),network:'testnet',status:'pending',
-      }).select(REQUEST_COLUMNS).single());
-      return fromRequestRow(row);
+      }).select(REQUEST_COLUMNS).single();
+      if(result.error) throw new Error(friendlyRequestError(result.error.message)||'Error de base de datos.');
+      return fromRequestRow(result.data);
     },
     async verifyRequest(id,hash) {
       if(!/^[a-f0-9]{64}$/i.test(hash)) throw new Error('Ingresa un hash válido de Stellar Testnet.');

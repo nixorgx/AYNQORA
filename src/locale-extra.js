@@ -1840,5 +1840,17 @@ export const extraEntries = [
     "AYNQORA requires JavaScript to view transactions and create payment requests.",
     "A AYNQORA exige JavaScript para consultar operações e criar solicitações de pagamento.",
     "AYNQORA nécessite JavaScript pour consulter les opérations et créer des demandes de paiement."
+  ],
+  [
+    "Has creado demasiadas solicitudes en poco tiempo. Espera unos minutos e inténtalo de nuevo.",
+    "You have created too many requests in a short time. Wait a few minutes and try again.",
+    "Você criou solicitações demais em pouco tempo. Aguarde alguns minutos e tente novamente.",
+    "Vous avez créé trop de demandes en peu de temps. Attendez quelques minutes et réessayez."
+  ],
+  [
+    "Tienes demasiadas solicitudes pendientes. Espera a que venzan o cancela algunas antes de crear otra.",
+    "You have too many pending requests. Wait for some to expire or cancel a few before creating another.",
+    "Você tem solicitações pendentes demais. Aguarde algumas vencerem ou cancele algumas antes de criar outra.",
+    "Vous avez trop de demandes en attente. Attendez que certaines expirent ou annulez-en avant d'en créer une autre."
   ]
 ];
