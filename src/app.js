@@ -42,6 +42,12 @@ const pricing = createPricing({contract:window.AYNQORA_CONFIG?.reflectorContract
 const activeStore = () => state.demo ? guestStore : database;
 const canUseTools = () => state.demo || Boolean(state.user);
 const activeUserId = () => state.demo ? null : state.user?.id;
+// Snapshot of who is acting. An await may outlive the session (sign-out, switching to explore mode, another
+// account), so results are applied only while `isCurrent()` still holds; `store` stays the one that started the call.
+function captureSession() {
+  const uid=activeUserId(),demo=state.demo;
+  return {uid,demo,store:activeStore(),isCurrent:()=>activeUserId()===uid&&state.demo===demo};
+}
 const getWorkspacePath = () => state.demo ? 'explore' : 'app';
 const workspaceUrl = (page='overview') => `#/${getWorkspacePath()}/${page}`;
 const NAV = [
@@ -1010,16 +1016,20 @@ async function generatePosCharge() {
   try {assertSupportedAsset(assetCode,assetIssuer);} catch(err) {notify(err.message);return;}
   if(pos.currency&&pricingDown()) {notify(state.pricingMessage);return;}
   const address=state.account;
+  const session=captureSession();
   state.pos={...pos,busy:true};render();
   try {
     if(pos.currency)amount=(await pricing.quote({amount,currency:pos.currency,asset:assetCode})).amount;
-    const item=await activeStore().createRequest(activeUserId(),{id:uniqueRequestId(),address,amount,assetCode,assetIssuer,concept:'',expiresAt:new Date(Date.now()+POS_CHARGE_TTL_MS).toISOString()});
+    if(!session.isCurrent())return;
+    const item=await session.store.createRequest(session.uid,{id:uniqueRequestId(),address,amount,assetCode,assetIssuer,concept:'',expiresAt:new Date(Date.now()+POS_CHARGE_TTL_MS).toISOString()});
+    if(!session.isCurrent())return;
     if(state.account===address)state.pos={...state.pos,requestId:item.id,helpOpen:false,hashDraft:'',quote:null,message:''};
     state.requests=[item,...state.requests];
   } catch(err) {
+    if(!session.isCurrent())return;
     if(ORACLE_FAILURE_CODES.includes(err?.code))markPosOracleDown(err.message);
     else notify(err?.message||'No se pudo crear la solicitud.');
-  } finally {state.pos={...state.pos,busy:false};render();}
+  } finally {if(session.isCurrent()){state.pos={...state.pos,busy:false};render();}}
 }
 // Starts a new entry keeping the asset and currency the merchant had picked.
 function resetPosEntry() {
@@ -1029,18 +1039,21 @@ function resetPosEntry() {
 // Leaving a QR that is still waiting cancels the request, so it can no longer be paid or watched.
 async function cancelPosCharge() {
   const request=posRequest();
-  const uid=activeUserId(),demo=state.demo,store=activeStore();
+  const session=captureSession();
   resetPosEntry();
   if(!request||request.status!=='pending')return;
   state.requests=state.requests.filter(x=>x.id!==request.id);
   render();
   try {
-    const removed=await store.deleteRequest(uid,request.id);
-    if(!removed&&activeUserId()===uid&&state.demo===demo)state.requests=await store.getRequests(uid);
+    const removed=await session.store.deleteRequest(session.uid,request.id);
+    if(!removed){
+      const fresh=await session.store.getRequests(session.uid);
+      if(session.isCurrent())state.requests=fresh;
+    }
   } catch(err) {
-    notify(errorMessage(err,'No se pudo cancelar el cobro.'));
+    if(session.isCurrent())notify(errorMessage(err,'No se pudo cancelar el cobro.'));
   }
-  if(activeUserId()===uid&&state.demo===demo)render();
+  if(session.isCurrent())render();
 }
 function posQrSize() {
   const width=Number(window.innerWidth)||360,height=Number(window.innerHeight)||640;
@@ -1267,6 +1280,7 @@ async function enableUsdc() {
 async function checkRequest(id,hash='') {
   const r=state.requests.find(x=>x.id===id);
   if(!r || state.isVerifying) return;
+  const session=captureSession();
   state.isVerifying=id;render();
   try {
     if (!hash) {
@@ -1275,10 +1289,12 @@ async function checkRequest(id,hash='') {
       hash=proof.hash;
     }
     if (!isTransactionHash(hash)) throw new Error('Hash de transacción inválido.');
-    await activeStore().verifyRequest(id,hash);
-    state.requests=await activeStore().getRequests(activeUserId());
+    await session.store.verifyRequest(id,hash);
+    const fresh=await session.store.getRequests(session.uid);
+    if(!session.isCurrent())return;
+    state.requests=fresh;
     notify(state.demo?'Pago cotejado con Stellar Testnet; resultado guardado solo en este navegador.':'Pago confirmado por Horizon y registrado en Supabase.');
-  } catch(err){ notify(errorMessage(err,'No se pudo verificar el pago en el servidor.'));}
+  } catch(err){ if(session.isCurrent())notify(errorMessage(err,'No se pudo verificar el pago en el servidor.'));}
   finally{state.isVerifying='';render();}
 }
 // Called by the payment watcher once a stream payment matched a pending request.
@@ -1287,10 +1303,12 @@ async function confirmDetectedPayment(id,hash) {
   const r=state.requests.find(x=>x.id===id);
   if(!r || r.status!=='pending') return true;
   if(state.isVerifying) return false;
+  const session=captureSession();
   state.isVerifying=id;render();
   try {
-    await activeStore().verifyRequest(id,hash);
-    state.requests=await activeStore().getRequests(activeUserId());
+    await session.store.verifyRequest(id,hash);
+    const fresh=await session.store.getRequests(session.uid);
+    if(session.isCurrent())state.requests=fresh;
     return true;
   } finally {state.isVerifying='';render();}
 }

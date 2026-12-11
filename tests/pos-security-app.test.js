@@ -82,3 +82,62 @@ test('Cobrar creates a 30-minute request and cancelling it (button or confirmed 
     assert.equal(savedRequests(storage).length, 0);
   } finally { closeCharge(); }
 });
+
+// ---- M3: results that arrive after the session changed are dropped ----
+async function openSignedIn(tag, { hash = '#/app/charge', storage = exploreStorage() } = {}) {
+  const { doc, app, toast, listeners } = createDocument();
+  const gate = {};
+  gate.promise = new Promise(resolve => { gate.open = resolve; });
+  const inserts = [];
+  const rows = { ayn_wallets: [{ public_key: A, verified_at: '2026-01-01T00:00:00Z' }], ayn_payment_requests: [] };
+  const query = table => {
+    const q = {
+      select: () => q, eq: () => q, order: () => q,
+      limit: () => Promise.resolve({ data: rows[table] || [], error: null }),
+      insert: payload => {
+        inserts.push(payload);
+        const row = { ...payload, amount: String(payload.amount), created_at: new Date().toISOString(), expires_at: payload.expires_at || new Date(Date.now() + 6048e5).toISOString() };
+        return { select: () => ({ single: () => gate.promise.then(() => ({ data: row, error: null })) }) };
+      },
+    };
+    return q;
+  };
+  const auth = {};
+  const user = { id: 'account-pos', email: 'merchant@example.com' };
+  globalThis.document = doc;
+  globalThis.location = { hash, origin: 'http://127.0.0.1', pathname: '/', host: '127.0.0.1' };
+  globalThis.window = {
+    AYNQORA_CONFIG: { supabaseUrl: 'https://example-project.supabase.co', supabasePublishableKey: 'sb_publishable_abcdefghijklmnopqrstuvwxyz' },
+    supabase: { createClient: () => ({ from: query, rpc: async () => ({ data: null, error: null }), auth: {
+      getUser: async () => ({ data: { user }, error: null }),
+      onAuthStateChange: callback => { auth.emit = callback; return { data: { subscription: { unsubscribe() {} } } }; },
+    } }) },
+    location: globalThis.location, scrollTo() {}, addEventListener: (type, cb) => { listeners[type] = cb; },
+  };
+  globalThis.localStorage = storage;
+  globalThis.EventSource = class { close() {} };
+  globalThis.fetch = async () => ({ ok: false, status: 404, json: async () => ({}) });
+  await import(`../src/app.js?${tag}=${Date.now()}`);
+  await settle(60);
+  return { app, toast, listeners, auth, gate, inserts, storage };
+}
+
+test('a charge created after the session was left is not applied to the new context', async () => {
+  const { app, listeners, gate, inserts } = await openSignedIn('pos-session-change');
+  try {
+    assert.match(app.innerHTML, /<h1 id="pos-title">Cobrar<\/h1>/);
+    await click(listeners, 'pos-key', { key: '4' });
+    const pending = click(listeners, 'pos-generate');
+    await settle();
+    assert.equal(inserts.length, 1, 'the request was sent');
+    // The merchant leaves for the guest explore mode (which has the same wallet address) while the insert is in flight.
+    globalThis.location.hash = '#/explore/charge';
+    listeners.hashchange();
+    await settle();
+    gate.open();
+    await pending;
+    await settle();
+    assert.doesNotMatch(app.innerHTML, /pos-overlay/);
+    assert.match(app.innerHTML, /<output id="pos-amount"[^>]*>0<\/output>/);
+  } finally { gate.open(); closeCharge(); }
+});
