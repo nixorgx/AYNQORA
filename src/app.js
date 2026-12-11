@@ -354,7 +354,7 @@ function sendPage() {
       <button class="btn btn-primary" type="submit" ${!state.account||state.sending?'disabled':''}>${icon('check',18)} Revisar transferencia</button>
     </form>
     ${state.sendUri?`<div class="transfer-review" role="region" aria-label="Revisión de la transferencia">
-      <span class="tag gold">Revisa antes de firmar</span><h3>${e(state.sendAmount)} XLM (Testnet)</h3>
+      <span class="tag gold">Revisa antes de firmar</span><h3>${e(formatAmount(state.sendAmount))} XLM (Testnet)</h3>
       <p>Desde: <strong>${e(shorten(state.account,14,12))}</strong></p>
       <p>Hacia: <strong>${e(shorten(state.sendDestination,14,12))}</strong></p>
       <p>Memo: <strong ${state.sendMemo?'translate="no"':''}>${e(state.sendMemo||'Ninguno')}</strong></p>
@@ -604,7 +604,7 @@ function businessPage() {
     <button class="btn btn-primary" type="submit">Guardar comercio</button></form></article>
     <article class="card panel"><div class="card-head"><h3>Conciliación</h3><span class="tag confirmed">Verificado</span></div>
     <strong style="font-size:2.2rem">${invoices.length}</strong><p class="tiny">${state.demo?'Coincidencias verificadas con Stellar, registradas en este dispositivo. Para conciliación centralizada, inicia sesión.':'Solicitudes confirmadas por Stellar Testnet y registradas por el servidor.'}</p>
-    ${invoices.length?`<div class="request-preview-list" style="margin-top:20px">${invoices.slice(0,6).map(r=>`<a class="request-preview" target="_blank" rel="noopener noreferrer" href="${explorerTx(r.hash)}"><strong>${e(r.amount)} ${e(r.assetCode)}</strong>${icon('external',15)}</a>`).join('')}</div>`:''}
+    ${invoices.length?`<div class="request-preview-list" style="margin-top:20px">${invoices.slice(0,6).map(r=>`<a class="request-preview" target="_blank" rel="noopener noreferrer" href="${explorerTx(r.hash)}"><strong>${e(formatAmount(r.amount))} ${e(r.assetCode)}</strong>${icon('external',15)}</a>`).join('')}</div>`:''}
     </article></div>`;
 }
 function modal() {

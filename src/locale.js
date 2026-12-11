@@ -349,9 +349,9 @@ const externalErrors=new Map([
 // Unknown third-party diagnostics are replaced by a contextual, translatable message.
 export function errorMessage(error,fallback='No se pudo completar la operación.'){
   const raw=String(error?.message||'').trim();
-  if(error?.name==='NotAllowedError')return 'Permiso de cámara denegado.';
+  if(error?.name==='NotAllowedError')return fallback==='Cámara no disponible.'?'Permiso de cámara denegado.':fallback;
   const known=externalErrors.get(raw.toLowerCase());
-  if(known)return known;
+  if(known)return known==='Permiso de cámara denegado.'&&fallback!=='Cámara no disponible.'?fallback:known;
   if(lookup(raw)||dynamicMessages.some(([pattern])=>pattern.test(raw)))return raw;
   return fallback;
 }
@@ -381,7 +381,7 @@ export function applyLanguage(root,locale){
   if(!root||!LOCALES.includes(locale))return;
   if (globalThis.document?.documentElement) globalThis.document.documentElement.lang=locale;
   const meta=globalThis.document?.querySelector?.('meta[name="description"]');
-  meta?.setAttribute('content',i18n('AYNQORA: cobros con QR, pagos Stellar y transacciones verificables.',locale));
+  meta?.setAttribute?.('content',i18n('AYNQORA: cobros con QR, pagos Stellar y transacciones verificables.',locale));
   if(locale==='es'||typeof globalThis.document?.createTreeWalker!=='function')return;
   const walker=globalThis.document.createTreeWalker(root,4);
   let node;
