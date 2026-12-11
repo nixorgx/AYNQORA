@@ -98,3 +98,7 @@ Open http://127.0.0.1:5173. Vercel builds `dist/` using `vercel.json` and Git in
 ## License and branding
 
 See [LICENSE-NOTICE.txt](./LICENSE-NOTICE.txt). The original AYNQORA logomark is an owned project asset; no independent redistribution rights are granted.
+
+### AYNQORA Business
+
+The Commerce workspace (`#/app/business` or guest `#/explore/business`) now includes an editable business name/description, a quick XLM Testnet charge form, a unique SEP-7 QR, bounded automatic checking while the newly created QR remains open (two minutes, then manual verification), reconciled XLM totals and average, seven-day confirmed revenue, searchable/filtered request history and spreadsheet-safe CSV export. The dashboard uses existing requests (up to 200 recent authenticated records); guest data remains local. Confirmed counts require a stored paid status and transaction hash; the totals never include pending requests or mix assets. This is not a complete accounting ledger or real-money POS. No new database tables or permissions are required.

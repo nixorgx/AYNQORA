@@ -2038,5 +2038,341 @@ export const extraEntries = [
     "Could not check the transfer status. Do not repeat the payment.",
     "Não foi possível consultar o estado do envio. Não repita o pagamento.",
     "Impossible de vérifier l'état du transfert. Ne répétez pas le paiement."
+  ],
+  [
+    "Mi comercio",
+    "My business",
+    "Meu comércio",
+    "Mon commerce"
+  ],
+  [
+    "Cobra, verifica tus ventas y consulta tus resultados desde un solo lugar.",
+    "Collect payments, verify sales and view your results in one place.",
+    "Receba pagamentos, verifique vendas e consulte resultados em um só lugar.",
+    "Encaissez, vérifiez vos ventes et consultez vos résultats au même endroit."
+  ],
+  [
+    "Actualizar datos",
+    "Refresh data",
+    "Atualizar dados",
+    "Actualiser les données"
+  ],
+  [
+    "Tu espacio comercial",
+    "Your business workspace",
+    "Seu espaço comercial",
+    "Votre espace commercial"
+  ],
+  [
+    "Perfil comercial guardado",
+    "Business profile saved",
+    "Perfil comercial salvo",
+    "Profil commercial enregistré"
+  ],
+  [
+    "Personaliza tu comercio para empezar.",
+    "Customize your business to get started.",
+    "Personalize seu comércio para começar.",
+    "Personnalisez votre commerce pour commencer."
+  ],
+  [
+    "Cerrar perfil",
+    "Close profile",
+    "Fechar perfil",
+    "Fermer le profil"
+  ],
+  [
+    "Editar perfil",
+    "Edit profile",
+    "Editar perfil",
+    "Modifier le profil"
+  ],
+  [
+    "Descripción (opcional)",
+    "Description (optional)",
+    "Descrição (opcional)",
+    "Description (facultative)"
+  ],
+  [
+    "Productos o servicios",
+    "Products or services",
+    "Produtos ou serviços",
+    "Produits ou services"
+  ],
+  [
+    "Resumen de ventas",
+    "Sales overview",
+    "Resumo de vendas",
+    "Aperçu des ventes"
+  ],
+  [
+    "Solo solicitudes conciliadas. Los filtros de búsqueda y estado se aplican al historial.",
+    "Only reconciled requests count as sales. Search and status filters apply to the history.",
+    "Apenas solicitações conciliadas contam como vendas. Os filtros de busca e estado se aplicam ao histórico.",
+    "Seules les demandes rapprochées comptent comme ventes. Les filtres de recherche et d'état s'appliquent à l'historique."
+  ],
+  [
+    "Período",
+    "Period",
+    "Período",
+    "Période"
+  ],
+  [
+    "Todo el historial",
+    "All history",
+    "Todo o histórico",
+    "Tout l'historique"
+  ],
+  [
+    "Hoy",
+    "Today",
+    "Hoje",
+    "Aujourd'hui"
+  ],
+  [
+    "Últimos 7 días",
+    "Last 7 days",
+    "Últimos 7 dias",
+    "7 derniers jours"
+  ],
+  [
+    "Este mes",
+    "This month",
+    "Este mês",
+    "Ce mois-ci"
+  ],
+  [
+    "Ingresos confirmados",
+    "Confirmed revenue",
+    "Receita confirmada",
+    "Revenus confirmés"
+  ],
+  [
+    "Cobros de prueba en Stellar",
+    "Test payments on Stellar",
+    "Cobranças de teste na Stellar",
+    "Paiements de test sur Stellar"
+  ],
+  [
+    "Ventas confirmadas",
+    "Confirmed sales",
+    "Vendas confirmadas",
+    "Ventes confirmées"
+  ],
+  [
+    "Solicitudes con comprobante",
+    "Requests with receipts",
+    "Solicitações com comprovante",
+    "Demandes avec justificatif"
+  ],
+  [
+    "Cobros pendientes",
+    "Pending payments",
+    "Cobranças pendentes",
+    "Paiements en attente"
+  ],
+  [
+    "Por verificar",
+    "Awaiting verification",
+    "A verificar",
+    "À vérifier"
+  ],
+  [
+    "Ticket promedio",
+    "Average sale",
+    "Ticket médio",
+    "Panier moyen"
+  ],
+  [
+    "Promedio de cobros XLM",
+    "Average XLM payment",
+    "Média de cobranças XLM",
+    "Montant moyen en XLM"
+  ],
+  [
+    "Terminal de cobro",
+    "Payment terminal",
+    "Terminal de cobrança",
+    "Terminal de paiement"
+  ],
+  [
+    "Nuevo cobro",
+    "New payment request",
+    "Nova cobrança",
+    "Nouvelle demande"
+  ],
+  [
+    "Introduce el importe y muestra el QR a tu cliente.",
+    "Enter the amount and show the QR to your customer.",
+    "Informe o valor e mostre o QR ao cliente.",
+    "Saisissez le montant et présentez le QR au client."
+  ],
+  [
+    "La solicitud se guarda con una referencia única. Comprueba que figure como pagada antes de entregar el producto.",
+    "The request is saved with a unique reference. Check that it is paid before delivering the product.",
+    "A solicitação é salva com uma referência única. Confira se está paga antes de entregar o produto.",
+    "La demande est enregistrée avec une référence unique. Vérifiez qu'elle est payée avant de livrer le produit."
+  ],
+  [
+    "Actividad reciente",
+    "Recent activity",
+    "Atividade recente",
+    "Activité récente"
+  ],
+  [
+    "Ingresos de los últimos 7 días",
+    "Revenue over the last 7 days",
+    "Receita dos últimos 7 dias",
+    "Revenus des 7 derniers jours"
+  ],
+  [
+    "Importes de solicitudes verificadas según su fecha de confirmación.",
+    "Verified request amounts by confirmation date.",
+    "Valores de solicitações verificadas por data de confirmação.",
+    "Montants des demandes vérifiées par date de confirmation."
+  ],
+  [
+    "Los ingresos aparecerán después de verificar un cobro.",
+    "Revenue will appear after a payment is verified.",
+    "A receita aparecerá após verificar uma cobrança.",
+    "Les revenus apparaîtront après la vérification d'un paiement."
+  ],
+  [
+    "Historial de cobros",
+    "Payment request history",
+    "Histórico de cobranças",
+    "Historique des demandes"
+  ],
+  [
+    "Registros locales de este navegador.",
+    "Local records in this browser.",
+    "Registros locais deste navegador.",
+    "Enregistrements locaux de ce navigateur."
+  ],
+  [
+    "Hasta 200 solicitudes recientes de esta cuenta.",
+    "Up to 200 recent requests from this account.",
+    "Até 200 solicitações recentes desta conta.",
+    "Jusqu'à 200 demandes récentes de ce compte."
+  ],
+  [
+    "Exportar CSV",
+    "Export CSV",
+    "Exportar CSV",
+    "Exporter en CSV"
+  ],
+  [
+    "Buscar cobros",
+    "Search payment requests",
+    "Buscar cobranças",
+    "Rechercher des demandes"
+  ],
+  [
+    "Concepto, referencia o importe",
+    "Description, reference or amount",
+    "Descrição, referência ou valor",
+    "Libellé, référence ou montant"
+  ],
+  [
+    "Todos",
+    "All",
+    "Todos",
+    "Tous"
+  ],
+  [
+    "Vencido",
+    "Expired",
+    "Expirado",
+    "Expiré"
+  ],
+  [
+    "Otro estado",
+    "Other status",
+    "Outro estado",
+    "Autre état"
+  ],
+  [
+    "Importe",
+    "Amount",
+    "Valor",
+    "Montant"
+  ],
+  [
+    "Fecha",
+    "Date",
+    "Data",
+    "Date"
+  ],
+  [
+    "Acciones",
+    "Actions",
+    "Ações",
+    "Actions"
+  ],
+  [
+    "Comprobante",
+    "Receipt",
+    "Comprovante",
+    "Justificatif"
+  ],
+  [
+    "No hay cobros que coincidan con estos filtros.",
+    "No payment requests match these filters.",
+    "Nenhuma cobrança corresponde a esses filtros.",
+    "Aucune demande ne correspond à ces filtres."
+  ],
+  [
+    "Sin cobros para mostrar",
+    "No payments to display",
+    "Nenhuma cobrança para exibir",
+    "Aucun paiement à afficher"
+  ],
+  [
+    "Identificador",
+    "ID",
+    "Identificador",
+    "Identifiant"
+  ],
+  [
+    "Fecha de creación",
+    "Created date",
+    "Data de criação",
+    "Date de création"
+  ],
+  [
+    "Fecha de confirmación",
+    "Confirmation date",
+    "Data de confirmação",
+    "Date de confirmation"
+  ],
+  [
+    "Hash de transacción",
+    "Transaction hash",
+    "Hash da transação",
+    "Hash de transaction"
+  ],
+  [
+    "Datos comerciales actualizados.",
+    "Business data refreshed.",
+    "Dados comerciais atualizados.",
+    "Données commerciales actualisées."
+  ],
+  [
+    "No se pudo actualizar el comercio.",
+    "Could not refresh the business.",
+    "Não foi possível atualizar o comércio.",
+    "Impossible d'actualiser le commerce."
+  ],
+  [
+    "Comprobación automática durante 2 minutos mientras mantengas abierto este QR.",
+    "Automatic checks for 2 minutes while this QR remains open.",
+    "Verificação automática por 2 minutos enquanto este QR estiver aberto.",
+    "Vérification automatique pendant 2 minutes tant que ce QR reste ouvert."
+  ],
+  [
+    "Buscar",
+    "Search",
+    "Buscar",
+    "Rechercher"
   ]
 ];

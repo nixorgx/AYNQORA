@@ -19,7 +19,7 @@ function safeLoad(storage=globalThis.localStorage) {
     return {
       address:isPublicKey(parsed.address) ? parsed.address : '',
       requests:parsed.requests.filter(r=>r&&typeof r==='object'&&isPublicKey(r.address)&&cleanAmount(r.amount)&&r.network==='testnet').slice(0,MAX_REQUESTS),
-      business:parsed.business&&typeof parsed.business.name==='string'?{business_name:parsed.business.name.slice(0,90)}:null,
+      business:parsed.business&&typeof (parsed.business.business_name??parsed.business.name)==='string'?{business_name:(parsed.business.business_name??parsed.business.name).slice(0,90),description:String(parsed.business.description||'').slice(0,500)}:null,
     };
   } catch {return fallback;}
 }
@@ -70,10 +70,10 @@ export function createGuestStore({storage,fetcher}={}) {
       save(latest);return {confirmed:true,hash:normalized,confirmedAt:proof.confirmedAt,localOnly:true};
     },
     async getBusiness() {return load().business;},
-    async saveBusiness(_unused,{name}) {
+    async saveBusiness(_unused,{name,description=''}) {
       const trimmed=String(name||'').trim();
       if(trimmed.length<2||trimmed.length>90)throw new Error('Indica un nombre de comercio de 2 a 90 caracteres.');
-      const state=load();state.business={business_name:trimmed};save(state);return state.business;
+      const state=load();state.business={business_name:trimmed,description:String(description||'').slice(0,500)};save(state);return state.business;
     },
   };
 }
