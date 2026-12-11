@@ -147,7 +147,12 @@ async function fetchRecipientPhoto(card){
   const epoch=recipientEpoch,userId=state.user.id;
   const photo=await avatars.readRecipient(card);
   if(epoch!==recipientEpoch||state.user?.id!==userId||state.demo||!recipientVisible(card)||state.recipientCard?.public_id!==card.public_id||state.recipientCard.wallet_address!==card.wallet_address)return;
-  state.recipientPhoto=photo;render();
+  if(state.recipientPhoto===photo)return;
+  state.recipientPhoto=photo;
+  const focused=document.activeElement,field=focused?.id;
+  const selection=['send-card-id','send-dest','send-amount','send-memo','card-pay-amount'].includes(field)?[focused.selectionStart,focused.selectionEnd]:null;
+  render();
+  if(selection){const input=document.querySelector('#'+field);input?.focus?.({preventScroll:true});if(selection[0]!==null&&selection[1]!==null)input?.setSelectionRange?.(...selection);}
 }
 function selectRecipient(card){
   clearRecipient();
@@ -213,8 +218,8 @@ let avatarGeneration=0;
 async function loadAvatar(user){
   const generation=++avatarGeneration;
   const [photo,sharing]=await Promise.allSettled([avatars.read(user.id),avatars.getSharing(user.id)]);
-  if(generation!==avatarGeneration||state.user?.id!==user.id)return;
-  if(photo.status==='fulfilled'){clearAvatar();if(photo.value)state.avatarUrl=URL.createObjectURL(photo.value);}
+  if(state.user!==user||state.demo)return;
+  if(generation===avatarGeneration&&photo.status==='fulfilled'){clearAvatar();if(photo.value)state.avatarUrl=URL.createObjectURL(photo.value);}
   if(sharing.status==='fulfilled'){state.avatarSharing=sharing.value;state.avatarSharingLoaded=true;}
   render();
 }
@@ -1354,7 +1359,7 @@ window.addEventListener('hashchange',()=>{
   if(wasExplorar!==(location.hash.startsWith('#/explore/')||location.hash.startsWith('#/demo/')))forgetUserData();
   render();
   if(state.demo&&!wasExplorar)void loadGuestData();
-  if(!state.demo&&wasExplorar&&state.user)void loadUserData();
+  if(!state.demo&&wasExplorar&&state.user){void loadUserData();void loadAvatar(state.user);}
   if(location.hash.startsWith('#/pay/'))void loadPublicCardLink();
   window.scrollTo(0,0);
 });

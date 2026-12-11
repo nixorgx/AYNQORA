@@ -39,6 +39,6 @@ export function createAvatarService(auth){
 }
 
 export function recipientPhotoDataUrl(photo){
-  if(typeof photo!=='string'||photo.length>Math.ceil(AVATAR_LIMIT/3)*4||!/^([A-Za-z0-9+/]{4})*([A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(photo))return '';
+  if(typeof photo!=='string'||photo.length>Math.ceil(AVATAR_LIMIT/3)*4||photo.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(photo))return '';
   try{const raw=atob(photo);if(raw.length<12||raw.length>AVATAR_LIMIT||raw.slice(0,4)!=='RIFF'||raw.slice(8,12)!=='WEBP')return '';return 'data:image/webp;base64,'+photo;}catch{return '';}
 }
