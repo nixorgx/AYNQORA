@@ -59,13 +59,17 @@ test('changing the language translates every public and guest route and the card
       const label=app.elements.find(el=>el.attrs['aria-label']===i18n('Abrir menú',lang));
       assert.ok(label,route+' '+lang+' menu accessibility label');
       if(route.endsWith('/business')){
-        for(const phrase of ['Nuevo cobro','Resumen de ventas','Historial de cobros','Exportar CSV','Editar perfil','Ingresos confirmados']){
-          assert.ok(nodes.includes(i18n(phrase,lang)),lang+' '+phrase);
-        }
+        assert.ok(nodes.includes(i18n('CONFIGURA TU NEGOCIO',lang)));
+        assert.ok(!nodes.includes(i18n('Nuevo cobro',lang)));
         const action={dataset:{action:'business-profile'}};
         await listeners.click({target:{closest:selector=>selector==='[data-action]'?action:null}});
-        assert.ok(app.nodes.some(n=>n.nodeValue.trim()===i18n('Nombre del negocio',lang)));
-        await listeners.click({target:{closest:selector=>selector==='[data-action]'?action:null}});
+        for(const phrase of ['Nombre del negocio','Tipo de negocio','Dirección Stellar del negocio','Activar mi negocio']){
+          assert.ok(app.nodes.some(n=>n.nodeValue.trim()===i18n(phrase,lang)),lang+' '+phrase);
+        }
+        // Reset first-run form between language checks by entering a new guest session.
+        globalThis.location.hash='#/';listeners.hashchange();
+        globalThis.location.hash=route;listeners.hashchange();
+        await new Promise(resolve=>setImmediate(resolve));
       }
       if(route.endsWith('/card')){
         const node={dataset:{action:'toggle-card-themes'}};

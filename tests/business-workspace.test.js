@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createGuestStore} from '../src/demo-store.js';
+import {createDataService,fromRequestRow} from '../src/data.js';
+import {isBusinessConfigured,validateBusinessProfile} from '../src/business.js';
+const A='G'+'A'.repeat(55),B='G'+'B'.repeat(55);
+const profile={name:'Cafe',category:'food',description:'Coffee',walletAddress:B};
+const id1='e23e4567-e89b-12d3-a456-426614174000',id2='e23e4567-e89b-12d3-a456-426614174001';
+test('business setup requires all fields and a different, fixed wallet',()=>{
+  assert.equal(isBusinessConfigured({business_name:'Cafe'}),false);
+  assert.throws(()=>validateBusinessProfile(profile,[B]),/distinta/);
+  assert.throws(()=>validateBusinessProfile({...profile,category:''}),/tipo/);
+  const configured=validateBusinessProfile(profile,[A]);
+  assert.equal(isBusinessConfigured(configured),true);
+  assert.throws(()=>validateBusinessProfile({...profile,walletAddress:A},[],configured),/no puede cambiarse/);
+});
+test('guest workspace preserves legacy personal invoices and persists separated business requests',async()=>{
+  const data=new Map();const storage={getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v)};
+  const store=createGuestStore({storage});
+  await store.saveWallet(null,A);
+  await store.createRequest(null,{id:id1,address:A,amount:'7',assetCode:'XLM'});
+  await assert.rejects(store.createRequest(null,{id:id2,address:B,amount:'9',workspace:'business'}),/Configura/);
+  await store.saveBusiness(null,profile);
+  await store.createRequest(null,{id:id2,address:B,amount:'9',workspace:'business'});
+  const reopened=createGuestStore({storage});
+  assert.equal((await reopened.getRequests()).length,1);
+  assert.equal((await reopened.getRequests(null,'business'))[0].id,id2);
+  assert.equal((await reopened.getRequests())[0].id,id1);
+  assert.equal((await reopened.getBusiness()).wallet_address,B);
+  await assert.rejects(reopened.saveWallet(null,B),/distinta/);
+  await assert.rejects(reopened.createRequest(null,{id:'new-personal',address:B,amount:'1'}),/distinta/);
+});
+test('authenticated history queries constrain user and workspace, defaulting to personal',async()=>{
+  const queries=[];
+  const builder={select(){return this},eq(k,v){queries.push([k,v]);return this},order(){return this},async limit(){return {data:[],error:null}}};
+  const store=createDataService({client:{from(table){assert.equal(table,'ayn_payment_requests');return builder;}}});
+  await store.getRequests('user');
+  await store.getRequests('user','business');
+  assert.deepEqual(queries,[['user_id','user'],['workspace','personal'],['user_id','user'],['workspace','business']]);
+  assert.equal(fromRequestRow({id:id1,amount:1}).workspace,'personal');
+});

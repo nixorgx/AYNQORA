@@ -1,4 +1,4 @@
-import {amountToUnits,isTransactionHash} from './utils.js';
+import {amountToUnits,isTransactionHash,isPublicKey} from './utils.js';
 export const BUSINESS_PERIODS=Object.freeze(['today','week','month','all']);
 export const BUSINESS_STATUSES=Object.freeze(['all','paid','pending','expired']);
 const dayStart=(now)=>{const d=new Date(now);d.setHours(0,0,0,0);return d;};
@@ -50,4 +50,22 @@ const csvCell=(value)=>{let s=String(value??'');if(/^[\s\u0000-\u001f]*[=+@-]/.t
 export function businessCsv(rows,labels,now=Date.now()){
   const out=[labels.headers,...rows.map(r=>[r.id,r.concept,r.amount,r.assetCode,r.memo,labels.status[businessStatus(r,now)]||labels.status.other,r.createdAt,r.confirmedAt,r.hash])];
   return '\ufeff'+out.map(row=>row.map(csvCell).join(',')).join('\r\n')+'\r\n';
+}
+
+export const BUSINESS_CATEGORIES=Object.freeze(['retail','food','services','online','other']);
+export function requestWorkspace(value='personal'){
+  if(value!=='personal'&&value!=='business')throw new Error('Espacio de trabajo inválido.');
+  return value;
+}
+export function isBusinessConfigured(profile){
+  return Boolean(profile?.business_name?.trim().length>=2&&BUSINESS_CATEGORIES.includes(profile.category)&&isPublicKey(profile.wallet_address));
+}
+export function validateBusinessProfile({name,description='',category='',walletAddress=''},personalAddresses=[],existing=null){
+  const normalized={business_name:String(name||'').trim(),description:String(description||'').trim().slice(0,500),category:String(category||''),wallet_address:String(walletAddress||'').trim().toUpperCase()};
+  if(normalized.business_name.length<2||normalized.business_name.length>90)throw new Error('El comercio debe tener un nombre entre 2 y 90 caracteres.');
+  if(!BUSINESS_CATEGORIES.includes(normalized.category))throw new Error('Selecciona el tipo de negocio.');
+  if(!isPublicKey(normalized.wallet_address))throw new Error('Introduce una dirección pública Stellar válida para tu negocio.');
+  if(personalAddresses.includes(normalized.wallet_address))throw new Error('La billetera del negocio debe ser distinta de la personal.');
+  if(isBusinessConfigured(existing)&&existing.wallet_address!==normalized.wallet_address)throw new Error('La billetera comercial ya está configurada y no puede cambiarse.');
+  return normalized;
 }

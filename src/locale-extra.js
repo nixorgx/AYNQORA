@@ -2386,5 +2386,167 @@ export const extraEntries = [
     "This payment request is no longer available to pay.",
     "Esta cobrança não está mais disponível para pagamento.",
     "Cette demande ne peut plus être payée."
+  ],
+  [
+    "CAMBIAR A BUSSINES",
+    "SWITCH TO BUSINESS",
+    "MUDAR PARA BUSINESS",
+    "PASSER EN MODE BUSINESS"
+  ],
+  [
+    "VOLVER A PERSONAL",
+    "BACK TO PERSONAL",
+    "VOLTAR AO PESSOAL",
+    "REVENIR AU MODE PERSONNEL"
+  ],
+  [
+    "Volver a personal",
+    "Back to personal",
+    "Voltar ao pessoal",
+    "Revenir au mode personnel"
+  ],
+  [
+    "Panel comercial",
+    "Business dashboard",
+    "Painel comercial",
+    "Tableau de bord commercial"
+  ],
+  [
+    "CONFIGURA TU NEGOCIO",
+    "SET UP YOUR BUSINESS",
+    "CONFIGURE SEU NEGÓCIO",
+    "CONFIGUREZ VOTRE ENTREPRISE"
+  ],
+  [
+    "Bienvenido a AYNQORA Business",
+    "Welcome to AYNQORA Business",
+    "Bem-vindo ao AYNQORA Business",
+    "Bienvenue dans AYNQORA Business"
+  ],
+  [
+    "Un espacio independiente de tu cuenta personal.",
+    "A workspace separate from your personal account.",
+    "Um espaço separado da sua conta pessoal.",
+    "Un espace distinct de votre compte personnel."
+  ],
+  [
+    "Organiza tus cobros, ventas y comprobantes en un perfil exclusivamente comercial.",
+    "Organize your payment requests, sales and receipts in a dedicated business profile.",
+    "Organize suas cobranças, vendas e comprovantes em um perfil exclusivamente comercial.",
+    "Organisez vos demandes de paiement, ventes et justificatifs dans un profil professionnel dédié."
+  ],
+  [
+    "Tipo de negocio",
+    "Business type",
+    "Tipo de negócio",
+    "Type d'activité"
+  ],
+  [
+    "Selecciona una categoría",
+    "Select a category",
+    "Selecione uma categoria",
+    "Sélectionnez une catégorie"
+  ],
+  [
+    "Tienda y comercio",
+    "Retail and shops",
+    "Lojas e comércio",
+    "Commerce de détail"
+  ],
+  [
+    "Alimentos y bebidas",
+    "Food and beverages",
+    "Alimentos e bebidas",
+    "Restauration et boissons"
+  ],
+  [
+    "Servicios profesionales",
+    "Professional services",
+    "Serviços profissionais",
+    "Services professionnels"
+  ],
+  [
+    "Comercio en línea",
+    "Online business",
+    "Comércio on-line",
+    "Commerce en ligne"
+  ],
+  [
+    "Otro",
+    "Other",
+    "Outro",
+    "Autre"
+  ],
+  [
+    "Dirección Stellar del negocio",
+    "Business Stellar address",
+    "Endereço Stellar do negócio",
+    "Adresse Stellar de l'entreprise"
+  ],
+  [
+    "Usa una cuenta activa de Testnet distinta de tu billetera personal. Nunca introduzcas una clave secreta.",
+    "Use an active Testnet account different from your personal wallet. Never enter a secret key.",
+    "Use uma conta ativa da Testnet diferente da carteira pessoal. Nunca informe uma chave secreta.",
+    "Utilisez un compte Testnet actif distinct de votre portefeuille personnel. Ne saisissez jamais de clé secrète."
+  ],
+  [
+    "Esta dirección se mantiene fija para conservar la identidad de los cobros.",
+    "This address stays fixed to preserve payment request identity.",
+    "Este endereço permanece fixo para preservar a identidade das cobranças.",
+    "Cette adresse reste fixe pour préserver l'identité des demandes de paiement."
+  ],
+  [
+    "Conectar billetera del negocio",
+    "Connect business wallet",
+    "Conectar carteira comercial",
+    "Connecter le portefeuille professionnel"
+  ],
+  [
+    "Activar mi negocio",
+    "Activate my business",
+    "Ativar meu negócio",
+    "Activer mon entreprise"
+  ],
+  [
+    "Hasta 200 solicitudes comerciales recientes.",
+    "Up to 200 recent business payment requests.",
+    "Até 200 solicitações comerciais recentes.",
+    "Jusqu'à 200 demandes professionnelles récentes."
+  ],
+  [
+    "Espacio de trabajo inválido.",
+    "Invalid workspace.",
+    "Espaço de trabalho inválido.",
+    "Espace de travail invalide."
+  ],
+  [
+    "Selecciona el tipo de negocio.",
+    "Select the business type.",
+    "Selecione o tipo de negócio.",
+    "Sélectionnez le type d'activité."
+  ],
+  [
+    "Introduce una dirección pública Stellar válida para tu negocio.",
+    "Enter a valid Stellar public address for your business.",
+    "Informe um endereço público Stellar válido para seu negócio.",
+    "Saisissez une adresse publique Stellar valide pour votre entreprise."
+  ],
+  [
+    "La billetera del negocio debe ser distinta de la personal.",
+    "The business wallet must differ from your personal wallet.",
+    "A carteira comercial deve ser diferente da pessoal.",
+    "Le portefeuille professionnel doit être distinct du portefeuille personnel."
+  ],
+  [
+    "La billetera comercial ya está configurada y no puede cambiarse.",
+    "The business wallet is already configured and cannot be changed.",
+    "A carteira comercial já está configurada e não pode ser alterada.",
+    "Le portefeuille professionnel est déjà configuré et ne peut pas être modifié."
+  ],
+  [
+    "Configura tu negocio antes de cobrar.",
+    "Set up your business before collecting payments.",
+    "Configure seu negócio antes de cobrar.",
+    "Configurez votre entreprise avant d'encaisser."
   ]
 ];
