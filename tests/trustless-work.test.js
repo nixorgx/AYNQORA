@@ -128,7 +128,13 @@ test('send-transaction: the three documented shapes', () => {
 
 test('timeouts and network failures become a generic unavailable error', async () => {
   const { client } = clientWith((url, options) => new Promise((resolve, reject) => {
-    options.signal.addEventListener('abort', () => reject(options.signal.reason));
+    // AbortSignal.timeout() does not keep the event loop alive (a real fetch does, through its socket),
+    // so Node 22 would end the test early; this ref'd timer stands in for the socket.
+    const keepAlive = setTimeout(() => {}, 5000);
+    options.signal.addEventListener('abort', () => {
+      clearTimeout(keepAlive);
+      reject(options.signal.reason);
+    });
   }), 20);
   const error = await client.sendTransaction('AAAA').catch(e => e);
   assert.equal(error.kind, 'unavailable');
