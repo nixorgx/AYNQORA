@@ -51,9 +51,9 @@ const state = {
   authBusy:false, authError:'', authInfo:'', returnTo:'overview', recovering:false,
   fundingBusy:false, fundingMessage:'', fundingError:'',
   virtualCard:null,cardLoading:false,cardIssueBusy:false,cardError:'',cardTheme:'original',cardThemeBusy:false,cardThemePickerOpen:false,
-  cardResolveId:'',cardResolveBusy:false,cardResolveError:'',resolvedCard:null,cardPayAmount:'',sendCardId:'',recipientCard:null,recipientPhoto:'',recipientLookupBusy:false,
+  cardResolveId:'',cardResolveBusy:false,cardResolveError:'',resolvedCard:null,cardPayAmount:'',sendCardId:'',recipientCard:null,recipientPhoto:'',recipientName:'',recipientLookupBusy:false,
   businessRequests:[],businessLoaded:false,businessLoadError:'',businessPeriod:'all',businessStatus:'all',businessQuery:'',businessSearchDraft:'',businessDraft:{amount:'',concept:''},businessProfileOpen:false,businessBusy:false,businessProfileDraft:null,businessRefreshBusy:false,businessAutoId:'',
-  requestBusy:false,avatarUrl:'',avatarBusy:false,avatarError:'',avatarSharing:false,avatarSharingLoaded:false,avatarSharingBusy:false,
+  requestBusy:false,avatarUrl:'',avatarBusy:false,avatarError:'',avatarSharing:false,avatarSharingLoaded:false,avatarSharingBusy:false,publicName:'',profileNameDraft:null,profileNameBusy:false,profileError:'',profileLoading:false,
 };
 // Keep only a public transaction hash and its time bound, not signed XDR or keys.
 // Scoped by source wallet; survives a reload in the same tab.
@@ -134,7 +134,7 @@ async function selectCardTheme(theme) {
 }
 let recipientEpoch=0,cardLinkEpoch=0;
 function clearRecipient(){
-  recipientEpoch++;state.recipientCard=null;state.recipientPhoto='';state.recipientLookupBusy=false;
+  recipientEpoch++;state.recipientCard=null;state.recipientPhoto='';state.recipientName='';state.recipientLookupBusy=false;
 }
 function currentCardLink(){return String(location.hash||'').startsWith('#/pay/')?String(location.hash).slice(6).split('?')[0].toUpperCase():'';}
 function recipientVisible(card){
@@ -145,10 +145,10 @@ function recipientVisible(card){
 async function fetchRecipientPhoto(card){
   if(!state.user||state.demo||!card||!recipientVisible(card))return;
   const epoch=recipientEpoch,userId=state.user.id;
-  const photo=await avatars.readRecipient(card);
+  const {photo,publicName}=await avatars.readRecipientProfile(card);
   if(epoch!==recipientEpoch||state.user?.id!==userId||state.demo||!recipientVisible(card)||state.recipientCard?.public_id!==card.public_id||state.recipientCard.wallet_address!==card.wallet_address)return;
-  if(state.recipientPhoto===photo)return;
-  state.recipientPhoto=photo;
+  if(state.recipientPhoto===photo&&state.recipientName===publicName)return;
+  state.recipientPhoto=photo;state.recipientName=publicName;
   const focused=document.activeElement,field=focused?.id;
   const selection=['send-card-id','send-dest','send-amount','send-memo','card-pay-amount'].includes(field)?[focused.selectionStart,focused.selectionEnd]:null;
   render();
@@ -162,8 +162,9 @@ function selectRecipient(card){
 }
 function recipientMarkup(card,address){
   if(!card||card.wallet_address!==address)return '';
-  const photo=state.user&&!state.demo&&state.recipientCard?.public_id===card.public_id&&state.recipientCard.wallet_address===address?state.recipientPhoto:'';
-  return `<div class="recipient-profile" data-recipient-profile><div class="recipient-avatar">${photo?`<img src="${e(photo)}" alt="Foto de perfil del destinatario" width="56" height="56">`:icon('wallet',24)}</div><div class="recipient-profile-info"><strong>Perfil AYNQORA encontrado</strong><code translate="no">${e(formatVirtualCardId(card.public_id))}</code><small>Comprueba la dirección antes de firmar. La foto no acredita la titularidad de la billetera.</small></div></div>`;
+  const matched=state.user&&!state.demo&&state.recipientCard?.public_id===card.public_id&&state.recipientCard.wallet_address===address;
+  const photo=matched?state.recipientPhoto:'',name=matched?state.recipientName:'';
+  return `<div class="recipient-profile" data-recipient-profile><div class="recipient-avatar">${photo?`<img src="${e(photo)}" alt="Foto de perfil del destinatario" width="56" height="56">`:icon('wallet',24)}</div><div class="recipient-profile-info"><strong>Perfil AYNQORA encontrado</strong>${name?`<span class="recipient-public-name" translate="no">${e(name)}</span>`:''}<code translate="no">${e(formatVirtualCardId(card.public_id))}</code><small>Comprueba la dirección antes de firmar. La foto no acredita la titularidad de la billetera.</small></div></div>`;
 }
 function invalidateSendReview(){
   state.sendUri='';state.sendConfirmed=null;state.sendError='';
@@ -217,11 +218,24 @@ function clearAvatar(){if(state.avatarUrl)URL.revokeObjectURL(state.avatarUrl);s
 let avatarGeneration=0;
 async function loadAvatar(user){
   const generation=++avatarGeneration;
-  const [photo,sharing]=await Promise.allSettled([avatars.read(user.id),avatars.getSharing(user.id)]);
+  state.profileLoading=true;state.profileError='';
+  const [photo,profile]=await Promise.allSettled([avatars.read(user.id),avatars.getProfile(user.id)]);
   if(state.user!==user||state.demo)return;
   if(generation===avatarGeneration&&photo.status==='fulfilled'){clearAvatar();if(photo.value)state.avatarUrl=URL.createObjectURL(photo.value);}
-  if(sharing.status==='fulfilled'){state.avatarSharing=sharing.value;state.avatarSharingLoaded=true;}
-  render();
+  if(profile.status==='fulfilled'){
+    state.avatarSharing=profile.value.shareWithPayers;state.avatarSharingLoaded=true;state.publicName=profile.value.publicName;
+  }else{state.profileError='No se pudo cargar el perfil.';}
+  state.profileLoading=false;render();
+}
+async function savePublicName(value){
+  if(!state.user||state.demo||!state.avatarSharingLoaded||state.profileNameBusy||state.profileLoading)return;
+  const user=state.user;state.profileNameBusy=true;state.profileNameDraft=value;state.profileError='';render();
+  try{
+    const name=await avatars.setPublicName(user.id,value);
+    if(state.user!==user||state.demo)return;
+    state.publicName=name;state.profileNameDraft=null;notify('Perfil actualizado.');
+  }catch(err){if(state.user===user&&!state.demo)state.profileError=errorMessage(err,'No se pudo guardar el perfil.');}
+  finally{if(state.user===user&&!state.demo){state.profileNameBusy=false;render();}}
 }
 async function changeAvatarSharing(enabled){
   if(!state.user||state.demo||state.avatarSharingBusy||!state.avatarSharingLoaded)return;
@@ -245,7 +259,7 @@ async function changeAvatar(file,remove=false){
 }
 function forgetUserData() {
   stopBusinessWatch();state.businessPeriod='all';state.businessStatus='all';state.businessQuery='';state.businessSearchDraft='';state.businessDraft={amount:'',concept:''};state.businessProfileDraft=null;state.businessProfileOpen=false;state.businessBusy=false;state.businessRefreshBusy=false;state.businessRequests=[];state.businessLoaded=false;state.businessLoadError='';
-  ++avatarGeneration;clearAvatar();state.avatarBusy=false;state.avatarError='';state.avatarSharing=false;state.avatarSharingLoaded=false;state.avatarSharingBusy=false;clearRecipient();state.sendCardId='';
+  ++avatarGeneration;clearAvatar();state.avatarBusy=false;state.avatarError='';state.avatarSharing=false;state.avatarSharingLoaded=false;state.avatarSharingBusy=false;state.publicName='';state.profileNameDraft=null;state.profileNameBusy=false;state.profileError='';state.profileLoading=false;clearRecipient();state.sendCardId='';
   state.account = ''; state.requests = []; state.snapshot = null;state.isVerifying='';
   state.error = ''; state.sendUri = ''; state.activeRequest = null; state.business=null; state.sendConfirmed=null;state.sendError='';
   state.fundingBusy=false;state.fundingMessage='';state.fundingError='';state.requestBusy=false;
@@ -280,7 +294,7 @@ function header() {
       <div class="header-spacer"></div>
       <label class="lang-control" aria-label="Idioma"><span class="lang-icon">${icon('globe',16)}</span><select id="language-select" name="language" aria-label="Idioma">${localeOptions(state.locale)}</select></label>
       ${state.demo ? `<span class="network-pill"><span class="live-dot"></span> Stellar Testnet</span><div class="header-actions"><a class="btn btn-outline btn-small" href="#/">Volver al sitio</a><a class="btn btn-primary btn-small" href="${commercial?workspaceUrl('overview'):'#/explore/wallet'}">${commercial?'Volver a personal':'Abrir billetera'}</a></div>` : state.user ? `<span class="network-pill"><span class="live-dot"></span> Stellar Testnet</span>
-        <div class="user-summary"><a class="user-avatar" href="#/app/overview" aria-label="Foto de perfil">${avatarMarkup()}</a><span class="user-email">${e(state.user.email||'Cuenta')}</span></div>
+        <div class="user-summary"><a class="user-avatar" href="#/app/profile" aria-label="Mi perfil">${avatarMarkup()}</a><a class="user-email profile-header-link" href="#/app/profile">Mi perfil</a></div>
         <div class="header-actions"><a class="btn btn-outline btn-small" href="#/app/overview">${commercial?'Volver a personal':'Mi panel'}</a><button type="button" class="btn btn-ghost btn-small" data-action="signout">Salir ${icon('back',16)}</button></div>` : `<div class="header-actions"><a class="btn btn-outline btn-small" href="#/login">Iniciar sesión</a><a class="btn btn-primary btn-small" href="#/explore/overview">Explorar plataforma ${icon('arrow',16)}</a></div>`}
     </div>
   </header>`;
@@ -289,7 +303,7 @@ function drawer() {
   if (!state.menu) return '';
   const commercial=state.route==='business';
   const items = canUseTools()
-    ? commercial?[['business','Panel comercial','store']]:[['landing','Sitio público','home'],...NAV]
+    ? commercial?[['business','Panel comercial','store']]:[['landing','Sitio público','home'],...NAV,...(state.user&&!state.demo?[['profile','Mi perfil','user']]:[])]
     : [['landing','Inicio','home'],['login','Iniciar sesión','wallet'],['register','Crear cuenta','plus']];
   return `<div class="drawer-shade" data-action="close-menu"></div><aside id="site-menu" class="drawer" role="dialog" aria-modal="true" aria-label="Menú de navegación">
     <div class="drawer-top"><a class="logo-link" href="#/">${logo()}</a><button class="icon-button" type="button" data-action="close-menu" aria-label="Cerrar menú">${icon('close')}</button></div>
@@ -388,14 +402,31 @@ function txRows(limit=6) {
     return `<a class="transaction-row" href="${explorerTx(p.hash)}" target="_blank" rel="noopener noreferrer" title="Ver transaccion en Stellar Expert"><span class="transaction-icon ${isIn?'':'sent'}">${icon(isIn?'arrow':'send',19)}</span><span class="transaction-info"><strong>${isIn?'Pago recibido':'Pago enviado'}</strong><span>${e(shorten(p.other))} &middot; ${e(formatDate(p.timestamp))}</span></span><span class="transaction-amount"><strong class="${isIn?'positive':''}">${isIn?'+':'-'}${e(formatAmount(p.amount))} ${e(p.asset)}</strong><span>Ver en Explorer ${icon('external',11)}</span></span></a>`;
   }).join('')}</div>`;
 }
+function profilePage(){
+  if(!state.user||state.demo)return pageHeader('Cuenta','Mi perfil','Inicia sesión para gestionar tu perfil.');
+  const name=state.profileNameDraft??state.publicName;
+  return `${pageHeader('Cuenta','Mi perfil','Gestiona tus datos personales y la visibilidad de tu identidad.')}
+  <div class="personal-profile-layout">
+    <section class="card panel personal-profile-card">
+      <div class="personal-profile-heading"><div class="user-avatar personal-profile-preview">${avatarMarkup()}</div><div><h2 translate="no">${e(state.publicName||'AYNQORA')}</h2><p class="tiny">Tu identidad en AYNQORA</p></div></div>
+      <form id="profile-name-form">
+        <div class="field"><label for="profile-public-name">Nombre público</label><input id="profile-public-name" name="publicName" maxlength="60" value="${e(name)}" placeholder="Escribe el nombre que quieres mostrar" autocomplete="off" ${!state.avatarSharingLoaded||state.profileLoading||state.profileNameBusy?'disabled':''}/><small>Al guardarlo, los usuarios con sesión iniciada que encuentren tu tarjeta podrán ver este nombre. Déjalo vacío para ocultarlo.</small></div>
+        <button type="submit" class="btn btn-primary btn-small" ${!state.avatarSharingLoaded||state.profileLoading||state.profileNameBusy?'disabled':''}>${state.profileNameBusy?'Guardando...':'Guardar cambios'}</button>
+      </form>
+      ${state.profileLoading?'<p class="tiny" role="status">Consultando...</p>':''}
+      ${state.profileError?`<p class="tiny" role="alert">${e(state.profileError)}</p><button type="button" class="btn btn-outline btn-small" data-action="refresh-profile" ${state.profileLoading||state.profileNameBusy||state.avatarSharingBusy||state.avatarBusy?'disabled':''}>Actualizar datos</button>`:''}
+    </section>
+    <section class="card panel personal-profile-card"><h2>Datos de la cuenta</h2><p class="tiny">Tu correo electrónico no se muestra a los destinatarios de pagos.</p><div class="personal-profile-field"><span>Correo electrónico</span><strong translate="no">${e(state.user.email||'—')}</strong></div><div class="personal-profile-field"><span>AYNQORA ID</span>${state.virtualCard?`<strong translate="no">${e(formatVirtualCardId(state.virtualCard.public_id))}</strong>`:'<a class="text-link" href="#/app/card">Tarjeta virtual</a>'}</div></section>
+    <section class="personal-profile-photo">${avatarControls()}</section>
+  </div>`;
+}
 function overview() {
   const balances = state.snapshot?.balances || [];
   const first=balances.find(b=>b.code==='XLM') || balances[0];
   const shown=first ? `${formatAmount(first.amount)} ${first.code}`:'--';
   const count=state.snapshot?.payments?.length || 0;
-  return `${pageHeader('Tu espacio financiero',`Hola, ${userLabel()}`,'Consulta tus saldos, cobros y movimientos en Stellar Testnet.',`<button class="btn btn-outline btn-small" data-action="refresh" ${state.isLoading||!state.account?'disabled':''}>${state.isLoading?'<span class="loader"></span>':icon('refresh',17)} Actualizar</button>`)}
+  return `${pageHeader('Tu espacio financiero','Resumen','Consulta tus saldos, cobros y movimientos en Stellar Testnet.',`<button class="btn btn-outline btn-small" data-action="refresh" ${state.isLoading||!state.account?'disabled':''}>${state.isLoading?'<span class="loader"></span>':icon('refresh',17)} Actualizar</button>`)}
   ${statusNote()}
-  ${avatarControls()}
   ${state.error ? `<div class="notice error status-banner">${icon('info')} ${e(state.error)}</div>`:''}
   <section class="account-hero">
     <div class="balance-hero"><p>${state.account?'Saldo de la cuenta':'Sin billetera vinculada'}</p><h2>${e(state.isLoading?'Consultando...':shown)}</h2><p style="margin-top:8px;position:relative;z-index:1">${state.account ? `Cuenta: ${e(shorten(state.account,9,7))}`:'Vincula una direcci&oacute;n p&uacute;blica para ver tus datos.'}</p><div class="hero-bottom"><a href="#/app/wallet" class="btn btn-primary btn-small">${icon('wallet',16)} ${state.account?'Administrar billetera':'Vincular billetera'}</a>${state.account?`<button class="btn btn-outline btn-small" data-action="copy" data-copy="${e(state.account)}">${icon('copy',14)} Copiar</button>`:''}</div></div>
@@ -826,7 +857,7 @@ function render() {
   state.route=route();
   if(state.route!=='card')state.cardThemePickerOpen=false;
   if(state.businessAutoId&&(state.route!=='business'||state.activeRequest!==state.businessAutoId||!state.businessRequests.some(r=>r.id===state.businessAutoId&&businessStatus(r)==='pending')))stopBusinessWatch();
-  const views={landing,overview,receive:receivePage,requests,send:sendPage,scan:scanPage,transactions,wallet:walletPage,business:businessPage,card:virtualCardPage,'pay-card':publicCardPaymentPage,'pay-wallet':publicWalletPaymentPage,
+  const views={landing,overview,receive:receivePage,requests,send:sendPage,scan:scanPage,transactions,wallet:walletPage,business:businessPage,card:virtualCardPage,profile:profilePage,'pay-card':publicCardPaymentPage,'pay-wallet':publicWalletPaymentPage,
     login:()=>authPage('login'),register:()=>authPage('register'),forgot:()=>authPage('forgot'),reset:()=>authPage('reset'),
     'auth-loading':authLoading};
   const currentPage=(views[state.route]||landing)();
@@ -1024,6 +1055,7 @@ async function startCamera() {
 }
 document.addEventListener('input',event=>{
   const target=event.target;
+  if(target?.id==='profile-public-name')state.profileNameDraft=target.value;
   if(target?.id==='card-pay-amount')state.cardPayAmount=target.value;
   if(target?.id==='send-card-id'){
     state.sendCardId=target.value;
@@ -1086,6 +1118,7 @@ document.addEventListener('click',async event => {
     finally {state.authBusy=false;render();}
     return;
   }
+  if(action==='refresh-profile'){if(state.route==='profile'&&state.user&&!state.demo&&!state.profileLoading&&!state.profileNameBusy&&!state.avatarBusy&&!state.avatarSharingBusy)await loadAvatar(state.user);return;}
   if(action==='remove-avatar'){if(confirm(i18n('¿Eliminar tu foto de perfil?',state.locale)))await changeAvatar(null,true);return;}
   if (action==='signout') {
     if (!state.user || state.authBusy) return;
@@ -1188,7 +1221,7 @@ document.addEventListener('keydown',event => {
 });
 document.addEventListener('submit',async event => {
   const form=event.target;
-  const privateForms=['address-form','create-form','quick-receive-form','business-charge-form','business-filter-form','send-form','business-form','qr-import-form','mainnet-lookup-form','card-payment-form','wallet-payment-form'];
+  const privateForms=['address-form','create-form','quick-receive-form','business-charge-form','business-filter-form','send-form','business-form','qr-import-form','mainnet-lookup-form','card-payment-form','wallet-payment-form','profile-name-form'];
   const authForms=['login-form','register-form','forgot-form','reset-form'];
   if (![...privateForms,...authForms].includes(form.id)) return;
   event.preventDefault();
@@ -1238,6 +1271,7 @@ document.addEventListener('submit',async event => {
     finally {state.publicLoading=false;render();}
     return;
   }
+  if(form.id==='profile-name-form'){if(state.route==='profile'&&state.user&&!state.demo)await savePublicName(String(data.get('publicName')||''));return;}
   if(form.id==='wallet-payment-form') {
     const address=String(location.hash||'').slice('#/pay-wallet/'.length).split('?')[0];
     if(!isPublicKey(address)){notify('El QR no contiene una cuenta de destino válida.');return;}

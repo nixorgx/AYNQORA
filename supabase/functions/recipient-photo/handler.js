@@ -26,16 +26,19 @@ export function createRecipientPhotoHandler({auth,admin}){
       const {data:card,error:cardError}=await admin.from('ayn_virtual_cards').select('user_id,public_id,wallet_address,network').eq('public_id',id).eq('wallet_address',address).eq('network','testnet').maybeSingle();
       if(cardError)return json(503,{photo:null});
       if(!card||card.public_id!==id||card.wallet_address!==address||card.network!=='testnet'||!OWNER.test(card.user_id))return absent();
-      const {data:pref,error:prefError}=await admin.from('ayn_recipient_photo_preferences').select('share_with_payers').eq('user_id',card.user_id).maybeSingle();
+      const {data:pref,error:prefError}=await admin.from('ayn_recipient_photo_preferences').select('share_with_payers,public_name').eq('user_id',card.user_id).maybeSingle();
       if(prefError)return json(503,{photo:null});
-      if(pref?.share_with_payers!==true)return absent();
+      const name=typeof pref?.public_name==='string'&&Array.from(pref.public_name).length<=60&&!/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u.test(pref.public_name)?pref.public_name.trim():'';
+      const profile=(photo)=>json(200,{card_id:id,wallet_address:address,photo,...(name?{public_name:name}:{})});
+      const noPhoto=()=>name?profile(null):absent();
+      if(pref?.share_with_payers!==true)return noPhoto();
       // Read the single current object. No public bucket, signed URL, owner ID or e-mail is returned.
       const {data:photo,error:photoError}=await admin.storage.from('ayn-profile-photos').download(card.user_id+'/avatar.webp');
-      if(photoError||!photo||photo.size<12||photo.size>LIMIT||photo.type!=='image/webp')return absent();
+      if(photoError||!photo||photo.size<12||photo.size>LIMIT||photo.type!=='image/webp')return noPhoto();
       const bytes=new Uint8Array(await photo.arrayBuffer());
-      if(String.fromCharCode(...bytes.slice(0,4))!=='RIFF'||String.fromCharCode(...bytes.slice(8,12))!=='WEBP')return absent();
+      if(String.fromCharCode(...bytes.slice(0,4))!=='RIFF'||String.fromCharCode(...bytes.slice(8,12))!=='WEBP')return noPhoto();
       let binary='';for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
-      return json(200,{card_id:id,wallet_address:address,photo:btoa(binary)});
+      return profile(btoa(binary));
     }catch{return json(503,{photo:null});}
   };
 }

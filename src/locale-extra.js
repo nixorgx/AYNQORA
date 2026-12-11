@@ -2590,5 +2590,89 @@ export const extraEntries = [
     "Could not save the photo preference.",
     "Não foi possível salvar a preferência de foto.",
     "Impossible d'enregistrer la préférence de photo."
+  ],
+  [
+    "Mi perfil",
+    "My profile",
+    "Meu perfil",
+    "Mon profil"
+  ],
+  [
+    "Gestiona tus datos personales y la visibilidad de tu identidad.",
+    "Manage your personal details and identity visibility.",
+    "Gerencie seus dados pessoais e a visibilidade da sua identidade.",
+    "Gérez vos informations personnelles et la visibilité de votre identité."
+  ],
+  [
+    "Inicia sesión para gestionar tu perfil.",
+    "Sign in to manage your profile.",
+    "Entre para gerenciar seu perfil.",
+    "Connectez-vous pour gérer votre profil."
+  ],
+  [
+    "Tu identidad en AYNQORA",
+    "Your identity on AYNQORA",
+    "Sua identidade na AYNQORA",
+    "Votre identité sur AYNQORA"
+  ],
+  [
+    "Nombre público",
+    "Public name",
+    "Nome público",
+    "Nom public"
+  ],
+  [
+    "Escribe el nombre que quieres mostrar",
+    "Enter the name you want to display",
+    "Digite o nome que deseja mostrar",
+    "Saisissez le nom que vous souhaitez afficher"
+  ],
+  [
+    "Al guardarlo, los usuarios con sesión iniciada que encuentren tu tarjeta podrán ver este nombre. Déjalo vacío para ocultarlo.",
+    "When saved, signed-in users who find your card can see this name. Leave it blank to hide it.",
+    "Ao salvar, usuários conectados que encontrarem seu cartão poderão ver esse nome. Deixe em branco para ocultá-lo.",
+    "Une fois enregistré, les utilisateurs connectés qui trouvent votre carte pourront voir ce nom. Laissez-le vide pour le masquer."
+  ],
+  [
+    "Guardar cambios",
+    "Save changes",
+    "Salvar alterações",
+    "Enregistrer les modifications"
+  ],
+  [
+    "Datos de la cuenta",
+    "Account details",
+    "Dados da conta",
+    "Informations du compte"
+  ],
+  [
+    "Tu correo electrónico no se muestra a los destinatarios de pagos.",
+    "Your email address is not shown to payment recipients.",
+    "Seu e-mail não é exibido aos destinatários de pagamentos.",
+    "Votre adresse e-mail n'est pas affichée aux destinataires de paiements."
+  ],
+  [
+    "Perfil actualizado.",
+    "Profile updated.",
+    "Perfil atualizado.",
+    "Profil mis à jour."
+  ],
+  [
+    "No se pudo cargar el perfil.",
+    "Could not load the profile.",
+    "Não foi possível carregar o perfil.",
+    "Impossible de charger le profil."
+  ],
+  [
+    "No se pudo guardar el perfil.",
+    "Could not save the profile.",
+    "Não foi possível salvar o perfil.",
+    "Impossible d'enregistrer le profil."
+  ],
+  [
+    "El nombre público debe tener hasta 60 caracteres válidos.",
+    "Public name must contain no more than 60 valid characters.",
+    "O nome público deve ter até 60 caracteres válidos.",
+    "Le nom public doit comporter au maximum 60 caractères valides."
   ]
 ];

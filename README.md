@@ -108,3 +108,7 @@ Business is a distinct workspace reached from the bottom of the personal navigat
 ### Recipient photo privacy
 
 Signed-in payers can see the recipient's current photo after resolving an exact AYNQORA card ID (including its QR). Account owners must enable “Mostrar mi foto al recibir pagos” in their profile. The private storage bucket stays non-versioned; the authenticated `recipient-photo` Edge Function checks the exact card and destination, owner consent and a bounded rate counter. It returns only the image, card ID and reviewed public address, not the account UUID or email. Raw Stellar addresses do not identify AYNQORA profiles, and the photo does not prove wallet ownership. A failed or absent photo never blocks a transfer.
+
+### My profile
+
+Authenticated users manage their photo, optional public display name, photo-sharing preference, private sign-in email and card ID at `#/app/profile`. Financial overview no longer contains personal settings or the sign-in email. A nonempty name is shared only after exact card/address lookup by an authenticated payer; clearing it hides it. It is never inferred from email or account metadata. Existing avatar privacy and storage limits remain unchanged.
