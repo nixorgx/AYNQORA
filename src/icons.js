@@ -4,6 +4,7 @@ const paths = {
   home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21v-7h6v7"/>',
   scan:'<path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4M8 8h3v3H8zM14 8h3v3h-3zM8 14h3v3H8zM14 14h3v3h-3z"/>',
   store:'<path d="M3 9h18l-2-5H5L3 9zM5 9v12h14V9M9 21v-8h6v8"/>',
+  card:'<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/>',
   wallet:'<rect x="3" y="5" width="18" height="15" rx="3"/><path d="M16 12h5M3 9h18"/>',
   request:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/>',
   send:'<path d="m21 3-8 18-3.5-7.5L2 10zM9.5 13.5 21 3"/>',

@@ -9,6 +9,8 @@ import { createGuestStore } from './demo-store.js';
 import { connectTestnetWalletWithSelector, sendTestnetPayment, enableUsdcTrustline, signServerBuiltTransaction } from './wallet.js';
 import { createEscrowController } from './escrow-controller.js';
 import { takeReturnHash } from './escrow.js';
+import { createVirtualCardService, isVirtualCardId, formatVirtualCardId, virtualCardPayUrl, parseVirtualCardQr } from './virtual-card.js';
+import { CARD_THEMES, isCardTheme, normalizeCardTheme, cardThemeInfo } from './card-themes.js';
 import { requestTestnetFunding, waitForTestnetAccount } from './funding.js';
 import { proveWalletOwnership, signMessageProblem } from './ownership.js';
 import { getActiveWalletApi, setActiveWalletApi } from './wallet-kit.js';
@@ -23,6 +25,7 @@ import { onboardingScope, loadOnboarding, saveOnboarding, deriveOnboarding, plan
 import { onboardingPanel, onboardingReopenButton } from './onboarding-view.js';
 import { applyKey, clampDecimals, keyFromEvent, normalizeAmount, posDecimals } from './pos.js';
 import { posEntry, posWaiting, posPaid } from './pos-view.js';
+import { walletPaymentUrl, parseWalletPaymentQr, receiveQrPayload, safeQrFilename } from './qr-flow.js';
 import {
   isPublicKey, isTransactionHash, cleanAmount, formatAmount, formatDate,
   shorten, escapeHtml as e, makePaymentUri, uniqueRequestId,
@@ -33,6 +36,7 @@ const app = document.querySelector('#app');
 const toastNode = document.querySelector('#toast');
 const auth = createAuthService(window.AYNQORA_CONFIG || {}, window.supabase);
 const database = createDataService(auth);
+const cards = createVirtualCardService(auth);
 const guestStore = createGuestStore();
 const pricing = createPricing({contract:window.AYNQORA_CONFIG?.reflectorContract,usdToBob:window.AYNQORA_CONFIG?.usdToBobRate});
 const activeStore = () => state.demo ? guestStore : database;
@@ -43,12 +47,14 @@ const workspaceUrl = (page='overview') => `#/${getWorkspacePath()}/${page}`;
 const NAV = [
   ['overview','Resumen','home'],
   ['charge','Cobrar','keypad'],
+  ['receive','Recibir QR','request'],
   ['requests','Solicitudes de cobro','request'],
   ['send','Enviar pago','send'],
-  ['scan','Escanear QR','scan'],
+  ['scan','Pagar con QR','scan'],
   ['transactions','Movimientos','activity'],
   ['wallet','Billetera','wallet'],
   ['business','Comercio','store'],
+  ['card','Tarjeta virtual','card'],
 ];
 function freshPayState() {
   return {id:'',phase:'loading',request:null,detected:null,busy:false,error:'',watchError:false};
@@ -68,10 +74,13 @@ const state = {
   paymentReceived:null,
   payId:'', pay:freshPayState(), escrowId:'',
   pos:freshPos(), onboarding:freshOnboarding(),
+  virtualCard:null,cardLoading:false,cardIssueBusy:false,cardError:'',cardTheme:'original',cardThemeBusy:false,
+  cardResolveId:'',cardResolveBusy:false,cardResolveError:'',resolvedCard:null,
+  requestBusy:false,
 };
 const WATCH_ROUTES=['overview','requests','charge'];
 // Values typed in these forms survive any re-render (polling, account refresh, watcher) until the form is submitted.
-const drafts=createDraftStore(['create-form','send-form','business-form','address-form','mainnet-lookup-form','qr-import-form']);
+const drafts=createDraftStore(['create-form','quick-receive-form','send-form','business-form','address-form','mainnet-lookup-form','qr-import-form']);
 let toastTimer;
 let lastFocused = null;
 
@@ -81,13 +90,86 @@ function notify(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastNode.classList.remove('show'), 3600);
 }
+async function loadVirtualCard(user) {
+  try {
+    const card = await cards.getCard(user.id);
+    if(state.user?.id===user.id && !state.demo) {state.virtualCard=card;state.cardTheme=normalizeCardTheme(card?.theme);state.cardError='';}
+  } catch(err) {
+    if(state.user?.id===user.id && !state.demo) state.cardError=err?.message||'No se pudo cargar tu tarjeta.';
+  } finally {
+    if(state.user?.id===user.id && !state.demo) {state.cardLoading=false;render();}
+  }
+}
+async function issueVirtualCard() {
+  if(!state.user || state.demo || state.cardLoading || state.cardIssueBusy || state.virtualCard || !isPublicKey(state.account))return;
+  const userId=state.user.id,address=state.account,theme=normalizeCardTheme(state.cardTheme);
+  if(!confirm('La tarjeta será única para esta cuenta y quedará vinculada permanentemente a la dirección Stellar seleccionada. ¿Quieres emitirla?'))return;
+  state.cardIssueBusy=true;state.cardError='';render();
+  try {
+    const card=await cards.issueCard(userId,address,theme);
+    if(state.user?.id===userId && !state.demo) {
+      state.virtualCard=card;state.cardTheme=normalizeCardTheme(card.theme);
+      notify('Tu tarjeta virtual está lista. Puedes compartir su identificador público.');
+    }
+  }catch(err){
+    if(state.user?.id===userId && !state.demo)state.cardError=err?.message||'No se pudo emitir la tarjeta.';
+  }finally {state.cardIssueBusy=false;render();}
+}
+async function selectCardTheme(theme) {
+  if(!isCardTheme(theme)||state.cardThemeBusy||state.cardLoading)return;
+  if(state.cardTheme===theme)return;
+  const previous=state.cardTheme;
+  const userId=state.user?.id;
+  const originalCard=state.virtualCard;
+  state.cardTheme=theme;state.cardError='';
+  if(!originalCard||state.demo||!userId){render();return;}
+  state.cardThemeBusy=true;render();
+  try{
+    const updated=await cards.updateCardTheme(userId,theme);
+    if(state.user?.id!==userId||state.virtualCard?.public_id!==originalCard.public_id)return;
+    if(updated.public_id!==originalCard.public_id||updated.wallet_address!==originalCard.wallet_address){
+      throw new Error('No se pudo verificar la identidad de la tarjeta.');
+    }
+    state.virtualCard=updated;
+    notify('Diseño guardado. Tu AYNQORA ID sigue siendo el mismo.');
+  }catch(err){
+    if(state.user?.id===userId&&state.virtualCard?.public_id===originalCard.public_id){
+      state.cardTheme=previous;
+      state.cardError=err?.message||'No se pudo guardar tu diseño.';
+    }
+  }finally{state.cardThemeBusy=false;render();}
+}
+async function loadPublicCardLink() {
+  const hash=String(location.hash||'');
+  if(!hash.startsWith('#/pay/')) return;
+  const id=hash.slice(6).split('?')[0].toUpperCase();
+  if(!isVirtualCardId(id))return; // a UUID here is a stored payment request, handled by the pay page
+  state.cardResolveId=id;state.cardResolveBusy=false;state.cardResolveError='';state.resolvedCard=null;
+  if(!isVirtualCardId(id)) {
+    state.cardResolveError='Este número AYNQORA no es válido.';
+    render();return;
+  }
+  state.cardResolveBusy=true;render();
+  try {
+    const result=await cards.resolveCard(id);
+    if(state.cardResolveId===id && String(location.hash||'').startsWith('#/pay/')) {
+      state.resolvedCard=result;
+      if(!result)state.cardResolveError='No existe una tarjeta con ese identificador.';
+    }
+  }catch(err){
+    if(state.cardResolveId===id)state.cardResolveError=err?.message||'No se pudo consultar la tarjeta.';
+  }finally {
+    if(state.cardResolveId===id) {state.cardResolveBusy=false;render();}
+  }
+}
 // Each load (private or guest) takes a ticket; a result is applied only while its ticket is still the latest.
 let dataLoadSeq=0;
 async function loadUserData() {
   const currentUser=state.user;
   if (!currentUser||state.demo) return;
   const seq=++dataLoadSeq;
-  state.dataLoading=true;render();
+  state.dataLoading=true;state.cardLoading=true;state.cardError='';render();
+  void loadVirtualCard(currentUser);
   try {
     const [wallet, requests, business] = await Promise.all([
       database.getWalletStatus(currentUser.id),database.getRequests(currentUser.id),database.getBusiness(currentUser.id),
@@ -111,7 +193,8 @@ function forgetUserData() {
   state.paymentReceived = null;
   state.account = ''; state.requests = []; state.snapshot = null;
   state.error = ''; state.sendUri = ''; state.activeRequest = null; state.business=null; state.sendConfirmed=null; state.trustlineMessage=''; state.trustlineError='';
-  state.fundingBusy=false;state.fundingMessage='';state.fundingError='';
+  state.fundingBusy=false;state.fundingMessage='';state.fundingError='';state.requestBusy=false;
+  state.virtualCard=null;state.cardLoading=false;state.cardIssueBusy=false;state.cardError='';state.cardTheme='original';state.cardThemeBusy=false;
   state.pos=freshPos();state.onboarding=freshOnboarding();
   drafts.clear();
   resetOwnership();
@@ -210,7 +293,7 @@ function landing() {
     <section class="section" id="funciones"><div class="container">
       <div class="section-heading"><span class="kicker">Qué puedes hacer</span><h2>Todo lo importante, en un solo lugar.</h2><p>Herramientas pensadas para simplificar cobros y transferencias sin complicar la experiencia.</p></div>
       <div class="feature-grid">
-        <article class="card feature"><div class="feature-icon">${icon('request',26)}</div><h3>Solicita pagos</h3><p>Crea solicitudes de cobro con un importe, un concepto y un enlace o código QR compatible con Stellar.</p><a class="text-link" href="${state.user?'#/app/requests':'#/explore/requests'}">${state.user?'Ir a cobros':'Solicitar un pago'} ${icon('arrow',16)}</a></article>
+        <article class="card feature"><div class="feature-icon">${icon('request',26)}</div><h3>Solicita pagos</h3><p>Crea solicitudes de cobro con un importe, un concepto y un enlace o código QR compatible con Stellar.</p><a class="text-link" href="${state.user?'#/app/receive':'#/explore/receive'}">${state.user?'Ir a cobros':'Solicitar un pago'} ${icon('arrow',16)}</a></article>
         <article class="card feature"><div class="feature-icon">${icon('send',26)}</div><h3>Envía con control</h3><p>Prepara una transferencia y revisa sus detalles en una billetera compatible antes de autorizarla.</p><a class="text-link" href="${state.user?'#/app/send':'#/explore/send'}">${state.user?'Ir a envíos':'Conocer el producto'} ${icon('arrow',16)}</a></article>
         <article class="card feature"><div class="feature-icon">${icon('activity',26)}</div><h3>Verifica transacciones</h3><p>Consulta actividad y saldos publicados en Stellar Testnet; revisa operaciones confirmadas mediante su identificador.</p><a class="text-link" href="${state.user?'#/app/transactions':'#/explore/transactions'}">${state.user?'Ver movimientos':'Explorar AYNQORA'} ${icon('arrow',16)}</a></article>
       </div>
@@ -218,9 +301,9 @@ function landing() {
     <section class="section how-section" id="como-funciona"><div class="container">
       <div class="section-heading"><span class="kicker">Cómo funciona</span><h2>De la solicitud al comprobante.</h2><p>Un proceso directo para personas y negocios que quieren comprender cada operación.</p></div>
       <div class="how-grid">
-        <div class="how-step"><span class="how-num">01</span><div class="feature-icon">${icon('wallet',24)}</div><h3>Conecta tu billetera</h3><p>Vincula tu dirección pública para consultar saldos y preparar cobros con Stellar.</p></div>
-        <div class="how-step"><span class="how-num">02</span><div class="feature-icon">${icon('request',24)}</div><h3>Crea o prepara un pago</h3><p>Genera una solicitud o abre una operación para que tu billetera la autorice.</p></div>
-        <div class="how-step"><span class="how-num">03</span><div class="feature-icon">${icon('check',24)}</div><h3>Confirma en la red</h3><p>Verifica la transacción en Stellar y consulta sus datos comprobables.</p></div>
+        <div class="how-step"><div class="feature-icon">${icon('wallet',24)}</div><h3>Conecta tu billetera</h3><p>Vincula tu dirección pública para consultar saldos y preparar cobros con Stellar.</p></div>
+        <div class="how-step"><div class="feature-icon">${icon('request',24)}</div><h3>Crea o prepara un pago</h3><p>Genera una solicitud o abre una operación para que tu billetera la autorice.</p></div>
+        <div class="how-step"><div class="feature-icon">${icon('check',24)}</div><h3>Confirma en la red</h3><p>Verifica la transacción en Stellar y consulta sus datos comprobables.</p></div>
       </div>
     </div></section>
     <section class="section why-section"><div class="container"><div class="band"><div class="band-text"><span class="kicker">Transparencia desde el inicio</span><h2>Construida para una red abierta.</h2><p>AYNQORA conecta solicitudes, QR y movimientos con Stellar. Las transferencias habilitadas operan en Testnet, con activos sin valor monetario.</p></div><a class="btn btn-primary" href="${state.user?'#/app/overview':'#/explore/overview'}">${state.user?'Abrir panel':'Abrir AYNQORA'} ${icon('arrow',18)}</a></div></div></section>
@@ -318,7 +401,7 @@ function overview() {
   ${state.error ? `<div class="notice error status-banner">${icon('info')} ${e(state.error)}</div>`:''}
   <section class="account-hero">
     <div class="balance-hero"><p>${state.account?'Saldo de la cuenta':'Sin billetera vinculada'}</p><h2>${e(state.isLoading?'Consultando...':shown)}</h2><p style="margin-top:8px;position:relative;z-index:1">${state.account ? `${i18n('Cuenta:',state.locale)} ${e(shorten(state.account,9,7))}`:'Vincula una direcci&oacute;n p&uacute;blica para ver tus datos.'}</p><div class="hero-bottom"><a href="#/app/wallet" class="btn btn-primary btn-small">${icon('wallet',16)} ${state.account?'Administrar billetera':'Vincular billetera'}</a>${state.account?`<button class="btn btn-outline btn-small" data-action="copy" data-copy="${e(state.account)}">${icon('copy',14)} Copiar</button>`:''}</div></div>
-    <div class="actions-stack"><a href="#/app/charge" class="action-tile teal"><div class="action-copy"><span class="square">${icon('request',27)}</span><div><h3>Cobrar</h3><p>Crear solicitud de pago</p></div></div>${icon('arrow',21)}</a><a href="#/app/send" class="action-tile"><div class="action-copy"><span class="square">${icon('send',25)}</span><div><h3>Enviar</h3><p>Transferir con firma de tu billetera</p></div></div>${icon('arrow',20)}</a></div>
+    <div class="actions-stack"><a href="#/app/charge" class="action-tile teal"><div class="action-copy"><span class="square">${icon('request',27)}</span><div><h3>Cobrar</h3><p>Crear solicitud de pago</p></div></div>${icon('arrow',21)}</a><a href="#/app/receive" class="action-tile teal"><div class="action-copy"><span class="square">${icon('request',27)}</span><div><h3>Recibir QR</h3><p>Tu QR permanente para cobrar</p></div></div>${icon('arrow',21)}</a><a href="#/app/send" class="action-tile"><div class="action-copy"><span class="square">${icon('send',25)}</span><div><h3>Enviar</h3><p>Transferir con firma de tu billetera</p></div></div>${icon('arrow',20)}</a><a href="#/app/scan" class="action-tile"><div class="action-copy"><span class="square">${icon('send',25)}</span><div><h3>Pagar con QR</h3><p>Escanear o abrir un pago</p></div></div>${icon('arrow',20)}</a><a href="#/app/card" class="action-tile"><div class="action-copy"><span class="square">${icon('card',25)}</span><div><h3>Tarjeta virtual</h3><p>Tu identificador único para recibir pagos</p></div></div>${icon('arrow',20)}</a></div>
   </section>
   <div class="summary-grid">
     <article class="card metric"><span class="metric-icon">${icon('wallet',24)}</span><div><p>Activos en cuenta</p><strong>${state.snapshot ? balances.length : '--'}</strong></div></article>
@@ -386,6 +469,7 @@ function sendPage() {
   ${statusNote()}
   <div class="card form-panel narrow"><div class="card-head"><h3>Datos de la transferencia</h3><span class="tag gold">Stellar Testnet</span></div>
     <p class="tiny" style="margin-bottom:18px">Billetera remitente: ${state.account?e(shorten(state.account,14,12)):'no vinculada'}. Solo se permiten cuentas de destino activas en Testnet.</p>
+    <div class="field ayn-card-lookup"><label for="send-card-id">Número de tarjeta AYNQORA (opcional)</label><div class="ayn-card-lookup-row"><input id="send-card-id" placeholder="AYN-..." maxlength="24" autocomplete="off" spellcheck="false" /><button type="button" class="btn btn-outline" data-action="resolve-send-card">Buscar destinatario</button></div><small>También puedes pagar utilizando el identificador público de otra persona, sin solicitar su código secreto.</small></div>
     <form id="send-form">
       <div class="field"><label for="send-dest">Destinatario (G...)</label><input id="send-dest" name="destination" value="${e(state.sendDestination||'')}" placeholder="G..." maxlength="56" required autocomplete="off" /></div>
       <div class="form-grid"><div class="field"><label for="send-amount">Monto</label><input id="send-amount" name="amount" value="${e(state.sendAmount||'')}" inputmode="decimal" placeholder="1.00" required /></div><div class="field"><label for="send-asset">Activo</label><select id="send-asset" name="asset">${sendAssetOptions()}</select></div></div>
@@ -405,15 +489,36 @@ function sendPage() {
   </div>`;
 }
 function scanPage() {
-  return `${pageHeader('Códigos QR','Escanear un pago','Importa una imagen, usa la cámara o pega una solicitud SEP-7; revisa los datos antes de enviarla.')}
-  ${statusNote()}<div class="card form-panel narrow">
-  <div class="card-head"><h3>Leer solicitud Stellar</h3><span class="tag">Solo Testnet</span></div>
-  <p class="tiny" style="margin-bottom:20px">La cámara se activa únicamente al pulsar el botón; no se envían imágenes a ningún servidor.</p>
-  <div class="form-buttons" style="margin:0 0 20px"><button class="btn btn-outline" data-action="start-camera">${icon('scan',18)} Activar cámara</button><button class="btn btn-soft" data-action="stop-camera">Detener cámara</button></div>
-  <video id="qr-video" autoplay muted playsinline style="display:${state.scanning?'block':'none'};width:min(100%,440px);border-radius:16px;margin-bottom:20px"></video>
-  <form id="qr-import-form" class="auth-form"><div class="field"><label for="qr-file">Importar imagen QR</label><input type="file" name="image" id="qr-file" accept="image/png,image/jpeg,image/webp" /></div>
-  <div class="field"><label for="qr-text">O pegar el enlace SEP-7</label><textarea name="uri" id="qr-text" rows="3" placeholder="web+stellar:pay?..." maxlength="2048"></textarea></div>
-  <button class="btn btn-primary" type="submit">${icon('scan',18)} Revisar solicitud</button></form>
+  return `${pageHeader('Pagos','Pagar con QR','Escanea una tarjeta AYNQORA o un QR Stellar SEP-7. Revisarás los datos antes de autorizar cualquier envío.')}
+  ${statusNote()}
+  <div class="qr-pay-layout">
+    <section class="card panel qr-scan-panel">
+      <div class="qr-scan-icon">${icon('scan',31)}</div>
+      <span class="kicker">Escaneo rápido</span><h2>Apunta la cámara al código</h2>
+      <p class="tiny">La lectura comienza después de aceptar el permiso de cámara. No enviamos imágenes a un servidor.</p>
+      <div class="qr-scan-controls">
+        <button type="button" class="btn btn-primary" data-action="start-camera" ${state.scanning?'disabled':''}>${icon('scan',18)} ${state.scanning?'Escaneando...':'Activar cámara'}</button>
+        <button type="button" class="btn btn-outline" data-action="stop-camera" ${!state.scanning?'disabled':''}>Detener</button>
+      </div>
+      <video id="qr-video" autoplay muted playsinline style="display:${state.scanning?'block':'none'};width:100%;max-width:470px;border-radius:16px;margin-top:15px"></video>
+      <p class="tiny">AYNQORA reconoce identificadores de tarjeta, enlaces de billetera y solicitudes SEP-7 de Testnet.</p>
+    </section>
+    <section class="card panel qr-input-panel">
+      <span class="kicker">Otras formas de pagar</span><h2>Importar o pegar</h2>
+      <form id="qr-import-form" class="qr-import-simple">
+        <div class="field">
+          <label for="qr-file">Seleccionar una imagen QR</label>
+          <input type="file" name="image" id="qr-file" accept="image/png,image/jpeg,image/webp"/>
+          <small>La imagen se lee directamente en tu dispositivo. Al seleccionarla se procesa automáticamente.</small>
+        </div>
+        <div class="field">
+          <label for="qr-text">Enlace o número AYNQORA</label>
+          <textarea name="uri" id="qr-text" rows="2" placeholder="AYN-... o web+stellar:pay?..." maxlength="2048" autocomplete="off"></textarea>
+        </div>
+        <button class="btn btn-outline" type="submit">${icon('search',17)} Buscar destinatario</button>
+      </form>
+      <p class="tiny">Verifica el destino, el importe y la red. La firma en Varial sigue siendo obligatoria para enviar XLM.</p>
+    </section>
   </div>`;
 }
 function transactions() {
@@ -475,6 +580,150 @@ function usdcPanel() {
     ${state.trustlineError?`<p class="funding-feedback funding-error" role="alert">${icon('info',17)} ${e(i18n(state.trustlineError,state.locale))}</p>`:''}
   </section>`;
 }
+function receivePage() {
+  const card=state.demo?null:state.virtualCard;
+  const destination=card?.wallet_address||state.account;
+  const loading=!state.demo&&state.cardLoading;
+  const qr=loading?null:receiveQrPayload({cardId:card?.public_id||'',address:state.account,origin:location.origin});
+  return `${pageHeader('Cobros','Recibir con QR','Comparte tu QR permanente o crea un cobro con un monto y una referencia verificable.')}
+    ${statusNote()}
+    <div class="qr-flow-layout">
+      <section class="card panel qr-primary">
+        <div class="qr-flow-top"><div><span class="kicker">Tu QR de recepción</span><h2>Listo para compartir</h2></div><span class="tag">Stellar Testnet</span></div>
+        ${loading?'<div class="notice"><span class="loader"></span> Preparando tu QR...</div>':qr?`
+          <div class="qr-display"><div id="receive-qr" class="qr-canvas" role="img" aria-label="Código QR de recepción"></div></div>
+          <div class="qr-flow-identity"><span>${qr.kind==='card'?'Tu AYNQORA ID':'Tu dirección Stellar'}</span><code>${e(qr.label)}</code></div>
+          <div class="qr-flow-actions">
+            <button type="button" class="btn btn-primary" data-action="share-qr" data-payload="${e(qr.payload)}">${icon('send',17)} Compartir</button>
+            <button type="button" class="btn btn-outline" data-action="download-qr" data-qr-target="receive-qr" data-qr-name="receive">${icon('external',16)} Descargar QR</button>
+            <button type="button" class="btn btn-soft" data-action="copy" data-copy="${e(qr.payload)}">${icon('copy',16)} Copiar enlace</button>
+          </div>
+          <p class="tiny qr-help">Este QR permanece disponible. La persona que lo abra podrá introducir el monto y revisar el destinatario antes de pagar.</p>
+        `:`
+          <div class="qr-empty"><div class="qr-empty-icon">${icon('scan',33)}</div><strong>Tu QR aparecerá aquí</strong><p>Vincula una billetera para generar automáticamente tu QR de recepción.</p><a class="btn btn-primary" href="${workspaceUrl('wallet')}">${icon('wallet',17)} Vincular billetera</a></div>
+        `}
+      </section>
+      <section class="card panel qr-create-panel">
+        <span class="kicker">Cobro con importe</span><h2>Crear QR de cobro</h2>
+        <p class="tiny">Indica un importe y crearemos una solicitud SEP-7 con una referencia única para comprobar el pago.</p>
+        <form id="quick-receive-form" class="qr-quick-form">
+          <div class="field"><label for="quick-receive-amount">Monto en XLM de Testnet</label><input id="quick-receive-amount" name="amount" type="text" inputmode="decimal" maxlength="20" placeholder="Ej. 12.50" autocomplete="off" required ${!destination||state.requestBusy?'disabled':''}/></div>
+          <div class="field"><label for="quick-receive-concept">Concepto (opcional)</label><input id="quick-receive-concept" name="concept" type="text" maxlength="90" placeholder="Ej. Compra" autocomplete="off" ${!destination||state.requestBusy?'disabled':''}/></div>
+          <button class="btn btn-primary" type="submit" ${!destination||state.requestBusy||needsVerifiedWallet()?'disabled':''}>${state.requestBusy?'<span class="loader"></span>':icon('request',18)} ${state.requestBusy?'Creando solicitud...':'Generar QR de cobro'}</button>
+        </form>
+        <div class="qr-create-footer"><a class="text-link" href="${workspaceUrl('requests')}">Ver mis solicitudes ${icon('arrow',16)}</a><p class="tiny">Ningún cobro se marca como pagado hasta confirmar la transacción en Stellar.</p></div>
+      </section>
+    </div>`;
+}
+function publicWalletPaymentPage() {
+  const address=String(location.hash||'').slice('#/pay-wallet/'.length).split('?')[0];
+  const valid=isPublicKey(address);
+  return `${pageHeader('Pagar con AYNQORA','Pago por QR','Revisa la cuenta receptora y prepara una transferencia con tu billetera Stellar.')}
+    <div class="card panel ayn-pay-panel">
+      <span class="tag">Stellar Testnet</span>
+      <h2>Enviar XLM</h2>
+      ${!valid?`<div class="notice error" role="alert">${icon('info',18)} La dirección del QR no es válida.</div>`
+      :`
+        <div class="ayn-card-linked"><span>Dirección Stellar que recibirá el pago</span><code>${e(address)}</code></div>
+        <form id="wallet-payment-form"><div class="field"><label for="wallet-pay-amount">Monto en XLM de Testnet</label><input id="wallet-pay-amount" name="amount" type="text" inputmode="decimal" maxlength="20" placeholder="Ej. 5.00" required autocomplete="off" /></div>
+          <button class="btn btn-primary" type="submit">${icon('send',18)} Revisar transferencia</button>
+        </form>
+        <p class="tiny">Comprueba la dirección antes de firmar. Esta operación es de prueba y requiere aprobación de la billetera remitente.</p>
+      `}
+    </div>`;
+}
+function drawReceiveQr() {
+  if(state.route!=='receive')return;
+  const element=document.querySelector('#receive-qr');
+  if(!element)return;
+  const qr=receiveQrPayload({cardId:state.demo?'':state.virtualCard?.public_id||'',address:state.account,origin:location.origin});
+  if(!qr)return;
+  if(typeof window.QRCode!=='function') {element.textContent='QR temporalmente no disponible. Usa Copiar enlace.';return;}
+  try {
+    element.replaceChildren();
+    new window.QRCode(element,{text:qr.payload,width:220,height:220,colorDark:'#102d43',colorLight:'#ffffff',correctLevel:window.QRCode.CorrectLevel?.M});
+  }catch {element.textContent='QR temporalmente no disponible. Usa Copiar enlace.';}
+}
+
+
+function cardThemePicker() {
+  const current=normalizeCardTheme(state.cardTheme);
+  const saved=Boolean(state.virtualCard);
+  return `<section class="card panel ayn-theme-section" aria-label="Selector de diseños de tarjeta virtual">
+    <div class="ayn-theme-top"><div><span class="kicker">Personaliza tu tarjeta</span><h3>Elige tu diseño</h3><p class="tiny">Seis estilos, una misma identidad. Cambiar la apariencia no modifica tu número AYNQORA, tu dirección Stellar ni tu QR.</p></div><span class="tag">${state.cardThemeBusy?'Guardando...':saved?'Diseño vinculado a tu cuenta':'Vista previa'}</span></div>
+    <div class="ayn-theme-gallery" role="group" aria-label="Diseños disponibles">
+      ${CARD_THEMES.map(theme=>`<button type="button" class="ayn-theme-option ${theme.id===current?'selected':''}" data-action="choose-card-theme" data-theme="${theme.id}" aria-pressed="${theme.id===current}" aria-label="${e(theme.name)}. ${e(theme.description)}" ${state.cardThemeBusy||state.cardLoading?'disabled':''}>
+        <span class="ayn-card-visual ayn-card-thumbnail theme-${theme.id}" aria-hidden="true">
+          <span class="ayn-theme-thumb-top"><span class="ayn-theme-thumb-brand"><img src="./assets/aynqora-original-mark.png" width="22" height="22" alt="" /> AYNQORA</span><span class="ayn-theme-thumb-network">TESTNET</span></span>
+          <span class="ayn-theme-thumb-curve" aria-hidden="true"></span>
+          <span class="ayn-theme-thumb-bottom">VIRTUAL CARD <span>AYNQORA ID</span></span>
+        </span>
+        <span class="ayn-theme-info"><strong>${e(theme.name)}</strong><span>${e(theme.description)}</span></span>
+        <span class="ayn-theme-check" aria-hidden="true">${icon('check',15)}</span>
+      </button>`).join('')}
+    </div>
+    <p class="tiny ayn-theme-note">${state.demo?'Explora los diseños. Inicia sesión para guardar tu elección.':saved?'Tu diseño elegido se guarda en Supabase y se mostrará al volver a entrar.':'El diseño seleccionado se guardará al obtener tu tarjeta virtual.'}</p>
+  </section>`;
+}
+function virtualCardPage() {
+  const card=state.virtualCard;
+  const shareUrl=card?virtualCardPayUrl(card.public_id,location.origin):'';
+  return `${pageHeader('AYNQORA ID','Tarjeta virtual','Tu identidad pública para recibir pagos sin compartir una dirección Stellar extensa.')}
+    ${statusNote()}
+    <section class="ayn-card-grid">
+      <div class="card panel ayn-card-panel">
+        <span class="eyebrow">UNA TARJETA POR USUARIO</span>
+        <h2>${card?'Tu tarjeta está lista':'Una identidad. Una sola tarjeta.'}</h2>
+        <p class="tiny">Tu AYNQORA ID identifica una dirección pública Stellar Testnet. Puedes compartirlo o recibir pagos por su QR. Nunca contiene claves secretas ni sirve para retirar fondos sin la firma de la billetera.</p>
+        ${state.demo?`<div class="notice">${icon('info',18)} Inicia sesión para obtener una tarjeta virtual permanente.</div><a class="btn btn-primary" href="#/login">Iniciar sesión</a>`
+          :state.cardLoading?`<div class="notice"><span class="loader"></span> Consultando la tarjeta de tu cuenta...</div>`
+          :card?`<div class="notice">${icon('check',18)} Esta tarjeta ya fue emitida. El identificador es permanente y el botón de emisión no vuelve a estar disponible.</div>
+              <div class="ayn-card-actions"><a class="btn btn-primary" href="${workspaceUrl('receive')}">${icon('request',17)} Recibir pago</a><button class="btn btn-outline" data-action="copy" data-copy="${e(card.public_id)}">${icon('copy',17)} Copiar ID</button><button class="btn btn-outline" data-action="share-qr" data-payload="${e(shareUrl)}">${icon('send',17)} Compartir</button><button class="btn btn-outline" data-action="download-qr" data-qr-target="ayn-virtual-card-qr" data-qr-name="card">${icon('external',17)} Descargar QR</button></div>
+              <div class="ayn-card-linked"><span>Destino de los pagos</span><code>${e(card.wallet_address)}</code></div>
+              <p class="tiny">La dirección se fijó al emitir la tarjeta. Si cambias de billetera en el panel, esta tarjeta seguirá recibiendo en su dirección original.</p>`
+          :!state.account?`<div class="notice warning">${icon('info',18)} Antes de emitirla debes vincular tu dirección pública Stellar Testnet.</div><a href="#/app/wallet" class="btn btn-primary">Vincular billetera</a>`
+          :`<div class="notice warning">${icon('info',18)} Emite la tarjeta solo para una dirección que controles. Vincularla no demuestra por sí solo su propiedad. El número y el destino quedarán fijos tras la emisión.</div>
+             <div class="ayn-card-linked"><span>Dirección que quedará asociada</span><code>${e(state.account)}</code></div>
+             <button class="btn btn-primary ayn-issue-button" type="button" data-action="issue-virtual-card" ${state.cardIssueBusy?'disabled':''}>${state.cardIssueBusy?'<span class="loader"></span>':icon('card',19)} ${state.cardIssueBusy?'Emitiendo tarjeta...':'OBTENER TARJETA VIRTUAL'}</button>`}
+        ${state.cardError?`<div class="notice error" role="alert">${icon('info',18)} ${e(state.cardError)}</div>`:''}
+        <p class="tiny ayn-card-disclaimer">AYNQORA Card no es una tarjeta bancaria. Los pagos de esta versión son únicamente de Stellar Testnet, sin valor monetario. El código secreto adicional todavía no está habilitado; los pagos requieren firma en Varial.</p>
+      </div>
+      <div class="ayn-card-display">
+        <div class="ayn-card-visual theme-${normalizeCardTheme(state.cardTheme)} ${card?'issued':'not-issued'}">
+          <div class="ayn-card-visual-head"><span class="ayn-card-wordmark"><img class="ayn-card-brand-mark" src="./assets/aynqora-original-mark.png" width="42" height="40" alt="" /> AYNQORA</span><span class="ayn-card-network">TESTNET</span></div>
+          <div class="ayn-card-visual-mid"><span>IDENTIFICADOR DE PAGO</span><strong>${card?e(formatVirtualCardId(card.public_id)):'AYN  ••••  ••••  ••••  ••••  ••••'}</strong></div>
+          <div class="ayn-card-visual-bottom"><div><span>TITULAR</span><strong>${e(state.user?.email?state.user.email.split('@')[0].slice(0,22):'AYNQORA')}</strong></div><div><span>RED</span><strong>Stellar Testnet</strong></div></div>
+          <div class="ayn-card-visual-decoration" aria-hidden="true"></div>
+        </div>
+        ${card?`<div class="card panel ayn-qr-panel"><div class="ayn-qr-frame" id="ayn-virtual-card-qr" aria-label="Código QR de la tarjeta virtual"></div><div><strong>Comparte tu tarjeta</strong><p class="tiny">Este QR abre el pago por AYNQORA ID. El destinatario no necesita compartir ningún código secreto.</p><a class="text-link" href="${e(shareUrl)}">Ver enlace de cobro ${icon('arrow',16)}</a></div></div>`:`<p class="tiny ayn-card-hint">La tarjeta aparecerá aquí después de emitirla y seguirá disponible al iniciar sesión de nuevo.</p>`}
+      </div>
+    </section>
+    ${cardThemePicker()}`;
+}
+function publicCardPaymentPage() {
+  const id=String(location.hash||'').slice(6).split('?')[0].toUpperCase();
+  const card=state.cardResolveId===id?state.resolvedCard:null;
+  return `${pageHeader('Pagar con AYNQORA','Tarjeta virtual','Introduce un monto y autoriza el pago desde tu billetera Stellar Testnet.')}
+    <div class="card panel ayn-pay-panel">
+      <span class="tag">Stellar Testnet</span><h2>${e(formatVirtualCardId(id)||'Identificador AYNQORA')}</h2>
+      ${state.cardResolveBusy?'<div class="notice"><span class="loader"></span> Consultando el destinatario...</div>':''}
+      ${state.cardResolveError?`<div class="notice error" role="alert">${icon('info',18)} ${e(state.cardResolveError)}</div>`:''}
+      ${card?`<div class="ayn-card-linked"><span>Dirección Stellar que recibirá el pago</span><code>${e(card.wallet_address)}</code></div>
+        <form id="card-payment-form"><div class="field"><label for="card-pay-amount">Monto en XLM de Testnet</label><input type="text" id="card-pay-amount" name="amount" required inputmode="decimal" placeholder="Ej. 5.00" autocomplete="off" /></div>
+        <button type="submit" class="btn btn-primary">${icon('send',18)} Preparar transferencia</button></form>
+        <p class="tiny">Antes de enviar, verifica la dirección de destino y firma la operación en tu billetera. AYNQORA nunca necesita tu clave privada.</p>`:''}
+    </div>`;
+}
+function drawVirtualCardQr() {
+  if(!state.virtualCard||state.route!=='card')return;
+  const element=document.querySelector('#ayn-virtual-card-qr');
+  if(!element)return;
+  if(typeof window.QRCode!=='function'){element.textContent='QR no disponible; utiliza el enlace de pago.';return;}
+  try {
+    element.replaceChildren();
+    new window.QRCode(element,{text:virtualCardPayUrl(state.virtualCard.public_id,location.origin),width:172,height:172,colorDark:'#102d43',colorLight:'#ffffff',correctLevel:window.QRCode.CorrectLevel?.M});
+  }catch{element.textContent='QR no disponible; utiliza el enlace de pago.';}
+}
 function walletPage() {
   const balances=state.snapshot?.balances||[];
   return `${pageHeader('Billetera','Tu cuenta en Stellar','Vincula una direcci&oacute;n p&uacute;blica para consultar balances y operaciones sin entregar claves secretas.')}
@@ -524,7 +773,7 @@ function modal() {
       <div class="qr" id="request-qr" aria-label="Codigo QR de solicitud SEP-7"><p class="tiny" style="text-align:center">Preparando QR...</p></div>
       <div class="details"><div><span>Concepto</span><strong>${e(r.concept||'Cobro')}</strong></div><div><span>Red</span><strong>Stellar Testnet</strong></div><div><span>Estado</span><strong>${r.status==='paid'?'Verificado':'Pendiente de verificar'}</strong></div><div><span>Referencia</span><strong class="memo">${e(r.memo)}</strong></div></div>
       ${r.hash?`<a class="text-link" style="margin-top:13px" href="${explorerTx(r.hash)}" target="_blank" rel="noopener noreferrer">Ver transacci&oacute;n confirmada ${icon('external',15)}</a>`:''}
-      <div class="form-buttons"><button class="btn btn-primary" data-action="copy" data-copy="${e(uri)}">${icon('copy',16)} Copiar enlace SEP-7</button><button class="btn btn-outline" data-action="verify" data-id="${e(r.id)}">${icon('refresh',16)} Verificar</button>${state.demo?'':`<button class="btn btn-outline" data-action="share" data-id="${e(r.id)}">${icon('send',16)} Compartir enlace</button>`}</div>
+      <div class="form-buttons"><button class="btn btn-primary" data-action="share-qr" data-payload="${e(uri)}">${icon('send',16)} Compartir QR</button><button class="btn btn-outline" data-action="download-qr" data-qr-target="request-qr" data-qr-name="charge">${icon('external',16)} Descargar QR</button><button class="btn btn-soft" data-action="copy" data-copy="${e(uri)}">${icon('copy',16)} Copiar enlace</button><button class="btn btn-outline" data-action="verify" data-id="${e(r.id)}">${icon('refresh',16)} Verificar</button>${state.demo?'':`<button class="btn btn-outline" data-action="share" data-id="${e(r.id)}">${icon('send',16)} Compartir enlace</button>`}</div>
       <p class="tiny" style="margin-top:15px">${state.demo?'QR SEP-7 para Stellar Testnet. El estado verificado se conserva únicamente en este navegador.':'QR SEP-7 en Stellar Testnet. Comprueba la recepción con Verificar; el servidor valida la operación antes de confirmarla.'}</p>
     </section></div>`;
 }
@@ -803,7 +1052,7 @@ function render({discardInput=false}={}) {
   syncPayRoute();
   escrow.syncRoute();
   refreshOnboardingView();
-  const views={landing,overview,charge:chargePage,requests,send:sendPage,scan:scanPage,transactions,wallet:walletPage,business:businessPage,
+  const views={landing,overview,receive:receivePage,charge:chargePage,requests,send:sendPage,scan:scanPage,transactions,wallet:walletPage,business:businessPage,card:virtualCardPage,'pay-card':publicCardPaymentPage,'pay-wallet':publicWalletPaymentPage,
     login:()=>authPage('login'),register:()=>authPage('register'),forgot:()=>authPage('forgot'),reset:()=>authPage('reset'),
     'auth-loading':authLoading,pay:payPage,escrow:escrowPage};
   const currentPage=(views[state.route]||landing)();
@@ -823,6 +1072,8 @@ function render({discardInput=false}={}) {
   applyLanguage(app,state.locale);
   if(state.paymentReceived?.fresh)state.paymentReceived={...state.paymentReceived,fresh:false};
   syncPaymentWatcher();
+  drawVirtualCardQr();
+  drawReceiveQr();
 }
 async function loadGuestData() {
   if(!state.demo)return;
@@ -896,6 +1147,37 @@ async function verifyWalletOwnership() {
     }
   } finally {state.ownershipBusy=false;render();}
 }
+
+async function sharePaymentLink(payload) {
+  if(!payload)throw new Error('No existe un enlace de pago para compartir.');
+  const info={title:'AYNQORA · Pago Stellar Testnet',text:'Recibir un pago de prueba mediante AYNQORA.'};
+  if(String(payload).startsWith('https://')||String(payload).startsWith('http://'))info.url=payload;
+  else info.text=payload;
+  if(typeof navigator.share==='function') {
+    try{await navigator.share(info);return;}
+    catch(err){if(err?.name==='AbortError')return;}
+  }
+  await copy(payload);
+}
+async function downloadPaymentQr(target,name) {
+  if(!['receive-qr','ayn-virtual-card-qr','request-qr'].includes(target))throw new Error('No se encontró el código QR.');
+  const element=document.querySelector('#'+target);
+  const image=element?.querySelector('canvas')||element?.querySelector('img');
+  if(!image)throw new Error('El QR todavía no está disponible.');
+  if(image.tagName==='IMG'&&!image.complete&&image.decode)await image.decode();
+  const canvas=document.createElement('canvas');
+  canvas.width=320;canvas.height=320;
+  const context=canvas.getContext('2d');
+  if(!context)throw new Error('Tu navegador no admite la descarga del QR.');
+  context.fillStyle='#ffffff';context.fillRect(0,0,320,320);
+  context.drawImage(image,24,24,272,272);
+  const link=document.createElement('a');
+  link.href=canvas.toDataURL('image/png');
+  link.download=safeQrFilename(name);
+  link.click();
+  notify('Código QR descargado.');
+}
+
 async function fundTestnetAccount() {
   if (state.fundingBusy || state.demo || !state.user || !isPublicKey(state.account)) return;
   const address=state.account;
@@ -1018,15 +1300,30 @@ async function stopCamera() {
   state.scanning=false;
 }
 async function processQrContent(content) {
-  const p=parseTestnetPaymentUri(content);
+  const value=String(content||'').trim();
+  const cardId=parseVirtualCardQr(value.startsWith('ayn-')?value.toUpperCase():value,location.origin);
+  if(cardId) {
+    await stopCamera();
+    location.hash='#/pay/'+cardId;
+    notify('Tarjeta AYNQORA detectada. Revisa el destinatario e introduce el importe.');
+    return;
+  }
+  const walletAddress=parseWalletPaymentQr(value,location.origin);
+  if(walletAddress){await stopCamera();location.hash='#/pay-wallet/'+walletAddress;notify('QR de billetera detectado. Comprueba el destinatario e introduce el importe.');return;}
+  const p=parseTestnetPaymentUri(value);
   await stopCamera();state.sendDestination=p.destination;state.sendAmount=p.amount;
   state.sendMemo=p.memo;state.sendAssetCode=p.assetCode;state.sendUri=makePaymentUri({address:p.destination,amount:p.amount,memo:p.memo,assetCode:p.assetCode,assetIssuer:p.assetIssuer});
   location.hash=workspaceUrl('send');notify('Solicitud leída. Revisa los datos y autoriza el pago cuando estés conforme.');
 }
 async function startCamera() {
+  if(state.scanning)return;
   if(typeof BarcodeDetector==='undefined' && typeof globalThis.jsQR!=='function') throw new Error('El lector QR no está disponible. Pega el enlace SEP-7.');
   videoStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
   state.scanning=true;
+  const startButton=document.querySelector('[data-action="start-camera"]');
+  if(startButton){startButton.disabled=true;startButton.textContent='Escaneando...';}
+  const stopButton=document.querySelector('[data-action="stop-camera"]');
+  if(stopButton)stopButton.disabled=false;
   const video=document.querySelector('#qr-video');
   if(video){video.srcObject=videoStream;video.style.display='block';await video.play();}
   const poll=async()=>{
@@ -1117,6 +1414,7 @@ document.addEventListener('change',event=>{
     state.pos={...state.pos,currency,amount:clampDecimals(state.pos.amount,posDecimals(currency)),quote:null,message:''};
     syncPosControls();schedulePosPreview();
   }
+  if(event.target?.id==='qr-file'&&event.target.files?.length)event.target.form?.requestSubmit();
 });
 document.addEventListener('toggle',event=>{
   if(event.target?.id==='pos-help')state.pos={...state.pos,helpOpen:Boolean(event.target.open)};
@@ -1156,15 +1454,28 @@ document.addEventListener('click',async event => {
     if (!state.menu && !state.activeRequest) (lastFocused?.isConnected?lastFocused:document.querySelector('#menu-trigger'))?.focus();
     return;
   }
-  if (action==='start-camera'){try{await startCamera();}catch(err){await stopCamera();notify(err.message||'Cámara no disponible.');}return;}
+  if (action==='start-camera'){try{await startCamera();}catch(err){await stopCamera();render();notify(err.message||'Cámara no disponible.');}return;}
   if (action==='stop-camera'){await stopCamera();render();return;}
   if (action==='scroll-features') {document.querySelector('#funciones')?.scrollIntoView({behavior:'smooth'});return;}
   if (action==='copy') {await copy(button.dataset.copy||'');return;}
+  if (action==='share-qr') {try{await sharePaymentLink(button.dataset.payload||'');}catch(err){notify(err.message||'No se pudo compartir.');}return;}
+  if (action==='download-qr') {try{await downloadPaymentQr(button.dataset.qrTarget,button.dataset.qrName||'payment');}catch(err){notify(err.message||'No se pudo descargar el QR.');}return;}
   if (action==='refresh') {await refreshAccount();return;}
   if (action==='wallet-connect') {await connectWallet();return;}
   if (action==='fund-testnet') {await fundTestnetAccount();return;}
   if (action==='enable-usdc') {await enableUsdc();return;}
   if (action==='verify-ownership') {await verifyWalletOwnership();return;}
+  if (action==='issue-virtual-card') {await issueVirtualCard();return;}
+  if (action==='choose-card-theme') {await selectCardTheme(button.dataset.theme);return;}
+  if (action==='resolve-send-card') {
+    const id=String(document.querySelector('#send-card-id')?.value||'').trim().toUpperCase();
+    try {
+      const card=await cards.resolveCard(id);
+      if(!card)throw new Error('No existe una tarjeta con ese identificador.');
+      state.sendDestination=card.wallet_address;state.sendUri='';render();notify('Destinatario encontrado. Verifica la dirección y el monto antes de firmar.');
+    }catch(err){notify(err?.message||'No se pudo encontrar la tarjeta.');}
+    return;
+  }
   if (action==='verify') {await checkRequest(button.dataset.id);return;}
   if (action==='pos-key') {pressPosKey(button.dataset.key);return;}
   if (action==='pos-clear') {pressPosKey('clear');return;}
@@ -1211,7 +1522,7 @@ document.addEventListener('keydown',event => {
 });
 document.addEventListener('submit',async event => {
   const form=event.target;
-  const privateForms=['address-form','create-form','send-form','business-form','qr-import-form','mainnet-lookup-form','pos-hash-form','escrow-dispute-form'];
+  const privateForms=['address-form','create-form','quick-receive-form','send-form','business-form','qr-import-form','mainnet-lookup-form','pos-hash-form','escrow-dispute-form','card-payment-form','wallet-payment-form'];
   const authForms=['login-form','register-form','forgot-form','reset-form'];
   if (![...privateForms,...authForms].includes(form.id)) return;
   event.preventDefault();
@@ -1252,7 +1563,7 @@ document.addEventListener('submit',async event => {
     finally {state.authBusy=false;render();}
     return;
   }
-  if (!canUseTools()) {state.returnTo='overview';location.hash='#/login';notify('Inicia sesión o utiliza el espacio público.');return;}
+  if (!canUseTools() && !['card-payment-form','wallet-payment-form'].includes(form.id)) {state.returnTo='overview';location.hash='#/login';notify('Inicia sesión o utiliza el espacio público.');return;}
   if(form.id==='escrow-dispute-form') {await escrow.handleSubmit(form,data);return;}
   if(form.id==='pos-hash-form') {
     const hash=String(data.get('hash')||'').trim();
@@ -1268,11 +1579,46 @@ document.addEventListener('submit',async event => {
     finally {state.publicLoading=false;render();}
     return;
   }
+  if(form.id==='wallet-payment-form') {
+    const address=String(location.hash||'').slice('#/pay-wallet/'.length).split('?')[0];
+    if(!isPublicKey(address)){notify('El QR no contiene una cuenta de destino válida.');return;}
+    const amount=cleanAmount(data.get('amount'));
+    if(!amount){notify('Introduce un importe mayor a cero.');return;}
+    state.sendDestination=address;state.sendAmount=amount;state.sendMemo='';state.sendUri='';
+    location.hash=state.user?'#/app/send':'#/explore/send';
+    return;
+  }
+  if(form.id==='card-payment-form') {
+    const card=state.resolvedCard;
+    if(!card || card.public_id!==state.cardResolveId){notify('No se pudo verificar el destinatario.');return;}
+    const amount=cleanAmount(data.get('amount'));
+    if(!amount){notify('Indica un importe válido.');return;}
+    state.sendDestination=card.wallet_address;state.sendAmount=amount;state.sendMemo='';state.sendUri='';
+    location.hash=state.user?'#/app/send':'#/explore/send';
+    return;
+  }
   if(form.id==='address-form') {
     const addr=String(data.get('address')||'').trim().toUpperCase();
     if(!isPublicKey(addr)) {notify('La direccion publica debe empezar con G y contener 56 caracteres.');return;}
     try {await linkWallet(addr);drafts.clear('address-form');await refreshAccount(addr);}
     catch(err){notify(err.message||'No se pudo guardar la dirección.');}
+    return;
+  }
+  if(form.id==='quick-receive-form') {
+    if(state.requestBusy)return;
+    const address=state.demo?state.account:(state.virtualCard?.wallet_address||state.account);
+    if(!isPublicKey(address)){notify('Vincula una cuenta Stellar antes de generar un cobro.');return;}
+    if(needsVerifiedWallet()){notify(i18n('Verifica la propiedad de tu billetera antes de cobrar.',state.locale));return;}
+    const amount=cleanAmount(data.get('amount'));
+    if(!amount){notify('Introduce un importe válido con hasta siete decimales.');return;}
+    const concept=String(data.get('concept')||'').trim().slice(0,90);
+    state.requestBusy=true;render();
+    try {
+      const item=await activeStore().createRequest(activeUserId(),{id:uniqueRequestId(),address,amount,assetCode:'XLM',assetIssuer:'',concept});
+      state.requests.unshift(item);state.activeRequest=item.id;
+      drafts.clear('quick-receive-form');notify('QR de cobro creado. Compártelo con el pagador.');
+    }catch(err){notify(err.message||'No se pudo crear el QR de cobro.');}
+    finally{state.requestBusy=false;render();}
     return;
   }
   if(form.id==='create-form') {
@@ -1303,10 +1649,10 @@ document.addEventListener('submit',async event => {
   }
   if(form.id==='qr-import-form') {
     try {
-      const typed=String(data.get('uri')||'').trim();
-      if(typed){await processQrContent(typed);return;}
       const file=data.get('image');
-      if(!file?.size) throw new Error('Selecciona una imagen o pega un enlace SEP-7.');
+      const typed=String(data.get('uri')||'').trim();
+      if(!file?.size&&typed){await processQrContent(typed);return;}
+      if(!file?.size) throw new Error('Selecciona un QR, pega un enlace o introduce un AYNQORA ID.');
       if(file.size>3_000_000||!['image/png','image/jpeg','image/webp'].includes(file.type)) throw new Error('Formato o tamaño de imagen no admitido.');
       const bitmap=await createImageBitmap(file);
       try {
@@ -1348,6 +1694,7 @@ window.addEventListener('hashchange',()=>{
   render({discardInput:true});
   if(state.demo&&!wasExplorar)void loadGuestData();
   if(!state.demo&&wasExplorar&&state.user)void loadUserData();
+  if(location.hash.startsWith('#/pay/'))void loadPublicCardLink();
   window.scrollTo(0,0);
 });
 if (auth.available) {
@@ -1362,4 +1709,5 @@ if (auth.available) {
 }
 render();
 if(state.demo)void loadGuestData();
+if(location.hash.startsWith('#/pay/'))void loadPublicCardLink();
 if (auth.available) void synchronizeIdentity();

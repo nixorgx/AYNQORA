@@ -22,3 +22,20 @@ test('unknown pages still fall back to the overview', () => {
   assert.equal(resolvePage('#/explore/cobrar').page, 'overview');
   assert.equal(resolvePage('#/app/cobrar', true, 'authenticated').page, 'overview');
 });
+
+test('the receive, card and point-of-sale pages coexist', () => {
+  for (const page of ['charge', 'receive', 'card']) assert.ok(APP_PAGES.includes(page), page);
+  assert.deepEqual(resolvePage('#/app/receive', true, 'authenticated'), { page: 'receive', requested: 'receive' });
+  assert.deepEqual(resolvePage('#/explore/card'), { page: 'card', requested: null, guest: true });
+});
+
+test('#/pay/<id> tells a stored request (UUID) from a virtual card link (AYN-...) and keeps #/pay-wallet/', () => {
+  const uuid = '123e4567-e89b-42d3-a456-426614174000';
+  assert.equal(resolvePage(`#/pay/${uuid}`).page, 'pay');
+  assert.equal(resolvePage(`#/pay/${uuid}`).payId, uuid);
+  assert.equal(resolvePage('#/pay/AYN-0123456789ABCDEF0123').page, 'pay-card');
+  assert.equal(resolvePage('#/pay/ayn-0123456789abcdef0123').page, 'pay-card');
+  assert.equal(resolvePage('#/pay/AYN-nope').page, 'pay');
+  assert.equal(resolvePage('#/pay/AYN-nope').payId, null);
+  assert.equal(resolvePage('#/pay-wallet/GAAAA').page, 'pay-wallet');
+});

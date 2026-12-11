@@ -5,13 +5,15 @@ Network model: **Testnet** for noncustodial transfers and settlement receipts; *
 ## Implemented controls
 
 - Supabase Auth verifies session identity via `auth.getUser` rather than trusting local state. Google OAuth uses the Supabase provider flow; Google Client Secret stays server-side in Supabase.
-- Seven live tables in project `miekgftdsorknihtrnoa` have RLS enabled and owner-scoped policies; `anon` does not receive table grants. Users can only select or mutate their own rows where explicitly granted.
+- Eight live tables in project `miekgftdsorknihtrnoa` have RLS enabled and owner-scoped policies; `anon` does not receive table grants. Users can only select or mutate their own rows where explicitly granted.
 - The browser uses only the project URL and a *publishable* Supabase key. There are no privileged server keys or wallet keys in the browser build.
 - Regular users cannot write a payment status or transaction proof. The `ayn_confirm_payment` invoker RPC has `EXECUTE` only for service role, performs an atomic transition and uses unique transaction hashes.
 - The deployed `verify-payment` Edge Function requires a valid user JWT, checks ownership and rate limits, fetches a successful transaction from **Testnet Horizon**, validates memo/destination/amount/asset/issuer/expiry, then records the receipt via server privileges.
 - Noncustodial transfer requires a wallet session on Testnet (Varial, xBull, Albedo, LOBSTR or WalletConnect via Stellar Wallets Kit; legacy Varial extension as fallback), a matching source address, sufficient displayed balance, user approval, matching signed and unsigned transaction hashes and an on-chain submission success.
-- SEP-7 QR scan checks scheme and network passphrase. Local camera frames and imported images are parsed on the device, not uploaded to a server.
+- SEP-7 QR scan checks scheme and network passphrase. Card-ID and wallet-link parsing validates exact first-party origins and Testnet address shapes. Local camera frames and imported images are parsed on the device, not uploaded to a server. Image-based QR download uses a locally rendered canvas.
 - Public Mainnet lookup reads Horizon account data only; it has no signing or submission endpoint.
+- `ayn_virtual_cards` is restricted by owner RLS. Authenticated users have SELECT on their own row; INSERT privileges only for `user_id`, `wallet_address`, and `theme`; UPDATE privileges only for `theme` under an owner-only UPDATE policy with both USING and WITH CHECK. Primary key `user_id` still guarantees one card per user. There are no DELETE privileges or permissions to update the public ID, address, network or issuance date. The alias is generated inside PostgreSQL.
+- `resolve_ayn_virtual_card(text)` intentionally permits unauthenticated lookup of a high-entropy public card identifier for receiving payments. It returns ONLY the public ID, public Stellar Testnet address and network; it exposes no owner UUID, email, secret or write capability. It has a fixed search path and a strict identifier format. Supabase security advisors warn about its intentional public SECURITY DEFINER access: review this exposure, usage limits and abuse monitoring before introducing real-value payments.
 - Public exploration pages use local browser persistence only; that storage is not a trusted financial ledger or authenticated account.
 
 ## Limitations requiring further work
@@ -30,6 +32,8 @@ Network model: **Testnet** for noncustodial transfers and settlement receipts; *
   4. Verify that `npm run build` copies the attributes into `dist/index.html`.
 - Current status: all four CDN scripts are exact-version URLs with no redirects, and all four have SRI. `unpkg` URLs are not bundled, so they are verified only by the hash at the pinned version.
 - Wallet ownership proof (below) depends on migration `20261211010000_wallet_ownership.sql` and `SUPABASE_SERVICE_ROLE_KEY` being configured; until both are in place, the ownership endpoints answer 503 and `/api/fund-testnet` refuses every wallet (fails closed).
+- A virtual card can be issued only for an address the user already linked, but issuing it does not by itself prove ownership: use **Verificar propiedad** (SEP-53, below) before relying on a card's address. Rebinding a card is not supported, so verify the address before issuing.
+- No secret code/PIN is stored, collected or used to authorize card transactions. Future PIN validation must be designed server-side with appropriate slow hashes, rate limits, session checks and wallet signing; never authorize a transfer using a short code alone.
 - No fiat bank rails, local banking QR provider, interchange, withdrawal, custody, or Mainnet transfer functionality is implemented.
 - Free-tier resource limits, email delivery quotas and fraud/abuse controls require monitoring. Finance production requires external security review and legal/regulatory due diligence.
 
