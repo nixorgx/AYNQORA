@@ -2,6 +2,12 @@ import { isPublicKey } from './utils.js';
 import { isCardTheme } from './card-themes.js';
 
 const CARD_PATTERN = /^AYN-[0-9A-F]{20}$/;
+export const WALLET_NOT_VERIFIED = 'Verifica la propiedad de tu billetera antes de emitir la tarjeta.';
+
+// The issue policy rejects (42501 / "violates row-level security") an address that is not a wallet the user verified.
+function isRlsRejection(error) {
+  return Boolean(error) && (error.code === '42501' || /row-level security/i.test(String(error.message || '')));
+}
 
 export function isVirtualCardId(value) {
   return CARD_PATTERN.test(String(value || ''));
@@ -56,6 +62,7 @@ export function createVirtualCardService(auth) {
       if (existing) return existing;
       throw new Error('No se pudo asignar el identificador. Vuelve a intentarlo.');
     }
+    if (isRlsRejection(error)) throw new Error(WALLET_NOT_VERIFIED);
     if (error) throw new Error(error.message || 'No se pudo emitir tu tarjeta.');
     if (!isVirtualCardId(data?.public_id) || data.wallet_address !== address) {
       throw new Error('La tarjeta emitida no superó la comprobación.');
