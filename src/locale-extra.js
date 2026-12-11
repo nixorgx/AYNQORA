@@ -1870,5 +1870,11 @@ export const extraEntries = [
     "The amount exceeds the maximum allowed, 9999999999.",
     "O valor excede o máximo permitido de 9999999999.",
     "Le montant dépasse le maximum autorisé de 9999999999."
+  ],
+  [
+    "Equivale a {0} {1} · cotización de {2}",
+    "Equals {0} {1} · quote from {2}",
+    "Equivale a {0} {1} · cotação das {2}",
+    "Équivaut à {0} {1} · cours de {2}"
   ]
 ];

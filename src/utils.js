@@ -120,6 +120,13 @@ export function formatDate(value, lang = getLanguage()) {
   return new Intl.DateTimeFormat(resolveTag(lang), {day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}).format(date);
 }
 
+/** Local clock time (hh:mm) of a timestamp in milliseconds; an em dash when it is not a valid date. */
+export function formatTime(valueMs, lang = getLanguage()) {
+  const date = new Date(Number(valueMs));
+  if (!Number.isFinite(date.getTime())) return '\u2014';
+  return new Intl.DateTimeFormat(resolveTag(lang), {hour:'2-digit',minute:'2-digit'}).format(date);
+}
+
 /** Human label for a request deadline; phrases are Spanish i18n keys. Null when the date is invalid. */
 export function describeExpiry(expiresAt, nowMs = Date.now()) {
   const expiry = Date.parse(expiresAt);

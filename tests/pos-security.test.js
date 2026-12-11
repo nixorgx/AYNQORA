@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { createDataService, friendlyRequestError, REQUEST_RATE_LIMIT_MESSAGE, REQUEST_PENDING_LIMIT_MESSAGE, REQUEST_AMOUNT_LIMIT_MESSAGE } from '../src/data.js';
 import { createGuestStore } from '../src/demo-store.js';
 import { i18n, LOCALES } from '../src/locale.js';
-import { formatAmount, localeTag, cleanAmount, exceedsMaxAmount } from '../src/utils.js';
+import { formatAmount, localeTag, cleanAmount, exceedsMaxAmount, formatTime } from '../src/utils.js';
 import { applyKey } from '../src/pos.js';
+import { posWaiting } from '../src/pos-view.js';
 
 const ADDRESS = `G${'A'.repeat(55)}`;
 const ID = 'e23e4567-e89b-12d3-a456-426614174000';
@@ -71,6 +72,26 @@ test('the amount CHECK of the database becomes a translated message', async () =
   const db = failingInsert('new row for relation "ayn_payment_requests" violates check constraint "ayn_payment_requests_amount_check"');
   await assert.rejects(() => db.createRequest('u', { id: ID, address: ADDRESS, amount: '1' }), { message: REQUEST_AMOUNT_LIMIT_MESSAGE });
   for (const locale of LOCALES.filter(l => l !== 'es')) assert.notEqual(i18n(REQUEST_AMOUNT_LIMIT_MESSAGE, locale), REQUEST_AMOUNT_LIMIT_MESSAGE, locale);
+});
+
+// ---- L3: the QR screen shows the fiat amount the charge came from ----
+test('the waiting screen shows the original USD/BOB amount and quote time, translated in every language', () => {
+  const base = { amountText: '24.50', assetCode: 'XLM', memo: 'AQ123', uri: 'web+stellar:pay?x=1', requestId: ID };
+  assert.doesNotMatch(posWaiting(base), /pos-fs-equivalent/);
+  const html = posWaiting({ ...base, equivalent: 'Equivale a 5 USD · cotización de 14:32' });
+  assert.match(html, /<p class="pos-fs-equivalent">Equivale a 5 USD · cotización de 14:32<\/p>/);
+  const spanish = 'Equivale a 5 USD · cotización de 14:32';
+  assert.equal(i18n(spanish, 'en'), 'Equals 5 USD · quote from 14:32');
+  assert.equal(i18n(spanish, 'pt'), 'Equivale a 5 USD · cotação das 14:32');
+  assert.equal(i18n(spanish, 'fr'), 'Équivaut à 5 USD · cours de 14:32');
+  assert.equal(i18n('Equivale a ≈ 24.5 XLM', 'en'), 'Equals ≈ 24.5 XLM');
+});
+
+test('formatTime renders hh:mm in the locale and tolerates bad input', () => {
+  const when = new Date(2026, 11, 11, 14, 32).getTime();
+  assert.match(formatTime(when, 'en'), /2:32|14:32/);
+  assert.match(formatTime(when, 'fr'), /14:32/);
+  assert.equal(formatTime(Number.NaN, 'en'), '—');
 });
 
 // ---- M2: short expiry and cancellation of pending requests ----

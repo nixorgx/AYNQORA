@@ -27,7 +27,7 @@ import { applyKey, clampDecimals, keyFromEvent, normalizeAmount, posDecimals } f
 import { posEntry, posWaiting, posPaid } from './pos-view.js';
 import { walletPaymentUrl, parseWalletPaymentQr, receiveQrPayload, safeQrFilename } from './qr-flow.js';
 import {
-  isPublicKey, isTransactionHash, cleanAmount, exceedsMaxAmount, formatAmount as localizedAmount, formatDate as localizedDate,
+  isPublicKey, isTransactionHash, cleanAmount, exceedsMaxAmount, formatAmount as localizedAmount, formatDate as localizedDate, formatTime as localizedTime,
   shorten, escapeHtml as e, makePaymentUri, uniqueRequestId, makeMemo,
   explorerAccount, explorerTx, describeExpiry, getUsdcIssuer, USDC_CODE, assertSupportedAsset,
 } from './utils.js';
@@ -65,7 +65,7 @@ const NAV = [
 function freshPayState() {
   return {id:'',phase:'loading',request:null,detected:null,busy:false,error:'',watchError:false};
 }
-const freshPos=()=>({assetKey:'XLM:',currency:'',amount:'',requestId:'',busy:false,quote:null,message:'',helpOpen:false,hashDraft:''});
+const freshPos=()=>({assetKey:'XLM:',currency:'',amount:'',requestId:'',busy:false,quote:null,message:'',helpOpen:false,hashDraft:'',origin:null});
 const freshOnboarding=()=>({scope:'',stored:{dismissed:false,completed:false},seenIncomplete:false,review:false,shown:false});
 const state = {
   route:'', demo:false, menu:false, activeRequest:null, account:'',
@@ -942,6 +942,12 @@ function posEquivalentText() {
   if(quote)return tr(`Equivale a ≈ ${quote.amount} ${quote.asset}`);
   return message?tr(message):'';
 }
+// "Equals 12 USD · quote from 14:32" while the QR waits, when the amount was typed in USD/BOB (Reflector).
+function posOriginText() {
+  const origin=state.pos.origin;
+  if(!origin)return '';
+  return tr(`Equivale a ${origin.amount} ${origin.currency} · cotización de ${localizedTime(origin.quotedAtMs,state.locale)}`);
+}
 function chargePage() {
   const pos=state.pos;
   const choices=posAssetChoices();
@@ -962,7 +968,7 @@ function posOverlay() {
   return posWaiting({
     amountText,assetCode:request.assetCode,memo:request.memo,requestId:request.id,checking:state.isVerifying===request.id,
     uri:makePaymentUri({address:request.address,amount:request.amount,memo:request.memo,assetCode:request.assetCode,assetIssuer:request.assetIssuer}),
-    helpOpen:state.pos.helpOpen,hashDraft:state.pos.hashDraft,
+    equivalent:posOriginText(),helpOpen:state.pos.helpOpen,hashDraft:state.pos.hashDraft,
   });
 }
 // Keypad presses update the display in place: a full render would drop the focus of keyboard users.
@@ -1019,11 +1025,16 @@ async function generatePosCharge() {
   const session=captureSession();
   state.pos={...pos,busy:true};render();
   try {
-    if(pos.currency)amount=(await pricing.quote({amount,currency:pos.currency,asset:assetCode})).amount;
+    let origin=null;
+    if(pos.currency) {
+      const quoted=await pricing.quote({amount,currency:pos.currency,asset:assetCode});
+      origin={amount,currency:pos.currency,quotedAtMs:Number.isFinite(quoted.price?.timestamp)?quoted.price.timestamp*1000:Date.now()};
+      amount=quoted.amount;
+    }
     if(!session.isCurrent())return;
     const item=await session.store.createRequest(session.uid,{id:uniqueRequestId(),address,amount,assetCode,assetIssuer,concept:'',expiresAt:new Date(Date.now()+POS_CHARGE_TTL_MS).toISOString()});
     if(!session.isCurrent())return;
-    if(state.account===address)state.pos={...state.pos,requestId:item.id,helpOpen:false,hashDraft:'',quote:null,message:''};
+    if(state.account===address)state.pos={...state.pos,requestId:item.id,origin,helpOpen:false,hashDraft:'',quote:null,message:''};
     state.requests=[item,...state.requests];
   } catch(err) {
     if(!session.isCurrent())return;
