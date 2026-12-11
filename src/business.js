@@ -4,6 +4,7 @@ export const BUSINESS_STATUSES=Object.freeze(['all','paid','pending','expired'])
 const dayStart=(now)=>{const d=new Date(now);d.setHours(0,0,0,0);return d;};
 export function businessStatus(r,now=Date.now()){
   if(r.status==='paid'&&isTransactionHash(r.hash))return 'paid';
+  if(r.status==='expired')return 'expired';
   if(r.status==='pending'){const end=Date.parse(r.expiresAt);return Number.isFinite(end)&&end<=now?'expired':'pending';}
   return 'other';
 }

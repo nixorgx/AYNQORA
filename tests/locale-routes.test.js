@@ -44,7 +44,7 @@ test('changing the language translates every public and guest route and the card
     ['#/explore/overview','Tu espacio financiero'],['#/explore/receive','Recibir con QR'],
     ['#/explore/requests','Solicitudes de pago'],['#/explore/send','Enviar un pago'],
     ['#/explore/scan','Pagar con QR'],['#/explore/transactions','Movimientos'],
-    ['#/explore/wallet','Tu cuenta en Stellar'],['#/explore/business','Mi negocio'],
+    ['#/explore/wallet','Tu cuenta en Stellar'],['#/explore/business','Mi comercio'],
     ['#/explore/card','DECIDE TU DISEÑO'],['#/pay/INVALID','Este número AYNQORA no es válido.'],
     ['#/pay-wallet/INVALID','La dirección del QR no es válida.']
   ];
@@ -58,6 +58,15 @@ test('changing the language translates every public and guest route and the card
       assert.equal(globalThis.document.documentElement.lang,lang);
       const label=app.elements.find(el=>el.attrs['aria-label']===i18n('Abrir menú',lang));
       assert.ok(label,route+' '+lang+' menu accessibility label');
+      if(route.endsWith('/business')){
+        for(const phrase of ['Nuevo cobro','Resumen de ventas','Historial de cobros','Exportar CSV','Editar perfil','Ingresos confirmados']){
+          assert.ok(nodes.includes(i18n(phrase,lang)),lang+' '+phrase);
+        }
+        const action={dataset:{action:'business-profile'}};
+        await listeners.click({target:{closest:selector=>selector==='[data-action]'?action:null}});
+        assert.ok(app.nodes.some(n=>n.nodeValue.trim()===i18n('Nombre del negocio',lang)));
+        await listeners.click({target:{closest:selector=>selector==='[data-action]'?action:null}});
+      }
       if(route.endsWith('/card')){
         const node={dataset:{action:'toggle-card-themes'}};
         await listeners.click({target:{closest:selector=>selector==='[data-action]'?node:null}});

@@ -53,7 +53,7 @@ const state = {
   fundingBusy:false, fundingMessage:'', fundingError:'',
   virtualCard:null,cardLoading:false,cardIssueBusy:false,cardError:'',cardTheme:'original',cardThemeBusy:false,cardThemePickerOpen:false,
   cardResolveId:'',cardResolveBusy:false,cardResolveError:'',resolvedCard:null,
-  businessPeriod:'all',businessStatus:'all',businessQuery:'',businessDraft:{amount:'',concept:''},businessProfileOpen:false,businessBusy:false,businessProfileDraft:null,businessRefreshBusy:false,businessAutoId:'',
+  businessPeriod:'all',businessStatus:'all',businessQuery:'',businessSearchDraft:'',businessDraft:{amount:'',concept:''},businessProfileOpen:false,businessBusy:false,businessProfileDraft:null,businessRefreshBusy:false,businessAutoId:'',
   requestBusy:false,avatarUrl:'',avatarBusy:false,avatarError:'',
 };
 // Keep only a public transaction hash and its time bound, not signed XDR or keys.
@@ -193,7 +193,7 @@ async function changeAvatar(file,remove=false){
   finally{if(state.user?.id===id&&generation===avatarGeneration){state.avatarBusy=false;render();}}
 }
 function forgetUserData() {
-  stopBusinessWatch();state.businessPeriod='all';state.businessStatus='all';state.businessQuery='';state.businessDraft={amount:'',concept:''};state.businessProfileDraft=null;state.businessProfileOpen=false;state.businessBusy=false;state.businessRefreshBusy=false;
+  stopBusinessWatch();state.businessPeriod='all';state.businessStatus='all';state.businessQuery='';state.businessSearchDraft='';state.businessDraft={amount:'',concept:''};state.businessProfileDraft=null;state.businessProfileOpen=false;state.businessBusy=false;state.businessRefreshBusy=false;
   ++avatarGeneration;clearAvatar();state.avatarBusy=false;state.avatarError='';
   state.account = ''; state.requests = []; state.snapshot = null;state.isVerifying='';
   state.error = ''; state.sendUri = ''; state.activeRequest = null; state.business=null; state.sendConfirmed=null;state.sendError='';
@@ -660,7 +660,7 @@ function businessPage(){
     ${state.error?`<div class="notice error" role="alert">${e(state.error)}</div>`:''}
     <section class="card business-hero">
       <div class="business-identity"><div class="business-mark">${icon('store',25)}</div><div><span class="kicker">Tu espacio comercial</span><h2 translate="no">${e(name||'AYNQORA Business')}</h2><p class="tiny">${name?'Perfil comercial guardado':'Personaliza tu comercio para empezar.'}</p></div></div>
-      <button type="button" class="btn btn-outline btn-small" data-action="business-profile" aria-expanded="${state.businessProfileOpen}" aria-controls="business-profile-editor">${state.businessProfileOpen?'Cerrar perfil':'Editar perfil'}</button>
+      <button type="button" class="btn btn-outline btn-small" data-action="business-profile" aria-expanded="${state.businessProfileOpen}" aria-controls="business-profile-editor" ${state.dataLoading||state.businessBusy?'disabled':''}>${state.businessProfileOpen?'Cerrar perfil':'Editar perfil'}</button>
       ${state.businessProfileOpen?`<form id="business-form" class="business-profile-editor"><div id="business-profile-editor" class="form-grid"><div class="field"><label for="business-name">Nombre del negocio</label><input id="business-name" name="name" value="${e(profileDraft.name)}" minlength="2" maxlength="90" required placeholder="Nombre comercial"/></div><div class="field"><label for="business-description">Descripción (opcional)</label><input id="business-description" name="description" value="${e(profileDraft.description)}" maxlength="500" placeholder="Productos o servicios"/></div></div><button class="btn btn-primary btn-small" type="submit" ${state.businessBusy?'disabled':''}>${state.businessBusy?'Guardando...':'Guardar comercio'}</button></form>`:''}
     </section>
     <div class="business-toolbar"><div><h3>Resumen de ventas</h3><p class="tiny">Solo solicitudes conciliadas. Los filtros de búsqueda y estado se aplican al historial.</p></div><div class="field business-period"><label for="business-period">Período</label><select id="business-period">${BUSINESS_PERIODS.map(key=>`<option value="${key}" ${state.businessPeriod===key?'selected':''}>${periodLabels[key]}</option>`).join('')}</select></div></div>
@@ -686,7 +686,7 @@ function businessPage(){
       </section>
     </div>
     <section class="card panel business-history"><div class="card-head"><div><h3>Historial de cobros</h3><p class="tiny">${state.demo?'Registros locales de este navegador.':'Hasta 200 solicitudes recientes de esta cuenta.'}</p></div><button type="button" class="btn btn-outline btn-small" data-action="business-export" ${!rows.length||state.dataLoading?'disabled':''}>${icon('external',16)} Exportar CSV</button></div>
-      <form id="business-filter-form" class="business-filters"><div class="field"><label for="business-search">Buscar cobros</label><input id="business-search" name="query" value="${e(state.businessQuery)}" maxlength="100" placeholder="Concepto, referencia o importe"/></div><div class="field"><label for="business-status">Estado</label><select id="business-status">${BUSINESS_STATUSES.map(key=>`<option value="${key}" ${state.businessStatus===key?'selected':''}>${businessLabels[key]}</option>`).join('')}</select></div><button class="btn btn-outline btn-small" type="submit">${icon('search',16)} Buscar</button></form>
+      <form id="business-filter-form" class="business-filters"><div class="field"><label for="business-search">Buscar cobros</label><input id="business-search" name="query" value="${e(state.businessSearchDraft)}" maxlength="100" placeholder="Concepto, referencia o importe"/></div><div class="field"><label for="business-status">Estado</label><select id="business-status">${BUSINESS_STATUSES.map(key=>`<option value="${key}" ${state.businessStatus===key?'selected':''}>${businessLabels[key]}</option>`).join('')}</select></div><button class="btn btn-outline btn-small" type="submit">${icon('search',16)} Buscar</button></form>
       ${state.dataLoading?`<div class="notice"><span class="loader"></span> Consultando...</div>`:rows.length?`<div class="business-table-wrap"><table class="business-table"><thead><tr><th>Concepto</th><th>Importe</th><th>Estado</th><th>Fecha</th><th>Acciones</th></tr></thead><tbody>${rows.map(r=>{const status=businessStatus(r,now);return `<tr><td><strong ${r.concept?'translate="no"':''}>${e(r.concept||'Cobro')}</strong><small translate="no">${e(r.memo||'—')}</small></td><td><strong>${e(formatAmount(r.amount))} ${e(r.assetCode)}</strong></td><td><span class="tag ${status==='paid'?'confirmed':status==='pending'?'gold':'gray'}">${businessLabels[status]}</span></td><td>${e(formatDate(status==='paid'?(r.confirmedAt||r.createdAt):r.createdAt))}</td><td><div class="business-row-actions"><button type="button" class="btn btn-outline btn-small" data-action="details" data-id="${e(r.id)}">Ver</button>${status==='pending'?`<button type="button" class="btn btn-soft btn-small" data-action="verify" data-id="${e(r.id)}" ${state.isVerifying||state.businessRefreshBusy||state.requestBusy?'disabled':''}>Verificar</button>`:''}${status==='paid'?`<a class="text-link" href="${explorerTx(r.hash)}" target="_blank" rel="noopener noreferrer">Comprobante</a>`:''}</div></td></tr>`;}).join('')}</tbody></table></div>`:empty('No hay cobros que coincidan con estos filtros.','Sin cobros para mostrar')}
     </section>`;
 }
@@ -720,15 +720,16 @@ function modal() {
   if (!state.activeRequest) return '';
   const r = state.requests.find(x=>x.id===state.activeRequest);
   if (!r) return '';
+  const commercial=state.route==='business',status=businessStatus(r),showQr=!commercial||status==='pending';
   const uri=makePaymentUri({address:r.address,amount:r.amount,memo:r.memo,assetCode:r.assetCode,assetIssuer:r.assetIssuer});
   return `<div class="modal-shade" data-action="close-modal"><section role="dialog" aria-modal="true" aria-label="Detalle de solicitud" class="modal" id="request-modal" tabindex="-1">
       <div class="modal-top"><div><span class="kicker">Solicitud de cobro</span><h2>${e(formatAmount(r.amount))} ${e(r.assetCode)}</h2></div><button class="icon-button" data-action="close-modal" aria-label="Cerrar detalle">${icon('close')}</button></div>
-      <div class="qr" id="request-qr" aria-label="Codigo QR de solicitud SEP-7"><p class="tiny" style="text-align:center">Preparando QR...</p></div>
-      <div class="details"><div><span>Concepto</span><strong ${r.concept?'translate="no"':''}>${e(r.concept||'Cobro')}</strong></div><div><span>Red</span><strong>Stellar Testnet</strong></div><div><span>Estado</span><strong>${r.status==='paid'?'Verificado':'Pendiente de verificar'}</strong></div><div><span>Referencia</span><strong class="memo">${e(r.memo)}</strong></div></div>
+      ${showQr?`<div class="qr" id="request-qr" aria-label="Codigo QR de solicitud SEP-7"><p class="tiny" style="text-align:center">Preparando QR...</p></div>`:`<div class="notice ${status==='paid'?'confirmed':'warning'}" role="status">${icon(status==='paid'?'check':'info',20)} <strong>${status==='paid'?'Cobro confirmado.':'Este cobro ya no está disponible para pagar.'}</strong></div>`}
+      <div class="details"><div><span>Concepto</span><strong ${r.concept?'translate="no"':''}>${e(r.concept||'Cobro')}</strong></div><div><span>Red</span><strong>Stellar Testnet</strong></div><div><span>Estado</span><strong>${commercial?businessLabels[status]:r.status==='paid'?'Verificado':'Pendiente de verificar'}</strong></div><div><span>Referencia</span><strong class="memo">${e(r.memo)}</strong></div></div>
       ${state.businessAutoId===r.id&&businessStatus(r)==='pending'?'<p class="tiny" role="status">Comprobación automática durante 2 minutos mientras mantengas abierto este QR.</p>':''}
       ${r.hash?`<a class="text-link" style="margin-top:13px" href="${explorerTx(r.hash)}" target="_blank" rel="noopener noreferrer">Ver transacci&oacute;n confirmada ${icon('external',15)}</a>`:''}
-      <div class="form-buttons"><button class="btn btn-primary" data-action="share-qr" data-payload="${e(uri)}">${icon('send',16)} Compartir QR</button><button class="btn btn-outline" data-action="download-qr" data-qr-target="request-qr" data-qr-name="charge">${icon('external',16)} Descargar QR</button><button class="btn btn-soft" data-action="copy" data-copy="${e(uri)}">${icon('copy',16)} Copiar enlace</button><button class="btn btn-outline" data-action="verify" data-id="${e(r.id)}">${icon('refresh',16)} Verificar</button></div>
-      <p class="tiny" style="margin-top:15px">${state.demo?'QR SEP-7 para Stellar Testnet. El estado verificado se conserva únicamente en este navegador.':'QR SEP-7 en Stellar Testnet. Comprueba la recepción con Verificar; el servidor valida la operación antes de confirmarla.'}</p>
+      ${showQr?`<div class="form-buttons"><button class="btn btn-primary" data-action="share-qr" data-payload="${e(uri)}">${icon('send',16)} Compartir QR</button><button class="btn btn-outline" data-action="download-qr" data-qr-target="request-qr" data-qr-name="charge">${icon('external',16)} Descargar QR</button><button class="btn btn-soft" data-action="copy" data-copy="${e(uri)}">${icon('copy',16)} Copiar enlace</button><button class="btn btn-outline" data-action="verify" data-id="${e(r.id)}">${icon('refresh',16)} Verificar</button></div>`:'' }
+      ${showQr?`<p class="tiny" style="margin-top:15px">${state.demo?'QR SEP-7 para Stellar Testnet. El estado verificado se conserva únicamente en este navegador.':'QR SEP-7 en Stellar Testnet. Comprueba la recepción con Verificar; el servidor valida la operación antes de confirmarla.'}</p>`:'' }
     </section></div>`;
 }
 function drawQr() {
@@ -948,7 +949,7 @@ document.addEventListener('input',event=>{
   const target=event.target;
   if(target?.id==='business-amount')state.businessDraft.amount=target.value;
   if(target?.id==='business-concept')state.businessDraft.concept=target.value;
-  if(target?.id==='business-search')state.businessQuery=target.value;
+  if(target?.id==='business-search')state.businessSearchDraft=target.value;
   if(['business-name','business-description'].includes(target?.id)){
     state.businessProfileDraft??={name:state.business?.business_name||'',description:state.business?.description||''};
     state.businessProfileDraft[target.id==='business-name'?'name':'description']=target.value;
@@ -969,7 +970,7 @@ document.addEventListener('click',async event => {
   const button=event.target.closest('[data-action]');
   if (!button) return;
   const action=button.dataset.action;
-  if(action==='business-profile'&&state.route==='business'){state.businessProfileOpen=!state.businessProfileOpen;render();return;}
+  if(action==='business-profile'&&state.route==='business'&&!state.dataLoading&&!state.businessBusy){state.businessProfileOpen=!state.businessProfileOpen;render();return;}
   if(action==='business-export'&&state.route==='business'&&canUseTools()){exportBusinessCsv();return;}
   if(action==='business-refresh'&&state.route==='business'&&canUseTools()){
     if(state.businessRefreshBusy||state.dataLoading||state.requestBusy||state.isVerifying||state.businessBusy)return;
@@ -1001,7 +1002,7 @@ document.addEventListener('click',async event => {
   if (['toggle-menu','close-menu','details','close-modal','forget'].includes(action)) {
     if (action==='toggle-menu') {lastFocused=document.activeElement;state.menu=!state.menu;}
     if (action==='close-menu') {state.menu=false;}
-    if (action==='details') {lastFocused=document.activeElement;state.activeRequest=button.dataset.id;}
+    if (action==='details') {lastFocused=document.activeElement;const item=state.requests.find(r=>r.id===button.dataset.id);if(item){state.activeRequest=item.id;if(state.route==='business'&&businessStatus(item)==='pending')startBusinessWatch(item.id);}}
     if (action==='close-modal') {state.activeRequest=null;}
     if (action==='forget') {const old=state.account;try{if(canUseTools()&&old)await activeStore().removeWallet(activeUserId(),old);state.account='';state.snapshot=null;state.error='';notify('Dirección desvinculada.');}catch(err){notify(errorMessage(err,'No se pudo desvincular.'));}}
     render();
@@ -1158,7 +1159,7 @@ document.addEventListener('submit',async event => {
     catch(err){notify(errorMessage(err,'No se pudo guardar la dirección.'));}
     return;
   }
-  if(form.id==='business-filter-form'){if(state.route==='business'&&canUseTools()){state.businessQuery=String(data.get('query')||'').slice(0,100);render();}return;}
+  if(form.id==='business-filter-form'){if(state.route==='business'&&canUseTools()){state.businessQuery=String(data.get('query')||'').slice(0,100);state.businessSearchDraft=state.businessQuery;render();}return;}
   if(form.id==='quick-receive-form'||form.id==='business-charge-form') {
     const commercial=form.id==='business-charge-form';
     if(state.requestBusy||!canUseTools()||(commercial&&(state.route!=='business'||state.dataLoading||state.businessRefreshBusy||state.isVerifying)))return;
@@ -1172,8 +1173,9 @@ document.addEventListener('submit',async event => {
     try {
       const item=await ctx.store.createRequest(ctx.user,{id:uniqueRequestId(),address,amount,assetCode:'XLM',assetIssuer:'',concept});
       if(!sameBusinessContext(ctx))return;
-      state.requests.unshift(item);state.activeRequest=item.id;
-      if(commercial){state.businessDraft={amount:'',concept:''};if(state.route==='business')startBusinessWatch(item.id);}
+      state.requests.unshift(item);
+      if(commercial){state.businessDraft={amount:'',concept:''};if(state.route==='business'){state.activeRequest=item.id;startBusinessWatch(item.id);}}
+      else state.activeRequest=item.id;
       notify('QR de cobro creado. Compártelo con el pagador.');
     }catch(err){if(sameBusinessContext(ctx))notify(errorMessage(err,'No se pudo crear el QR de cobro.'));}
     finally{if(sameBusinessContext(ctx)){state.requestBusy=false;render();}}
@@ -1210,7 +1212,7 @@ document.addEventListener('submit',async event => {
     return;
   }
   if(form.id==='business-form') {
-    if(state.businessBusy||!canUseTools())return;
+    if(state.businessBusy||state.dataLoading||!canUseTools())return;
     const ctx=businessContext(),name=String(data.get('name')||''),description=String(data.get('description')||'').trim().slice(0,500);
     state.businessBusy=true;state.businessProfileDraft={name,description};render();
     try{

@@ -2374,5 +2374,17 @@ export const extraEntries = [
     "Search",
     "Buscar",
     "Rechercher"
+  ],
+  [
+    "Cobro confirmado.",
+    "Payment confirmed.",
+    "Cobrança confirmada.",
+    "Paiement confirmé."
+  ],
+  [
+    "Este cobro ya no está disponible para pagar.",
+    "This payment request is no longer available to pay.",
+    "Esta cobrança não está mais disponível para pagamento.",
+    "Cette demande ne peut plus être payée."
   ]
 ];

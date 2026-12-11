@@ -19,3 +19,9 @@ test('CSV protects formula cells, quotes and newlines and uses only requested ro
  const csv=businessCsv([{...base,concept:' =HYPERLINK("bad")'}],{headers:['id','concept'],status:{paid:'paid'}},now);
  assert.ok(csv.startsWith('\ufeff'));assert.ok(csv.includes("' =HYPERLINK"));assert.ok(csv.includes('""bad""'));assert.ok(csv.includes(base.hash));assert.ok(!csv.includes('undefined'));
 });
+
+test('explicitly expired records never count as pending',()=>{
+ const r={...base,status:'expired',hash:''};
+ assert.equal(businessStatus(r,now),'expired');
+ assert.equal(businessMetrics([r],now).pending,0);
+});
