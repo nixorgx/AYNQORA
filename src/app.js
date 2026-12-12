@@ -13,6 +13,7 @@ import { createVirtualCardService, isVirtualCardId, formatVirtualCardId, virtual
 import { CARD_THEMES, isCardTheme, normalizeCardTheme, cardThemeInfo } from './card-themes.js';
 import { requestTestnetFunding, waitForTestnetAccount } from './funding.js';
 import { parseTestnetPaymentUri } from './qr.js';
+import {parseMerchantQr,normalizeBob,requestSmartQuote,sampleMerchantQr,QR_ERRORS,QUOTE_ERROR} from './smart-qr.js';
 import { walletPaymentUrl, parseWalletPaymentQr, receiveQrPayload, safeQrFilename } from './qr-flow.js';
 import {
   isPublicKey, isTransactionHash, cleanAmount, formatAmount as localizedAmount, formatDate as localizedDate,
@@ -37,7 +38,7 @@ const NAV = [
   ['receive','Recibir QR','request'],
   ['requests','Solicitudes de cobro','request'],
   ['send','Enviar pago','send'],
-  ['scan','Pagar con QR','scan'],
+  ['scan','Smart QR','scan'],
   ['transactions','Movimientos','activity'],
   ['wallet','Billetera','wallet'],
   ['card','Tarjeta virtual','card'],
@@ -46,6 +47,7 @@ const state = {
   route:'', demo:false, menu:false, activeRequest:null, account:'',
   snapshot:null, isLoading:false, error:'', isVerifying:'', requests:[],
   sendUri:'', sendDestination:'', sendAmount:'', sendMemo:'', sendConfirmed:null, sendError:'', sending:false, business:null, dataLoading:false, scanning:false,
+  smart:{direction:'pay',mode:'sandbox',amount:'',merchant:null,quote:null,error:'',busy:false,sample:false},
   locale:getLanguage(), publicLookup:'', publicSnapshot:null, publicLoading:false, publicError:'',
   user:null, authStatus:auth.available?'checking':(auth.configured?'unavailable':'unconfigured'),
   authBusy:false, authError:'', authInfo:'', returnTo:'overview', recovering:false,
@@ -258,6 +260,7 @@ async function changeAvatar(file,remove=false){
   finally{if(state.user?.id===id&&generation===avatarGeneration){state.avatarBusy=false;render();}}
 }
 function forgetUserData() {
+  resetSmartQr();
   stopBusinessWatch();state.businessPeriod='all';state.businessStatus='all';state.businessQuery='';state.businessSearchDraft='';state.businessDraft={amount:'',concept:''};state.businessProfileDraft=null;state.businessProfileOpen=false;state.businessBusy=false;state.businessRefreshBusy=false;state.businessRequests=[];state.businessLoaded=false;state.businessLoadError='';
   ++avatarGeneration;clearAvatar();state.avatarBusy=false;state.avatarError='';state.avatarSharing=false;state.avatarSharingLoaded=false;state.avatarSharingBusy=false;state.publicName='';state.profileNameDraft=null;state.profileNameBusy=false;state.profileError='';state.profileLoading=false;clearRecipient();state.sendCardId='';
   state.account = ''; state.requests = []; state.snapshot = null;state.isVerifying='';
@@ -521,8 +524,58 @@ function sendPage() {
     ${state.sendConfirmed?`<div class="notice confirmed transfer-confirm"><strong>Transacción confirmada en Stellar Testnet.</strong><a href="${explorerTx(state.sendConfirmed.hash)}" target="_blank" rel="noopener noreferrer">Ver comprobante: ${e(shorten(state.sendConfirmed.hash,12,12))} ${icon('external',15)}</a></div>`:''}
   </div>`;
 }
+let smartEpoch=0;
+const smartInitial=()=>({direction:'pay',mode:'sandbox',amount:'',merchant:null,quote:null,error:'',busy:false,sample:false});
+function resetSmartQr(){smartEpoch++;state.smart=smartInitial();}
+function smartInvalidate(){smartEpoch++;state.smart.quote=null;state.smart.error='';state.smart.busy=false;}
+async function loadSmartQuote(){
+ const smart=state.smart,amount=normalizeBob(smart.amount);
+ if(!amount){smart.error=QR_ERRORS.amount;render();return;}
+ smartInvalidate();const epoch=smartEpoch;
+ smart.amount=amount;smart.busy=true;render();
+ try{
+  const quote=await requestSmartQuote({amount,direction:smart.direction,mode:smart.mode});
+  if(smartEpoch===epoch&&state.route==='scan'&&state.smart===smart)smart.quote=quote;
+ }catch(err){if(smartEpoch===epoch&&state.smart===smart)smart.error=errorMessage(err,QUOTE_ERROR);}
+ finally{if(smartEpoch===epoch&&state.smart===smart){smart.busy=false;if(state.route==='scan')render();}}
+}
+function smartPanel(){
+ const s=state.smart,m=s.merchant,q=s.quote,locked=m?.amount!==null&&m?.amount!==undefined;
+ const unavailable=m&&(m.currency!=='BOB'||m.hasSurcharge);
+ return `<section class="card panel smart-panel" aria-label="Smart QR">
+  <div class="card-head"><div><span class="kicker">Smart QR</span><h2>Conversión BOB / XLM</h2></div><span class="tag gray">Sin liquidación real</span></div>
+  <div class="smart-switch" role="group" aria-label="Dirección de conversión">
+    <button type="button" class="btn ${s.direction==='pay'?'btn-primary':'btn-outline'}" data-action="smart-direction" data-direction="pay" aria-pressed="${s.direction==='pay'}">Pagar QR con XLM</button>
+    <button type="button" class="btn ${s.direction==='buy'?'btn-primary':'btn-outline'}" data-action="smart-direction" data-direction="buy" aria-pressed="${s.direction==='buy'}">Comprar XLM con BOB</button>
+  </div>
+  ${m?`<div class="smart-merchant"><div><span class="tiny">Datos del QR (no verificados)</span><h3 translate="no">${e(m.merchant)}</h3><small translate="no">${e(m.city)} · ${e(m.country)} · ${e(m.currency)}</small></div><button type="button" class="btn btn-outline btn-small" data-action="smart-clear">Quitar QR</button></div>`:''}
+  ${unavailable?`<p class="tiny" role="alert">${m.hasSurcharge?'Este QR contiene recargos que todavía no se pueden calcular.':QR_ERRORS.currency}</p>`:`
+  <form id="smart-quote-form">
+    <div class="form-grid">
+      <div class="field"><label for="smart-bob-amount">Importe en bolivianos</label><input id="smart-bob-amount" name="amount" inputmode="decimal" maxlength="12" placeholder="50.00" value="${e(s.amount)}" ${locked?'readonly':''} ${s.busy?'disabled':''} required/></div>
+      <div class="field"><label for="smart-mode">Tipo de cotización</label><select id="smart-mode" name="mode"><option value="sandbox" ${s.mode==='sandbox'?'selected':''}>Prueba (tasa ficticia)</option><option value="reference" ${s.mode==='reference'?'selected':''}>Referencia de mercado</option></select></div>
+    </div>
+    <button type="submit" class="btn btn-primary" ${s.busy?'disabled':''}>${s.busy?'Consultando...':'Calcular conversión'}</button>
+  </form>`}
+  ${s.error?`<p class="tiny" role="alert">${e(s.error)}</p>`:''}
+  ${q?`<div class="smart-quote" id="smart-quote-result" role="status">
+    <span class="tag ${q.mode==='sandbox'?'gray':'confirmed'}">${q.mode==='sandbox'?'Cotización simulada':'Referencia de mercado (Coinbase)'}</span>
+    <div class="smart-values"><div><small>${s.direction==='pay'?'Importe del QR':'Importe de compra'}</small><strong>${e(formatAmount(q.bobAmount,2,2))} BOB</strong></div>${icon('arrow',20)}<div><small>${s.direction==='pay'?'XLM necesarios (estimación)':'XLM a recibir (estimación)'}</small><strong>${e(formatAmount(q.xlmAmount,2,7))} XLM</strong></div></div>
+    <p class="tiny">1 XLM = <span translate="no">${e(formatAmount(q.bobPerXlm,2,8))} BOB</span></p>
+    <p class="tiny">Sin comisiones de proveedor ni liquidación bancaria. No es una oferta ejecutable.</p>
+    <button type="button" class="btn btn-outline btn-small" data-action="smart-requote">Actualizar cotización</button>
+  </div>`:''}
+  <div class="smart-demo"><button type="button" class="btn btn-outline btn-small" data-action="smart-example">Probar QR de ejemplo</button>${s.sample?'<div class="qr" id="smart-sample-qr"></div><p class="tiny">QR de ejemplo sin cuenta bancaria asociada.</p>':''}</div>
+ </section>`;
+}
+function drawSmartExample(){
+ const el=document.querySelector('#smart-sample-qr');
+ if(!el||!state.smart.sample||typeof window.QRCode!=='function')return;
+ try{el.replaceChildren();new window.QRCode(el,{text:sampleMerchantQr(),width:180,height:180,colorDark:'#102d43',colorLight:'#ffffff',correctLevel:window.QRCode.CorrectLevel?.M});}catch{}
+}
+
 function scanPage() {
-  return `${pageHeader('Pagos','Pagar con QR','Escanea una tarjeta AYNQORA o un QR Stellar SEP-7. Revisarás los datos antes de autorizar cualquier envío.')}
+  return `${pageHeader('Pagos','Pagar con QR','Escanea códigos Stellar o QR de pago compatibles y calcula su conversión.')}
   
   <div class="qr-pay-layout">
     <section class="card panel qr-scan-panel">
@@ -534,7 +587,7 @@ function scanPage() {
         <button type="button" class="btn btn-outline" data-action="stop-camera" ${!state.scanning?'disabled':''}>Detener</button>
       </div>
       <video id="qr-video" autoplay muted playsinline style="display:${state.scanning?'block':'none'};width:100%;max-width:470px;border-radius:16px;margin-top:15px"></video>
-      <p class="tiny">AYNQORA reconoce identificadores de tarjeta, enlaces de billetera y solicitudes SEP-7 de Testnet.</p>
+      <p class="tiny">Compatible con tarjetas AYNQORA, Stellar SEP-7 y QR de comercio EMV con moneda identificable.</p>
     </section>
     <section class="card panel qr-input-panel">
       <span class="kicker">Otras formas de pagar</span><h2>Importar o pegar</h2>
@@ -545,14 +598,14 @@ function scanPage() {
           <small>Al seleccionarla se procesa automáticamente.</small>
         </div>
         <div class="field">
-          <label for="qr-text">Enlace o número AYNQORA</label>
-          <textarea name="uri" id="qr-text" rows="2" placeholder="AYN-... o web+stellar:pay?..." maxlength="2048" autocomplete="off"></textarea>
+          <label for="qr-text">Contenido del código QR</label>
+          <textarea name="uri" id="qr-text" rows="2" placeholder="AYN-..., SEP-7 o QR de pago" maxlength="2048" autocomplete="off"></textarea>
         </div>
         <button class="btn btn-outline" type="submit">${icon('search',17)} Buscar destinatario</button>
       </form>
       
     </section>
-  </div>`;
+  </div>${smartPanel()}`;
 }
 function transactions() {
   return `${pageHeader('Actividad','Movimientos','Transacciones consultadas directamente desde Stellar Testnet.',`<button class="btn btn-outline btn-small" data-action="refresh" ${state.isLoading||!state.account?'disabled':''}>${icon('refresh',16)} Actualizar</button>`)}
@@ -892,6 +945,7 @@ function render() {
   if (state.menu) document.querySelector('.drawer .nav-link')?.focus();
   drawVirtualCardQr();
   drawReceiveQr();
+  if(state.route==='scan')drawSmartExample();
   applyLanguage(app,state.locale);
   if(toastMessage)toastNode.textContent=i18n(toastMessage,state.locale);
 }
@@ -1047,6 +1101,16 @@ async function processQrContent(content) {
   }
   const walletAddress=parseWalletPaymentQr(value,location.origin);
   if(walletAddress){await stopCamera();location.hash='#/pay-wallet/'+walletAddress;notify('QR de billetera detectado. Comprueba el destinatario e introduce el importe.');return;}
+  if(state.route==='scan'&&!/^web\+stellar:/i.test(value)){
+    await stopCamera();resetSmartQr();
+    try{
+      const merchant=parseMerchantQr(value);
+      if(!merchant){state.smart.error=QR_ERRORS.unsupported;render();return;}
+      state.smart.merchant=merchant;state.smart.amount=merchant.currency==='BOB'?(merchant.amount||''):'';
+      if(merchant.currency==='BOB'&&merchant.amount&&!merchant.hasSurcharge){await loadSmartQuote();return;}
+      render();return;
+    }catch(err){state.smart.error=errorMessage(err,QR_ERRORS.invalid);render();return;}
+  }
   const p=parseTestnetPaymentUri(value);
   clearRecipient();state.sendCardId='';
   await stopCamera();state.sendDestination=p.destination;state.sendAmount=p.amount;
@@ -1076,6 +1140,7 @@ async function startCamera() {
 }
 document.addEventListener('input',event=>{
   const target=event.target;
+  if(target?.id==='smart-bob-amount'){smartInvalidate();state.smart.amount=target.value;document.querySelector('#smart-quote-result')?.remove?.();}
   if(target?.id==='profile-public-name')state.profileNameDraft=target.value;
   if(target?.id==='card-pay-amount')state.cardPayAmount=target.value;
   if(target?.id==='send-card-id'){
@@ -1099,6 +1164,7 @@ document.addEventListener('input',event=>{
   if(field){state.businessProfileDraft??=businessProfileDefaults();state.businessProfileDraft[field]=target.value;}
 });
 document.addEventListener('change',event=>{
+  if(event.target?.id==='smart-mode'&&['sandbox','reference'].includes(event.target.value)){smartInvalidate();state.smart.mode=event.target.value;if(normalizeBob(state.smart.amount))void loadSmartQuote();else render();return;}
   if(event.target?.id==='avatar-sharing'){void changeAvatarSharing(event.target.checked);return;}
   if(event.target?.id==='business-category'){state.businessProfileDraft??=businessProfileDefaults();state.businessProfileDraft.category=event.target.value;return;}
   if(event.target?.id==='business-period'&&BUSINESS_PERIODS.includes(event.target.value)){state.businessPeriod=event.target.value;render();document.querySelector('#business-period')?.focus();return;}
@@ -1115,6 +1181,14 @@ document.addEventListener('click',async event => {
   const button=event.target.closest('[data-action]');
   if (!button) return;
   const action=button.dataset.action;
+  if(action.startsWith('smart-')){
+    if(state.route!=='scan'||!canUseTools())return;
+    if(action==='smart-clear'){resetSmartQr();render();}
+    else if(action==='smart-example'){await stopCamera();resetSmartQr();state.smart.sample=true;state.smart.merchant=parseMerchantQr(sampleMerchantQr());state.smart.amount=state.smart.merchant.amount;await loadSmartQuote();}
+    else if(action==='smart-direction'&&['pay','buy'].includes(button.dataset.direction)){await stopCamera();const mode=state.smart.mode;resetSmartQr();state.smart.direction=button.dataset.direction;state.smart.mode=mode;render();}
+    else if(action==='smart-requote'&&(!state.smart.merchant||(state.smart.merchant.currency==='BOB'&&!state.smart.merchant.hasSurcharge)))await loadSmartQuote();
+    return;
+  }
   if(action==='business-profile'&&state.route==='business'&&!state.dataLoading&&!state.businessBusy&&state.businessLoaded){state.businessProfileOpen=!state.businessProfileOpen;state.businessProfileDraft??=businessProfileDefaults();render();return;}
   if(action==='business-connect-wallet'&&state.route==='business'&&canUseTools()&&!state.businessBusy&&!isBusinessConfigured(state.business)){
     const ctx=businessContext();state.businessBusy=true;render();
@@ -1242,7 +1316,7 @@ document.addEventListener('keydown',event => {
 });
 document.addEventListener('submit',async event => {
   const form=event.target;
-  const privateForms=['address-form','create-form','quick-receive-form','business-charge-form','business-filter-form','send-form','business-form','qr-import-form','mainnet-lookup-form','card-payment-form','wallet-payment-form','profile-name-form'];
+  const privateForms=['address-form','create-form','quick-receive-form','business-charge-form','business-filter-form','send-form','business-form','qr-import-form','smart-quote-form','mainnet-lookup-form','card-payment-form','wallet-payment-form','profile-name-form'];
   const authForms=['login-form','register-form','forgot-form','reset-form'];
   if (![...privateForms,...authForms].includes(form.id)) return;
   event.preventDefault();
@@ -1357,6 +1431,12 @@ document.addEventListener('submit',async event => {
     } catch(err){notify(errorMessage(err,'No se pudo crear la solicitud.'));}
     return;
   }
+  if(form.id==='smart-quote-form'){
+    if(state.route!=='scan'||state.smart.busy)return;
+    const m=state.smart.merchant;if(m&&(m.currency!=='BOB'||m.hasSurcharge))return;
+    const mode=String(data.get('mode')||'');if(!['sandbox','reference'].includes(mode))return;
+    state.smart.mode=mode;state.smart.amount=m?.amount??String(data.get('amount')||'');await loadSmartQuote();return;
+  }
   if(form.id==='qr-import-form') {
     try {
       const file=data.get('image');
@@ -1406,6 +1486,7 @@ window.addEventListener('hashchange',()=>{
   void stopCamera();
   const wasExplorar=state.demo;
   const next=resolvePage(location.hash,Boolean(state.user),state.authStatus).page;
+  if(next!=='scan')resetSmartQr();
   if(next!=='send'&&next!=='pay-card'){clearRecipient();state.sendCardId='';}
   if(next==='pay-card'&&currentCardLink()!==state.recipientCard?.public_id)clearRecipient();
   if(next!=='pay-card')cardLinkEpoch++;

@@ -1,4 +1,5 @@
 import http from 'node:http';
+import smartQuote from '../api/smart-quote.js';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +12,7 @@ http.createServer(async (req,res)=>{
   try {
     const url = new URL(req.url,'http://localhost');
     let name = decodeURIComponent(url.pathname);
+    if(name==='/api/smart-quote'){await smartQuote(req,res);return;}
     if (name === '/config.js') { res.writeHead(200,{'Content-Type':'text/javascript; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}); res.end(toConfigJavaScript(config)); return; }
     if (name === '/') name = '/index.html';
     if (!(/^\/src\/[A-Za-z0-9_./-]+\.(js|css)$/.test(name) || /^\/assets\/[A-Za-z0-9_.-]+\.(png|jpe?g|webp)$/.test(name) || name==='/index.html')) {res.writeHead(404);res.end('Not found');return;}

@@ -2836,5 +2836,203 @@ export const extraEntries = [
     "AYNQORA connects payment requests, QR codes and transactions with Stellar.",
     "AYNQORA conecta solicitações, QR e movimentações à Stellar.",
     "AYNQORA relie les demandes, les QR et les opérations à Stellar."
+  ],
+  [
+    "Escanea códigos Stellar o QR de pago compatibles y calcula su conversión.",
+    "Scan compatible Stellar or payment QR codes and calculate their conversion.",
+    "Escaneie códigos Stellar ou QR de pagamento compatíveis e calcule a conversão.",
+    "Scannez des QR Stellar ou de paiement compatibles et calculez leur conversion."
+  ],
+  [
+    "Compatible con tarjetas AYNQORA, Stellar SEP-7 y QR de comercio EMV con moneda identificable.",
+    "Supports AYNQORA cards, Stellar SEP-7 and EMV merchant QR codes with identifiable currencies.",
+    "Compatível com cartões AYNQORA, Stellar SEP-7 e QR comerciais EMV com moeda identificável.",
+    "Compatible avec les cartes AYNQORA, Stellar SEP-7 et les QR marchands EMV dont la devise est identifiable."
+  ],
+  [
+    "Contenido del código QR",
+    "QR code content",
+    "Conteúdo do código QR",
+    "Contenu du code QR"
+  ],
+  [
+    "AYN-..., SEP-7 o QR de pago",
+    "AYN-..., SEP-7 or payment QR",
+    "AYN-..., SEP-7 ou QR de pagamento",
+    "AYN-..., SEP-7 ou QR de paiement"
+  ],
+  [
+    "Conversión BOB / XLM",
+    "BOB / XLM conversion",
+    "Conversão BOB / XLM",
+    "Conversion BOB / XLM"
+  ],
+  [
+    "Sin liquidación real",
+    "No real settlement",
+    "Sem liquidação real",
+    "Sans règlement réel"
+  ],
+  [
+    "Dirección de conversión",
+    "Conversion direction",
+    "Direção da conversão",
+    "Sens de conversion"
+  ],
+  [
+    "Pagar QR con XLM",
+    "Pay QR with XLM",
+    "Pagar QR com XLM",
+    "Payer un QR en XLM"
+  ],
+  [
+    "Comprar XLM con BOB",
+    "Buy XLM with BOB",
+    "Comprar XLM com BOB",
+    "Acheter des XLM en BOB"
+  ],
+  [
+    "Datos del QR (no verificados)",
+    "QR details (unverified)",
+    "Dados do QR (não verificados)",
+    "Données du QR (non vérifiées)"
+  ],
+  [
+    "Quitar QR",
+    "Remove QR",
+    "Remover QR",
+    "Retirer le QR"
+  ],
+  [
+    "Este QR contiene recargos que todavía no se pueden calcular.",
+    "This QR contains surcharges that cannot yet be calculated.",
+    "Este QR contém acréscimos que ainda não podem ser calculados.",
+    "Ce QR contient des frais supplémentaires qui ne peuvent pas encore être calculés."
+  ],
+  [
+    "Importe en bolivianos",
+    "Amount in bolivianos",
+    "Valor em bolivianos",
+    "Montant en bolivianos"
+  ],
+  [
+    "Tipo de cotización",
+    "Quote type",
+    "Tipo de cotação",
+    "Type de cotation"
+  ],
+  [
+    "Prueba (tasa ficticia)",
+    "Test (fictional rate)",
+    "Teste (taxa fictícia)",
+    "Test (taux fictif)"
+  ],
+  [
+    "Referencia de mercado",
+    "Market reference",
+    "Referência de mercado",
+    "Référence de marché"
+  ],
+  [
+    "Calcular conversión",
+    "Calculate conversion",
+    "Calcular conversão",
+    "Calculer la conversion"
+  ],
+  [
+    "Cotización simulada",
+    "Simulated quote",
+    "Cotação simulada",
+    "Cotation simulée"
+  ],
+  [
+    "Referencia de mercado (Coinbase)",
+    "Market reference (Coinbase)",
+    "Referência de mercado (Coinbase)",
+    "Référence de marché (Coinbase)"
+  ],
+  [
+    "Importe del QR",
+    "QR amount",
+    "Valor do QR",
+    "Montant du QR"
+  ],
+  [
+    "Importe de compra",
+    "Purchase amount",
+    "Valor da compra",
+    "Montant de l'achat"
+  ],
+  [
+    "XLM necesarios (estimación)",
+    "XLM needed (estimate)",
+    "XLM necessários (estimativa)",
+    "XLM nécessaires (estimation)"
+  ],
+  [
+    "XLM a recibir (estimación)",
+    "XLM to receive (estimate)",
+    "XLM a receber (estimativa)",
+    "XLM à recevoir (estimation)"
+  ],
+  [
+    "Sin comisiones de proveedor ni liquidación bancaria. No es una oferta ejecutable.",
+    "Provider fees and bank settlement excluded. This is not an executable offer.",
+    "Sem taxas do provedor nem liquidação bancária. Não é uma oferta executável.",
+    "Hors frais du prestataire et règlement bancaire. Ce n'est pas une offre exécutable."
+  ],
+  [
+    "Actualizar cotización",
+    "Refresh quote",
+    "Atualizar cotação",
+    "Actualiser la cotation"
+  ],
+  [
+    "Probar QR de ejemplo",
+    "Try sample QR",
+    "Testar QR de exemplo",
+    "Tester un QR exemple"
+  ],
+  [
+    "QR de ejemplo sin cuenta bancaria asociada.",
+    "Sample QR without an associated bank account.",
+    "QR de exemplo sem conta bancária associada.",
+    "QR exemple sans compte bancaire associé."
+  ],
+  [
+    "El QR de pago tiene un formato o código de integridad inválido.",
+    "The payment QR format or checksum is invalid.",
+    "O QR de pagamento tem formato ou código de integridade inválido.",
+    "Le format ou le code d'intégrité du QR de paiement est invalide."
+  ],
+  [
+    "Este formato QR todavía no es compatible. Puedes introducir el importe manualmente para una prueba.",
+    "This QR format is not yet supported. Enter the amount manually for a test.",
+    "Este formato QR ainda não é compatível. Informe o valor manualmente para um teste.",
+    "Ce format QR n'est pas encore compatible. Saisissez le montant manuellement pour un test."
+  ],
+  [
+    "La moneda de este QR todavía no está habilitada para cotizaciones.",
+    "This QR currency is not yet enabled for quotes.",
+    "A moeda deste QR ainda não está habilitada para cotações.",
+    "La devise de ce QR n'est pas encore disponible pour les cotations."
+  ],
+  [
+    "Introduce un importe en BOB entre 0,01 y 100.000,00, con hasta dos decimales.",
+    "Enter a BOB amount between 0.01 and 100,000.00, with up to two decimal places.",
+    "Informe um valor em BOB entre 0,01 e 100.000,00, com até duas casas decimais.",
+    "Saisissez un montant en BOB entre 0,01 et 100 000,00, avec deux décimales maximum."
+  ],
+  [
+    "No se pudo obtener la cotización. Intenta nuevamente.",
+    "Could not obtain the quote. Try again.",
+    "Não foi possível obter a cotação. Tente novamente.",
+    "Impossible d'obtenir la cotation. Réessayez."
+  ],
+  [
+    "La cotización de mercado no está disponible. Puedes usar el modo de prueba.",
+    "The market quote is unavailable. You can use test mode.",
+    "A cotação de mercado está indisponível. Você pode usar o modo de teste.",
+    "La cotation du marché est indisponible. Vous pouvez utiliser le mode test."
   ]
 ];

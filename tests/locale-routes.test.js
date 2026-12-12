@@ -58,6 +58,9 @@ test('changing the language translates every public and guest route and the card
       assert.equal(globalThis.document.documentElement.lang,lang);
       const label=app.elements.find(el=>el.attrs['aria-label']===i18n('Abrir menú',lang));
       assert.ok(label,route+' '+lang+' menu accessibility label');
+      if(route.endsWith('/scan')){
+        for(const phrase of ['Conversión BOB / XLM','Pagar QR con XLM','Comprar XLM con BOB','Calcular conversión','Probar QR de ejemplo'])assert.ok(nodes.includes(i18n(phrase,lang)),lang+' '+phrase);
+      }
       if(route==='#/terms'){
         for(const phrase of ['Alcance y red de prueba','Billeteras y seguridad','Transferencias y comprobantes','Tarjeta virtual e identidad','Datos personales y privacidad','Acceso público y herramientas'])assert.ok(nodes.includes(i18n(phrase,lang)),lang+' '+phrase);
       }
