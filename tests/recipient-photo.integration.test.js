@@ -37,7 +37,7 @@ test('recipient photo appears on ID lookup and remains in the transfer review',a
  assert.match(f.app.innerHTML,/alt="Foto de perfil del destinatario"/);
  await f.submit('send-form',{destination:ADDRESS,amount:'10',memo:''});await flush();
  const review=f.app.innerHTML.slice(f.app.innerHTML.indexOf('class="transfer-review"'));
- assert.match(review,/Foto de perfil del destinatario/);assert.match(review,/Firmar y enviar con Varial/);
+ assert.match(review,/Foto de perfil del destinatario/);assert.match(review,/Firmar y enviar con tu billetera/);
  f.change('send-dest',OTHER);f.rerender();
  assert.doesNotMatch(f.app.innerHTML,/Foto de perfil del destinatario/);
  assert.doesNotMatch(f.app.innerHTML,/class="transfer-review"/);
@@ -67,7 +67,7 @@ test('private recipient still has a usable payment form without a photo',async()
  assert.doesNotMatch(f.app.innerHTML,/Foto de perfil del destinatario/);
  assert.match(f.app.innerHTML,/id="send-dest"[^>]*value="G[A-Z2-7]{55}"/);
  await f.submit('send-form',{destination:ADDRESS,amount:'10',memo:''});await flush();
- assert.match(f.app.innerHTML,/Firmar y enviar con Varial/);
+ assert.match(f.app.innerHTML,/Firmar y enviar con tu billetera/);
 });
 
 test('profile settings are separate from the financial summary and persist the explicit name',async()=>{

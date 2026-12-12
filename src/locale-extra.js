@@ -1842,6 +1842,66 @@ export const extraEntries = [
     "AYNQORA nécessite JavaScript pour consulter les opérations et créer des demandes de paiement."
   ],
   [
+    "Has creado demasiadas solicitudes en poco tiempo. Espera unos minutos e inténtalo de nuevo.",
+    "You have created too many requests in a short time. Wait a few minutes and try again.",
+    "Você criou solicitações demais em pouco tempo. Aguarde alguns minutos e tente novamente.",
+    "Vous avez créé trop de demandes en peu de temps. Attendez quelques minutes et réessayez."
+  ],
+  [
+    "Tienes demasiadas solicitudes pendientes. Espera a que venzan o cancela algunas antes de crear otra.",
+    "You have too many pending requests. Wait for some to expire or cancel a few before creating another.",
+    "Você tem solicitações pendentes demais. Aguarde algumas vencerem ou cancele algumas antes de criar outra.",
+    "Vous avez trop de demandes en attente. Attendez que certaines expirent ou annulez-en avant d'en créer une autre."
+  ],
+  [
+    "¿Cancelar este cobro? El código QR dejará de ser válido.",
+    "Cancel this charge? The QR code will stop being valid.",
+    "Cancelar esta cobrança? O código QR deixará de ser válido.",
+    "Annuler cet encaissement ? Le code QR ne sera plus valide."
+  ],
+  [
+    "La caducidad de la solicitud no es válida.",
+    "The request expiry is not valid.",
+    "A validade da solicitação não é válida.",
+    "L'expiration de la demande n'est pas valide."
+  ],
+  [
+    "El monto supera el máximo permitido de 9999999999.",
+    "The amount exceeds the maximum allowed, 9999999999.",
+    "O valor excede o máximo permitido de 9999999999.",
+    "Le montant dépasse le maximum autorisé de 9999999999."
+  ],
+  [
+    "Equivale a {0} {1} · cotización de {2}",
+    "Equals {0} {1} · quote from {2}",
+    "Equivale a {0} {1} · cotação das {2}",
+    "Équivaut à {0} {1} · cours de {2}"
+  ],
+  [
+    "Verifica la propiedad de tu billetera antes de emitir la tarjeta.",
+    "Verify your wallet ownership before issuing the card.",
+    "Verifique a propriedade da sua carteira antes de emitir o cartão.",
+    "Vérifiez la propriété de votre portefeuille avant de créer la carte."
+  ],
+  [
+    "Para emitir tu tarjeta primero debes demostrar que controlas esta billetera con una firma. Vincularla no basta.",
+    "To issue your card you must first prove you control this wallet with a signature. Linking it is not enough.",
+    "Para emitir seu cartão, primeiro você deve provar que controla esta carteira com uma assinatura. Vinculá-la não basta.",
+    "Pour créer votre carte, vous devez d'abord prouver que vous contrôlez ce portefeuille par une signature. L'associer ne suffit pas."
+  ],
+  [
+    "Dirección pendiente de verificar",
+    "Address pending verification",
+    "Endereço pendente de verificação",
+    "Adresse à vérifier"
+  ],
+  [
+    "Billetera verificada. El número y el destino quedarán fijos tras la emisión.",
+    "Wallet verified. The number and destination will be fixed after issuance.",
+    "Carteira verificada. O número e o destino ficarão fixos após a emissão.",
+    "Portefeuille vérifié. Le numéro et la destination seront fixes après la création."
+  ],
+  [
     "Foto de perfil",
     "Profile photo",
     "Foto de perfil",
@@ -2196,12 +2256,6 @@ export const extraEntries = [
     "Terminal de paiement"
   ],
   [
-    "Nuevo cobro",
-    "New payment request",
-    "Nova cobrança",
-    "Nouvelle demande"
-  ],
-  [
     "Introduce el importe y muestra el QR a tu cliente.",
     "Enter the amount and show the QR to your customer.",
     "Informe o valor e mostre o QR ao cliente.",
@@ -2278,12 +2332,6 @@ export const extraEntries = [
     "All",
     "Todos",
     "Tous"
-  ],
-  [
-    "Vencido",
-    "Expired",
-    "Expirado",
-    "Expiré"
   ],
   [
     "Otro estado",
