@@ -112,3 +112,7 @@ Signed-in payers can see the recipient's current photo after resolving an exact 
 ### My profile
 
 Authenticated users manage their photo, optional public display name, photo-sharing preference, private sign-in email and card ID at `#/app/profile`. Financial overview no longer contains personal settings or the sign-in email. A nonempty name is shared only after exact card/address lookup by an authenticated payer; clearing it hides it. It is never inferred from email or account metadata. Existing avatar privacy and storage limits remain unchanged.
+
+### Terms and quieter interface
+
+The public `#/terms` document consolidates recurring Testnet, non-custodial wallet, virtual card, guest data, privacy, QR and payment limitations in four languages. Links are available from the navigation, landing footer and authentication screens. Routine status banners were removed from the dashboard and tools; network identification, errors, pending/confirmed transfer states, irreversible card issuance confirmation and profile-sharing consent remain. The terms are a product-specific draft for this test prototype, not a legally reviewed commercial agreement.

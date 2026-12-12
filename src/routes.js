@@ -7,6 +7,7 @@ export const AUTH_PAGES = Object.freeze(['login','register','forgot','reset']);
 
 export function resolvePage(hash='',hasVerifiedUser=false,authStatus='anonymous') {
   const path=String(hash).replace(/^#\/?/,'').split('?')[0];
+  if(path==='terms')return {page:'terms',requested:null,guest:false};
   if(path.startsWith('pay/')) return {page:'pay-card',requested:null,guest:false};
   if(path.startsWith('pay-wallet/')) return {page:'pay-wallet',requested:null,guest:false};
   if(path.startsWith('explore/') || path.startsWith('demo/')) {

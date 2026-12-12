@@ -40,7 +40,7 @@ test('changing the language translates every public and guest route and the card
   await import('../src/app.js');
   const pages=[
     ['#/','Tus pagos,'],['#/login','Bienvenido de nuevo'],['#/register','Crea tu cuenta'],
-    ['#/forgot','Recuperar contraseña'],['#/reset','Establecer nueva contraseña'],
+    ['#/forgot','Recuperar contraseña'],['#/reset','Establecer nueva contraseña'],['#/terms','Términos y condiciones'],
     ['#/explore/overview','Tu espacio financiero'],['#/explore/receive','Recibir con QR'],
     ['#/explore/requests','Solicitudes de pago'],['#/explore/send','Enviar un pago'],
     ['#/explore/scan','Pagar con QR'],['#/explore/transactions','Movimientos'],
@@ -58,6 +58,10 @@ test('changing the language translates every public and guest route and the card
       assert.equal(globalThis.document.documentElement.lang,lang);
       const label=app.elements.find(el=>el.attrs['aria-label']===i18n('Abrir menú',lang));
       assert.ok(label,route+' '+lang+' menu accessibility label');
+      if(route==='#/terms'){
+        for(const phrase of ['Alcance y red de prueba','Billeteras y seguridad','Transferencias y comprobantes','Tarjeta virtual e identidad','Datos personales y privacidad','Acceso público y herramientas'])assert.ok(nodes.includes(i18n(phrase,lang)),lang+' '+phrase);
+      }
+      if(route.startsWith('#/explore/'))assert.ok(!nodes.includes(i18n('Stellar Testnet · acceso público.',lang)));
       if(route.endsWith('/business')){
         assert.ok(nodes.includes(i18n('CONFIGURA TU NEGOCIO',lang)));
         assert.ok(!nodes.includes(i18n('Nuevo cobro',lang)));

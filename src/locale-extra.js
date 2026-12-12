@@ -2674,5 +2674,167 @@ export const extraEntries = [
     "Public name must contain no more than 60 valid characters.",
     "O nome público deve ter até 60 caracteres válidos.",
     "Le nom public doit comporter au maximum 60 caractères valides."
+  ],
+  [
+    "Términos y condiciones",
+    "Terms and conditions",
+    "Termos e condições",
+    "Conditions générales"
+  ],
+  [
+    "Información sobre el servicio",
+    "About the service",
+    "Informações sobre o serviço",
+    "Informations sur le service"
+  ],
+  [
+    "Versión de prueba · AYNQORA",
+    "Test version · AYNQORA",
+    "Versão de teste · AYNQORA",
+    "Version de test · AYNQORA"
+  ],
+  [
+    "Lee estas condiciones para conocer el alcance del servicio, sus funciones y el tratamiento de tus datos.",
+    "Read these terms to understand the scope of the service, its features and how your data is handled.",
+    "Leia estes termos para conhecer o alcance do serviço, suas funções e o tratamento dos seus dados.",
+    "Lisez ces conditions pour comprendre la portée du service, ses fonctions et le traitement de vos données."
+  ],
+  [
+    "Alcance y red de prueba",
+    "Scope and test network",
+    "Escopo e rede de teste",
+    "Portée et réseau de test"
+  ],
+  [
+    "AYNQORA es un prototipo de cobros, pagos y consulta de operaciones sobre Stellar. Las transferencias, solicitudes, tarjetas virtuales y fondos de prueba operan en Stellar Testnet. Los activos de Testnet no tienen valor monetario y la red puede reiniciarse. La consulta de Stellar Mainnet es de solo lectura: no habilita pagos ni vincula una billetera para transferencias en esa red.",
+    "AYNQORA is a prototype for payment requests, payments and transaction lookup on Stellar. Transfers, requests, virtual cards and test funds operate on Stellar Testnet. Testnet assets have no monetary value and the network may reset. Stellar Mainnet lookup is read-only: it does not enable payments or link a wallet for transfers on that network.",
+    "AYNQORA é um protótipo de cobranças, pagamentos e consulta de operações na Stellar. Transferências, solicitações, cartões virtuais e fundos de teste operam na Stellar Testnet. Os ativos da Testnet não têm valor monetário e a rede pode ser reiniciada. A consulta da Stellar Mainnet é somente leitura: não permite pagamentos nem vincula uma carteira para transferências nessa rede.",
+    "AYNQORA est un prototype de demandes de paiement, de paiements et de consultation des opérations sur Stellar. Les transferts, demandes, cartes virtuelles et fonds de test fonctionnent sur Stellar Testnet. Les actifs de Testnet n’ont pas de valeur monétaire et le réseau peut être réinitialisé. La consultation de Stellar Mainnet est en lecture seule : elle ne permet ni de payer ni de lier un portefeuille pour des transferts sur ce réseau."
+  ],
+  [
+    "Billeteras y seguridad",
+    "Wallets and security",
+    "Carteiras e segurança",
+    "Portefeuilles et sécurité"
+  ],
+  [
+    "AYNQORA no custodia tus claves privadas. Introduce únicamente direcciones públicas Stellar (G...). No compartas claves secretas (S...), contraseñas ni frases de recuperación. Consultar o vincular una dirección pública no acredita la propiedad de la cuenta ni permite mover sus fondos. La firma de las transferencias requiere una billetera compatible, como Varial. Revisa la red, el destinatario, el importe, el memo y la comisión antes de autorizar.",
+    "AYNQORA does not hold your private keys. Enter only Stellar public addresses (G...). Do not share secret keys (S...), passwords or recovery phrases. Looking up or linking a public address does not prove account ownership or allow funds to be moved. Transfers require signing with a compatible wallet, such as Varial. Review the network, recipient, amount, memo and fee before authorizing.",
+    "AYNQORA não guarda suas chaves privadas. Informe apenas endereços públicos Stellar (G...). Não compartilhe chaves secretas (S...), senhas nem frases de recuperação. Consultar ou vincular um endereço público não comprova a titularidade da conta nem permite movimentar seus fundos. As transferências exigem assinatura em uma carteira compatível, como Varial. Confira a rede, o destinatário, o valor, o memo e a taxa antes de autorizar.",
+    "AYNQORA ne conserve pas vos clés privées. Saisissez uniquement des adresses publiques Stellar (G...). Ne partagez pas de clés secrètes (S...), de mots de passe ni de phrases de récupération. Consulter ou lier une adresse publique ne prouve pas la propriété du compte et ne permet pas de déplacer ses fonds. Les transferts doivent être signés avec un portefeuille compatible, comme Varial. Vérifiez le réseau, le destinataire, le montant, le mémo et les frais avant d’autoriser."
+  ],
+  [
+    "Transferencias y comprobantes",
+    "Transfers and receipts",
+    "Transferências e comprovantes",
+    "Transferts et justificatifs"
+  ],
+  [
+    "Las solicitudes de cobro no equivalen a pagos recibidos. La confirmación se comprueba en Stellar. Una operación pendiente o con resultado desconocido debe verificarse antes de repetir el envío. AYNQORA no puede revertir una transacción confirmada en la red. Los negocios deben comprobar el cobro antes de entregar un producto; los cobros de prueba no constituyen ingresos monetarios reales. Las estadísticas solo reflejan los registros disponibles en la aplicación.",
+    "Payment requests are not payments received. Confirmation is checked on Stellar. A pending transaction or one with an unknown outcome must be verified before sending again. AYNQORA cannot reverse a transaction confirmed on the network. Businesses should verify payment before delivering a product; test payments are not real monetary revenue. Statistics only reflect records available in the application.",
+    "Solicitações de cobrança não equivalem a pagamentos recebidos. A confirmação é verificada na Stellar. Uma operação pendente ou com resultado desconhecido deve ser verificada antes de repetir o envio. AYNQORA não pode reverter uma transação confirmada na rede. Os negócios devem verificar a cobrança antes de entregar um produto; cobranças de teste não constituem receita monetária real. As estatísticas refletem apenas os registros disponíveis no aplicativo.",
+    "Les demandes de paiement ne sont pas des paiements reçus. La confirmation est vérifiée sur Stellar. Une opération en attente ou dont le résultat est inconnu doit être vérifiée avant tout nouvel envoi. AYNQORA ne peut pas annuler une transaction confirmée sur le réseau. Les commerces doivent vérifier le paiement avant de livrer un produit ; les paiements de test ne constituent pas des revenus monétaires réels. Les statistiques reflètent uniquement les données disponibles dans l’application."
+  ],
+  [
+    "Tarjeta virtual e identidad",
+    "Virtual card and identity",
+    "Cartão virtual e identidade",
+    "Carte virtuelle et identité"
+  ],
+  [
+    "AYNQORA ID es un identificador de pago, no una tarjeta bancaria. Se emite una sola tarjeta por cuenta y su identificador y dirección receptora permanecen fijos. Elige una dirección que controles. Cambiar la billetera del panel no modifica el destino de la tarjeta ya emitida. El código secreto adicional no está habilitado. El nombre y la fotografía del perfil ayudan a reconocer al destinatario, pero no certifican su identidad ni su propiedad de la billetera.",
+    "AYNQORA ID is a payment identifier, not a bank card. One card is issued per account, with a fixed identifier and receiving address. Choose an address you control. Changing the dashboard wallet does not change an issued card's destination. The additional secret code is not enabled. A profile name and photo help identify a recipient but do not certify identity or wallet ownership.",
+    "AYNQORA ID é um identificador de pagamento, não um cartão bancário. É emitido um cartão por conta, com identificador e endereço receptor fixos. Escolha um endereço que você controla. Alterar a carteira do painel não muda o destino do cartão emitido. O código secreto adicional não está habilitado. O nome e a foto do perfil ajudam a reconhecer o destinatário, mas não certificam sua identidade nem a titularidade da carteira.",
+    "AYNQORA ID est un identifiant de paiement, et non une carte bancaire. Une seule carte est émise par compte, avec un identifiant et une adresse de réception fixes. Choisissez une adresse que vous contrôlez. Changer le portefeuille du tableau de bord ne modifie pas la destination d’une carte déjà émise. Le code secret supplémentaire n’est pas activé. Le nom et la photo du profil aident à reconnaître le destinataire, mais ne certifient ni son identité ni la propriété du portefeuille."
+  ],
+  [
+    "Datos personales y privacidad",
+    "Personal data and privacy",
+    "Dados pessoais e privacidade",
+    "Données personnelles et confidentialité"
+  ],
+  [
+    "Las cuentas registradas utilizan Supabase para la autenticación y el almacenamiento de perfiles, direcciones vinculadas, solicitudes, tarjetas y datos comerciales. El correo de acceso no se comparte en la búsqueda de destinatarios. El nombre público es opcional y puede ocultarse dejándolo vacío. La foto se comparte con usuarios autenticados que encuentren tu tarjeta solo si activas esa preferencia. Puedes cambiar o eliminar la foto; se mantiene un único archivo de perfil vigente. Las operaciones publicadas en Stellar y las direcciones de la red son consultables públicamente. No es posible garantizar que terceros eliminen información que ya hayan recibido.",
+    "Registered accounts use Supabase for authentication and storage of profiles, linked addresses, payment requests, cards and business data. The sign-in email is not shared in recipient searches. The public name is optional and can be hidden by leaving it blank. Your photo is shared with signed-in users who find your card only if you enable that preference. You can replace or remove your photo; a single current profile file is kept. Transactions published on Stellar and network addresses are publicly accessible. It cannot be guaranteed that third parties delete information they have already received.",
+    "Contas registradas usam Supabase para autenticação e armazenamento de perfis, endereços vinculados, solicitações, cartões e dados comerciais. O e-mail de acesso não é compartilhado na busca de destinatários. O nome público é opcional e pode ser ocultado deixando-o em branco. A foto é compartilhada com usuários conectados que encontrarem seu cartão somente se você ativar essa preferência. Você pode substituir ou excluir a foto; mantém-se um único arquivo de perfil vigente. Operações publicadas na Stellar e endereços da rede são consultáveis publicamente. Não é possível garantir que terceiros apaguem informações que já receberam.",
+    "Les comptes inscrits utilisent Supabase pour l’authentification et le stockage des profils, adresses liées, demandes, cartes et données commerciales. L’adresse e-mail de connexion n’est pas partagée dans la recherche de destinataires. Le nom public est facultatif et peut être masqué en le laissant vide. La photo est partagée avec les utilisateurs connectés qui trouvent votre carte uniquement si vous activez cette préférence. Vous pouvez remplacer ou supprimer la photo ; un seul fichier de profil actuel est conservé. Les opérations publiées sur Stellar et les adresses du réseau sont accessibles publiquement. Il n’est pas possible de garantir que des tiers effacent les informations déjà reçues."
+  ],
+  [
+    "Acceso público y herramientas",
+    "Guest access and tools",
+    "Acesso público e ferramentas",
+    "Accès public et outils"
+  ],
+  [
+    "Los datos del modo de exploración se conservan en el navegador y pueden perderse al borrar su almacenamiento. Las imágenes de QR se procesan en el dispositivo y la cámara requiere autorización. Friendbot permite activar cuentas nuevas en Testnet; no recarga cuentas ya activas. AYNQORA depende de servicios externos, incluida la red Stellar, y su disponibilidad puede variar. Utiliza este prototipo únicamente para pruebas y no para pagos de bienes o servicios con valor real.",
+    "Explore-mode data is stored in the browser and may be lost if its storage is cleared. QR images are processed on the device and camera access requires permission. Friendbot activates new Testnet accounts; it does not refill active accounts. AYNQORA depends on external services, including Stellar, and availability may vary. Use this prototype only for testing, not to pay for goods or services of real value.",
+    "Os dados do modo de exploração são mantidos no navegador e podem ser perdidos ao limpar seu armazenamento. Imagens de QR são processadas no dispositivo e a câmera exige autorização. Friendbot ativa novas contas na Testnet; não recarrega contas já ativas. AYNQORA depende de serviços externos, incluindo Stellar, e sua disponibilidade pode variar. Use este protótipo apenas para testes, não para pagar bens ou serviços com valor real.",
+    "Les données du mode exploration sont conservées dans le navigateur et peuvent être perdues si son stockage est effacé. Les images QR sont traitées sur l’appareil et la caméra nécessite une autorisation. Friendbot active de nouveaux comptes Testnet ; il ne recharge pas les comptes déjà actifs. AYNQORA dépend de services externes, dont Stellar, et sa disponibilité peut varier. Utilisez ce prototype uniquement pour des tests, et non pour payer des biens ou services ayant une valeur réelle."
+  ],
+  [
+    "Volver a AYNQORA",
+    "Back to AYNQORA",
+    "Voltar à AYNQORA",
+    "Retour à AYNQORA"
+  ],
+  [
+    "Saldo de prueba · Testnet",
+    "Test balance · Testnet",
+    "Saldo de teste · Testnet",
+    "Solde de test · Testnet"
+  ],
+  [
+    "Activa una nueva cuenta mediante Friendbot.",
+    "Activate a new account through Friendbot.",
+    "Ative uma nova conta pelo Friendbot.",
+    "Activez un nouveau compte via Friendbot."
+  ],
+  [
+    "Comparte tu AYNQORA ID o su código QR para recibir pagos.",
+    "Share your AYNQORA ID or its QR code to receive payments.",
+    "Compartilhe seu AYNQORA ID ou código QR para receber pagamentos.",
+    "Partagez votre AYNQORA ID ou son code QR pour recevoir des paiements."
+  ],
+  [
+    "Este QR abre el pago por AYNQORA ID.",
+    "This QR opens payment by AYNQORA ID.",
+    "Este QR abre o pagamento por AYNQORA ID.",
+    "Ce QR ouvre le paiement par AYNQORA ID."
+  ],
+  [
+    "Al seleccionarla se procesa automáticamente.",
+    "The image is processed automatically when selected.",
+    "A imagem é processada automaticamente ao selecioná-la.",
+    "L’image est traitée automatiquement lors de sa sélection."
+  ],
+  [
+    "Vincula una dirección pública para consultar saldos y movimientos.",
+    "Link a public address to view balances and transactions.",
+    "Vincule um endereço público para consultar saldos e movimentações.",
+    "Liez une adresse publique pour consulter les soldes et les opérations."
+  ],
+  [
+    "Solo direcciones públicas G...",
+    "Public G... addresses only.",
+    "Apenas endereços públicos G...",
+    "Adresses publiques G... uniquement."
+  ],
+  [
+    "Usa una dirección pública G... de Testnet distinta de tu billetera personal.",
+    "Use a public Testnet G... address different from your personal wallet.",
+    "Use um endereço público G... da Testnet diferente da sua carteira pessoal.",
+    "Utilisez une adresse publique G... de Testnet distincte de votre portefeuille personnel."
+  ],
+  [
+    "Emite la tarjeta solo para una dirección que controles. Quedará vinculada permanentemente a esa dirección y no podrás emitir otra. ¿Quieres emitirla?",
+    "Issue the card only for an address you control. It will be permanently linked to that address, and you cannot issue another. Issue the card?",
+    "Emita o cartão apenas para um endereço que você controla. Ele ficará vinculado permanentemente a esse endereço e você não poderá emitir outro. Deseja emitir?",
+    "Émettez la carte uniquement pour une adresse que vous contrôlez. Elle sera définitivement liée à cette adresse et vous ne pourrez pas en émettre une autre. Voulez-vous l’émettre ?"
+  ],
+  [
+    "AYNQORA conecta solicitudes, QR y movimientos con Stellar.",
+    "AYNQORA connects payment requests, QR codes and transactions with Stellar.",
+    "AYNQORA conecta solicitações, QR e movimentações à Stellar.",
+    "AYNQORA relie les demandes, les QR et les opérations à Stellar."
   ]
 ];
