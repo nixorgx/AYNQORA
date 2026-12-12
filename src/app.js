@@ -530,7 +530,10 @@ function resetSmartQr(){smartEpoch++;state.smart=smartInitial();}
 function smartInvalidate(){smartEpoch++;state.smart.quote=null;state.smart.error='';state.smart.busy=false;}
 async function loadSmartQuote(){
  const smart=state.smart,amount=normalizeBob(smart.amount);
- if(!amount){smart.error=QR_ERRORS.amount;render();return;}
+ if(!amount){smartInvalidate();smart.error=QR_ERRORS.amount;render();return;}
+ if(smart.merchant&&(smart.merchant.currency!=='BOB'||smart.merchant.hasSurcharge))return;
+ await stopCamera();
+ if(state.smart!==smart||state.route!=='scan')return;
  smartInvalidate();const epoch=smartEpoch;
  smart.amount=amount;smart.busy=true;render();
  try{
@@ -542,7 +545,7 @@ async function loadSmartQuote(){
 function smartPanel(){
  const s=state.smart,m=s.merchant,q=s.quote,locked=m?.amount!==null&&m?.amount!==undefined;
  const unavailable=m&&(m.currency!=='BOB'||m.hasSurcharge);
- return `<section class="card panel smart-panel" aria-label="Smart QR">
+ return `<section class="card panel smart-panel" id="smart-panel" aria-label="Smart QR">
   <div class="card-head"><div><span class="kicker">Smart QR</span><h2>Conversión BOB / XLM</h2></div><span class="tag gray">Sin liquidación real</span></div>
   <div class="smart-switch" role="group" aria-label="Dirección de conversión">
     <button type="button" class="btn ${s.direction==='pay'?'btn-primary':'btn-outline'}" data-action="smart-direction" data-direction="pay" aria-pressed="${s.direction==='pay'}">Pagar QR con XLM</button>
@@ -560,8 +563,9 @@ function smartPanel(){
   ${s.error?`<p class="tiny" role="alert">${e(s.error)}</p>`:''}
   ${q?`<div class="smart-quote" id="smart-quote-result" role="status">
     <span class="tag ${q.mode==='sandbox'?'gray':'confirmed'}">${q.mode==='sandbox'?'Cotización simulada':'Referencia de mercado (Coinbase)'}</span>
-    <div class="smart-values"><div><small>${s.direction==='pay'?'Importe del QR':'Importe de compra'}</small><strong>${e(formatAmount(q.bobAmount,2,2))} BOB</strong></div>${icon('arrow',20)}<div><small>${s.direction==='pay'?'XLM necesarios (estimación)':'XLM a recibir (estimación)'}</small><strong>${e(formatAmount(q.xlmAmount,2,7))} XLM</strong></div></div>
+    <div class="smart-values"><div><small>${s.direction==='pay'?(m?'Importe del QR':'Importe en bolivianos'):'Importe de compra'}</small><strong>${e(formatAmount(q.bobAmount,2,2))} BOB</strong></div>${icon('arrow',20)}<div><small>${s.direction==='pay'?'XLM necesarios (estimación)':'XLM a recibir (estimación)'}</small><strong>${e(formatUnits(BigInt(q.xlmAmount.replace('.','')),localeTag(state.locale)))} XLM</strong></div></div>
     <p class="tiny">1 XLM = <span translate="no">${e(formatAmount(q.bobPerXlm,2,8))} BOB</span></p>
+    <p class="tiny"><span>Consulta válida hasta</span> <span translate="no">${e(new Intl.DateTimeFormat(localeTag(state.locale),{hour:'2-digit',minute:'2-digit',second:'2-digit'}).format(new Date(q.expiresAt)))}</span></p>
     <p class="tiny">Sin comisiones de proveedor ni liquidación bancaria. No es una oferta ejecutable.</p>
     <button type="button" class="btn btn-outline btn-small" data-action="smart-requote">Actualizar cotización</button>
   </div>`:''}
@@ -583,7 +587,7 @@ function scanPage() {
       <span class="kicker">Escaneo rápido</span><h2>Apunta la cámara al código</h2>
       
       <div class="qr-scan-controls">
-        <button type="button" class="btn btn-primary" data-action="start-camera" ${state.scanning?'disabled':''}>${icon('scan',18)} ${state.scanning?'Escaneando...':'Activar cámara'}</button>
+        <button type="button" class="btn btn-primary" data-action="start-camera" ${state.scanning||state.smart.busy?'disabled':''}>${icon('scan',18)} ${state.scanning?'Escaneando...':'Activar cámara'}</button>
         <button type="button" class="btn btn-outline" data-action="stop-camera" ${!state.scanning?'disabled':''}>Detener</button>
       </div>
       <video id="qr-video" autoplay muted playsinline style="display:${state.scanning?'block':'none'};width:100%;max-width:470px;border-radius:16px;margin-top:15px"></video>
@@ -1102,14 +1106,15 @@ async function processQrContent(content) {
   const walletAddress=parseWalletPaymentQr(value,location.origin);
   if(walletAddress){await stopCamera();location.hash='#/pay-wallet/'+walletAddress;notify('QR de billetera detectado. Comprueba el destinatario e introduce el importe.');return;}
   if(state.route==='scan'&&!/^web\+stellar:/i.test(value)){
-    await stopCamera();resetSmartQr();
+    const mode=state.smart.mode;
+    await stopCamera();if(state.route!=='scan')return;resetSmartQr();state.smart.mode=mode;
     try{
       const merchant=parseMerchantQr(value);
-      if(!merchant){state.smart.error=QR_ERRORS.unsupported;render();return;}
+      if(!merchant){state.smart.error=QR_ERRORS.unsupported;render();document.querySelector('#smart-panel')?.scrollIntoView?.({block:'start'});return;}
       state.smart.merchant=merchant;state.smart.amount=merchant.currency==='BOB'?(merchant.amount||''):'';
-      if(merchant.currency==='BOB'&&merchant.amount&&!merchant.hasSurcharge){await loadSmartQuote();return;}
-      render();return;
-    }catch(err){state.smart.error=errorMessage(err,QR_ERRORS.invalid);render();return;}
+      if(merchant.currency==='BOB'&&merchant.amount&&!merchant.hasSurcharge)await loadSmartQuote();else render();
+      if(state.route==='scan')document.querySelector('#smart-panel')?.scrollIntoView?.({block:'start'});return;
+    }catch(err){state.smart.error=errorMessage(err,QR_ERRORS.invalid);render();document.querySelector('#smart-panel')?.scrollIntoView?.({block:'start'});return;}
   }
   const p=parseTestnetPaymentUri(value);
   clearRecipient();state.sendCardId='';
@@ -1118,7 +1123,7 @@ async function processQrContent(content) {
   location.hash=workspaceUrl('send');notify('Solicitud leída. Revisa los datos y autoriza el pago cuando estés conforme.');
 }
 async function startCamera() {
-  if(state.scanning)return;
+  if(state.scanning||state.smart.busy)return;
   if(typeof BarcodeDetector==='undefined' && typeof globalThis.jsQR!=='function') throw new Error('El lector QR no está disponible. Pega el enlace SEP-7.');
   videoStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'},audio:false});
   state.scanning=true;
@@ -1181,7 +1186,7 @@ document.addEventListener('click',async event => {
   const button=event.target.closest('[data-action]');
   if (!button) return;
   const action=button.dataset.action;
-  if(action.startsWith('smart-')){
+  if(action?.startsWith('smart-')){
     if(state.route!=='scan'||!canUseTools())return;
     if(action==='smart-clear'){resetSmartQr();render();}
     else if(action==='smart-example'){await stopCamera();resetSmartQr();state.smart.sample=true;state.smart.merchant=parseMerchantQr(sampleMerchantQr());state.smart.amount=state.smart.merchant.amount;await loadSmartQuote();}

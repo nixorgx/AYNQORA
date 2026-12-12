@@ -3034,5 +3034,11 @@ export const extraEntries = [
     "The market quote is unavailable. You can use test mode.",
     "A cotação de mercado está indisponível. Você pode usar o modo de teste.",
     "La cotation du marché est indisponible. Vous pouvez utiliser le mode test."
+  ],
+  [
+    "Consulta válida hasta",
+    "Quote valid until",
+    "Cotação válida até",
+    "Cotation valable jusqu’à"
   ]
 ];
