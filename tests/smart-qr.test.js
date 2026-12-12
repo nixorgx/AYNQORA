@@ -48,3 +48,17 @@ test('browser accepts only matching unexpired read-only quotes',async()=>{
  assert.deepEqual(await requestSmartQuote(args,async()=>({ok:true,json:async()=>q})),q);
  for(const invalid of [{...q,bobAmount:'51.00'},{...q,settlementEnabled:true},{...q,expiresAt:'2000-01-01T00:00:00Z'},{...q,source:'coinbase-reference'}])await assert.rejects(requestSmartQuote(args,async()=>({ok:true,json:async()=>invalid})));
 });
+
+test('production proxy metadata does not change quotes; normalized Vercel query is supported',async()=>{
+ const handler=createQuoteHandler({fetcher:async()=>{throw Error('unexpected');}});
+ const params={currency:'BOB',amount:'50',direction:'pay',mode:'sandbox'};
+ for(const req of [
+   {method:'GET',url:'/api/smart-quote?'+query+'sandbox&_vercel_share=fixture-token'},
+   {method:'GET',url:'/api/smart-quote',query:params},
+   {method:'GET',url:'/api/smart-quote?'+query+'sandbox',query:params}
+ ]){const res=fakeResponse();await handler(req,res);assert.equal(res.statusCode,200);assert.equal(res.body.xlmAmount,'25.0000000');assert.equal(res.body.settlementEnabled,false);}
+ for(const req of [
+   {method:'GET',url:'/api/smart-quote',query:{...params,amount:['50','51']}},
+   {method:'GET',url:'/api/smart-quote?'+query+'sandbox',query:{...params,amount:'51'}}
+ ]){const res=fakeResponse();await handler(req,res);assert.equal(res.statusCode,400);}
+});

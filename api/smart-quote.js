@@ -43,12 +43,24 @@ export function createQuoteHandler({fetcher=globalThis.fetch}={}){
  return async(req,res)=>{
   if(req.method!=='GET'){res.setHeader('Allow','GET');return reply(res,405,{code:'METHOD_NOT_ALLOWED'});}
   const url=String(req.url||'');
-  if(url.length>512)return reply(res,400,{code:'INVALID_REQUEST'});
+  if(url.length>8192)return reply(res,400,{code:'INVALID_REQUEST'});
   let query;try{query=new URL(url,'http://localhost').searchParams;}catch{return reply(res,400,{code:'INVALID_REQUEST'});}
   const keys=['amount','direction','mode','currency'];
-  if([...query.keys()].some(k=>!keys.includes(k))||keys.some(k=>query.getAll(k).length!==1))return reply(res,400,{code:'INVALID_REQUEST'});
-  const amount=query.get('amount'),direction=query.get('direction'),mode=query.get('mode');
-  if(query.get('currency')!=='BOB'||!normalizeBob(amount)||!['pay','buy'].includes(direction)||!['sandbox','reference'].includes(mode))return reply(res,400,{code:'UNSUPPORTED_QUOTE'});
+  // Vercel may normalize the request URL or append deployment-access metadata.
+  // Read only our four parameters. Ignore unrelated infrastructure metadata,
+  // never log it, and reject duplicate/ambiguous business parameters.
+  const hasRaw=keys.some(k=>query.has(k));
+  const values=Object.create(null);
+  for(const k of keys){
+   const raw=query.getAll(k);
+   const parsed=req.query&&Object.hasOwn(req.query,k)?req.query[k]:undefined;
+   if(raw.length>1||Array.isArray(parsed))return reply(res,400,{code:'INVALID_REQUEST'});
+   const value=hasRaw?(raw.length===1?raw[0]:undefined):parsed;
+   if(typeof value!=='string'||value.length>64||(hasRaw&&parsed!==undefined&&parsed!==value))return reply(res,400,{code:'INVALID_REQUEST'});
+   values[k]=value;
+  }
+  const {amount,direction,mode,currency}=values;
+  if(currency!=='BOB'||!normalizeBob(amount)||!['pay','buy'].includes(direction)||!['sandbox','reference'].includes(mode))return reply(res,400,{code:'UNSUPPORTED_QUOTE'});
   try{
    const input=mode==='reference'?await referenceRate(fetcher):{rate:SANDBOX_RATE,observedAt:Date.now()};
    return reply(res,200,calculateQuote({amount,direction,mode,...input}));
