@@ -1972,5 +1972,755 @@ export const extraEntries = [
     "Could not access profile photos.",
     "Não foi possível acessar as fotos de perfil.",
     "Impossible d’accéder aux photos de profil."
+  ],
+  [
+    "La secuencia de la cuenta cambió. Revisa tus movimientos antes de preparar otro pago.",
+    "The account sequence changed. Check your transactions before preparing another payment.",
+    "A sequência da conta mudou. Confira suas transações antes de preparar outro pagamento.",
+    "La séquence du compte a changé. Consultez vos opérations avant de préparer un autre paiement."
+  ],
+  [
+    "La transacción venció antes de ser aceptada. Revisa tus movimientos antes de preparar otro pago.",
+    "The transaction expired before acceptance. Check your transactions before preparing another payment.",
+    "A transação expirou antes da aceitação. Confira suas transações antes de preparar outro pagamento.",
+    "La transaction a expiré avant son acceptation. Consultez vos opérations avant de préparer un autre paiement."
+  ],
+  [
+    "La transacción aún no es válida.",
+    "The transaction is not yet valid.",
+    "A transação ainda não é válida.",
+    "La transaction n'est pas encore valide."
+  ],
+  [
+    "Stellar rechazó la firma de la billetera.",
+    "Stellar rejected the wallet signature.",
+    "A Stellar rejeitou a assinatura da carteira.",
+    "Stellar a rejeté la signature du portefeuille."
+  ],
+  [
+    "Stellar rechazó las firmas adicionales de la transacción.",
+    "Stellar rejected the additional transaction signatures.",
+    "A Stellar rejeitou as assinaturas adicionais da transação.",
+    "Stellar a rejeté les signatures supplémentaires de la transaction."
+  ],
+  [
+    "La comisión de red es insuficiente. Prepara otra transferencia.",
+    "The network fee is insufficient. Prepare another transfer.",
+    "A taxa de rede é insuficiente. Prepare outra transferência.",
+    "Les frais réseau sont insuffisants. Préparez un autre transfert."
+  ],
+  [
+    "No hay saldo disponible suficiente después de descontar las reservas y la comisión.",
+    "Available balance is insufficient after reserves and fees.",
+    "O saldo disponível é insuficiente após as reservas e a taxa.",
+    "Le solde disponible est insuffisant après les réserves et les frais."
+  ],
+  [
+    "La cuenta de origen no está activa en Testnet.",
+    "The source account is not active on Testnet.",
+    "A conta de origem não está ativa na Testnet.",
+    "Le compte source n'est pas actif sur Testnet."
+  ],
+  [
+    "El destinatario no admite el activo seleccionado.",
+    "The recipient does not accept the selected asset.",
+    "O destinatário não aceita o ativo selecionado.",
+    "Le destinataire n'accepte pas l'actif sélectionné."
+  ],
+  [
+    "El destinatario alcanzó el límite para este activo.",
+    "The recipient reached the limit for this asset.",
+    "O destinatário atingiu o limite para este ativo.",
+    "Le destinataire a atteint la limite pour cet actif."
+  ],
+  [
+    "La cuenta no está autorizada para operar con este activo.",
+    "The account is not authorized to use this asset.",
+    "A conta não está autorizada a usar este ativo.",
+    "Le compte n'est pas autorisé à utiliser cet actif."
+  ],
+  [
+    "El destinatario exige un memo. Solicita el memo correcto antes de pagar.",
+    "The recipient requires a memo. Ask for the correct memo before paying.",
+    "O destinatário exige um memo. Solicite o memo correto antes de pagar.",
+    "Le destinataire exige un mémo. Demandez le bon mémo avant de payer."
+  ],
+  [
+    "La firma fue cancelada o rechazada en la billetera.",
+    "Signing was canceled or rejected in the wallet.",
+    "A assinatura foi cancelada ou rejeitada na carteira.",
+    "La signature a été annulée ou refusée dans le portefeuille."
+  ],
+  [
+    "La billetera rechazó la red de la solicitud. Comprueba que siga en Stellar Testnet.",
+    "The wallet rejected the requested network. Check that it is still on Stellar Testnet.",
+    "A carteira rejeitou a rede solicitada. Confira se continua na Stellar Testnet.",
+    "Le portefeuille a rejeté le réseau demandé. Vérifiez qu'il est toujours sur Stellar Testnet."
+  ],
+  [
+    "La billetera no pudo completar la firma. Desbloquéala y comprueba su conexión.",
+    "The wallet could not complete signing. Unlock it and check its connection.",
+    "A carteira não conseguiu concluir a assinatura. Desbloqueie-a e verifique sua conexão.",
+    "Le portefeuille n'a pas pu terminer la signature. Déverrouillez-le et vérifiez sa connexion."
+  ],
+  [
+    "Stellar registró la transacción como fallida.",
+    "Stellar recorded the transaction as failed.",
+    "A Stellar registrou a transação como falha.",
+    "Stellar a enregistré la transaction comme échouée."
+  ],
+  [
+    "Resultado del envío pendiente de verificar.",
+    "Transfer outcome pending verification.",
+    "Resultado do envio pendente de verificação.",
+    "Résultat du transfert en attente de vérification."
+  ],
+  [
+    "No repitas el pago hasta comprobar su estado en Stellar.",
+    "Do not repeat the payment until you check its status on Stellar.",
+    "Não repita o pagamento até verificar seu estado na Stellar.",
+    "Ne répétez pas le paiement avant d'avoir vérifié son état sur Stellar."
+  ],
+  [
+    "Verificar estado del envío",
+    "Check transfer status",
+    "Verificar estado do envio",
+    "Vérifier l'état du transfert"
+  ],
+  [
+    "El plazo de la transacción terminó sin confirmación en Stellar. Revisa tus movimientos antes de preparar otro pago.",
+    "The transaction expired without confirmation on Stellar. Check your transactions before preparing another payment.",
+    "O prazo da transação terminou sem confirmação na Stellar. Confira suas transações antes de preparar outro pagamento.",
+    "La transaction a expiré sans confirmation sur Stellar. Consultez vos opérations avant de préparer un autre paiement."
+  ],
+  [
+    "No se pudo consultar el estado del envío. No repitas el pago.",
+    "Could not check the transfer status. Do not repeat the payment.",
+    "Não foi possível consultar o estado do envio. Não repita o pagamento.",
+    "Impossible de vérifier l'état du transfert. Ne répétez pas le paiement."
+  ],
+  [
+    "Mi comercio",
+    "My business",
+    "Meu comércio",
+    "Mon commerce"
+  ],
+  [
+    "Cobra, verifica tus ventas y consulta tus resultados desde un solo lugar.",
+    "Collect payments, verify sales and view your results in one place.",
+    "Receba pagamentos, verifique vendas e consulte resultados em um só lugar.",
+    "Encaissez, vérifiez vos ventes et consultez vos résultats au même endroit."
+  ],
+  [
+    "Actualizar datos",
+    "Refresh data",
+    "Atualizar dados",
+    "Actualiser les données"
+  ],
+  [
+    "Tu espacio comercial",
+    "Your business workspace",
+    "Seu espaço comercial",
+    "Votre espace commercial"
+  ],
+  [
+    "Perfil comercial guardado",
+    "Business profile saved",
+    "Perfil comercial salvo",
+    "Profil commercial enregistré"
+  ],
+  [
+    "Personaliza tu comercio para empezar.",
+    "Customize your business to get started.",
+    "Personalize seu comércio para começar.",
+    "Personnalisez votre commerce pour commencer."
+  ],
+  [
+    "Cerrar perfil",
+    "Close profile",
+    "Fechar perfil",
+    "Fermer le profil"
+  ],
+  [
+    "Editar perfil",
+    "Edit profile",
+    "Editar perfil",
+    "Modifier le profil"
+  ],
+  [
+    "Descripción (opcional)",
+    "Description (optional)",
+    "Descrição (opcional)",
+    "Description (facultative)"
+  ],
+  [
+    "Productos o servicios",
+    "Products or services",
+    "Produtos ou serviços",
+    "Produits ou services"
+  ],
+  [
+    "Resumen de ventas",
+    "Sales overview",
+    "Resumo de vendas",
+    "Aperçu des ventes"
+  ],
+  [
+    "Solo solicitudes conciliadas. Los filtros de búsqueda y estado se aplican al historial.",
+    "Only reconciled requests count as sales. Search and status filters apply to the history.",
+    "Apenas solicitações conciliadas contam como vendas. Os filtros de busca e estado se aplicam ao histórico.",
+    "Seules les demandes rapprochées comptent comme ventes. Les filtres de recherche et d'état s'appliquent à l'historique."
+  ],
+  [
+    "Período",
+    "Period",
+    "Período",
+    "Période"
+  ],
+  [
+    "Todo el historial",
+    "All history",
+    "Todo o histórico",
+    "Tout l'historique"
+  ],
+  [
+    "Hoy",
+    "Today",
+    "Hoje",
+    "Aujourd'hui"
+  ],
+  [
+    "Últimos 7 días",
+    "Last 7 days",
+    "Últimos 7 dias",
+    "7 derniers jours"
+  ],
+  [
+    "Este mes",
+    "This month",
+    "Este mês",
+    "Ce mois-ci"
+  ],
+  [
+    "Ingresos confirmados",
+    "Confirmed revenue",
+    "Receita confirmada",
+    "Revenus confirmés"
+  ],
+  [
+    "Cobros de prueba en Stellar",
+    "Test payments on Stellar",
+    "Cobranças de teste na Stellar",
+    "Paiements de test sur Stellar"
+  ],
+  [
+    "Ventas confirmadas",
+    "Confirmed sales",
+    "Vendas confirmadas",
+    "Ventes confirmées"
+  ],
+  [
+    "Solicitudes con comprobante",
+    "Requests with receipts",
+    "Solicitações com comprovante",
+    "Demandes avec justificatif"
+  ],
+  [
+    "Cobros pendientes",
+    "Pending payments",
+    "Cobranças pendentes",
+    "Paiements en attente"
+  ],
+  [
+    "Por verificar",
+    "Awaiting verification",
+    "A verificar",
+    "À vérifier"
+  ],
+  [
+    "Ticket promedio",
+    "Average sale",
+    "Ticket médio",
+    "Panier moyen"
+  ],
+  [
+    "Promedio de cobros XLM",
+    "Average XLM payment",
+    "Média de cobranças XLM",
+    "Montant moyen en XLM"
+  ],
+  [
+    "Terminal de cobro",
+    "Payment terminal",
+    "Terminal de cobrança",
+    "Terminal de paiement"
+  ],
+  [
+    "Introduce el importe y muestra el QR a tu cliente.",
+    "Enter the amount and show the QR to your customer.",
+    "Informe o valor e mostre o QR ao cliente.",
+    "Saisissez le montant et présentez le QR au client."
+  ],
+  [
+    "La solicitud se guarda con una referencia única. Comprueba que figure como pagada antes de entregar el producto.",
+    "The request is saved with a unique reference. Check that it is paid before delivering the product.",
+    "A solicitação é salva com uma referência única. Confira se está paga antes de entregar o produto.",
+    "La demande est enregistrée avec une référence unique. Vérifiez qu'elle est payée avant de livrer le produit."
+  ],
+  [
+    "Actividad reciente",
+    "Recent activity",
+    "Atividade recente",
+    "Activité récente"
+  ],
+  [
+    "Ingresos de los últimos 7 días",
+    "Revenue over the last 7 days",
+    "Receita dos últimos 7 dias",
+    "Revenus des 7 derniers jours"
+  ],
+  [
+    "Importes de solicitudes verificadas según su fecha de confirmación.",
+    "Verified request amounts by confirmation date.",
+    "Valores de solicitações verificadas por data de confirmação.",
+    "Montants des demandes vérifiées par date de confirmation."
+  ],
+  [
+    "Los ingresos aparecerán después de verificar un cobro.",
+    "Revenue will appear after a payment is verified.",
+    "A receita aparecerá após verificar uma cobrança.",
+    "Les revenus apparaîtront après la vérification d'un paiement."
+  ],
+  [
+    "Historial de cobros",
+    "Payment request history",
+    "Histórico de cobranças",
+    "Historique des demandes"
+  ],
+  [
+    "Registros locales de este navegador.",
+    "Local records in this browser.",
+    "Registros locais deste navegador.",
+    "Enregistrements locaux de ce navigateur."
+  ],
+  [
+    "Hasta 200 solicitudes recientes de esta cuenta.",
+    "Up to 200 recent requests from this account.",
+    "Até 200 solicitações recentes desta conta.",
+    "Jusqu'à 200 demandes récentes de ce compte."
+  ],
+  [
+    "Exportar CSV",
+    "Export CSV",
+    "Exportar CSV",
+    "Exporter en CSV"
+  ],
+  [
+    "Buscar cobros",
+    "Search payment requests",
+    "Buscar cobranças",
+    "Rechercher des demandes"
+  ],
+  [
+    "Concepto, referencia o importe",
+    "Description, reference or amount",
+    "Descrição, referência ou valor",
+    "Libellé, référence ou montant"
+  ],
+  [
+    "Todos",
+    "All",
+    "Todos",
+    "Tous"
+  ],
+  [
+    "Otro estado",
+    "Other status",
+    "Outro estado",
+    "Autre état"
+  ],
+  [
+    "Importe",
+    "Amount",
+    "Valor",
+    "Montant"
+  ],
+  [
+    "Fecha",
+    "Date",
+    "Data",
+    "Date"
+  ],
+  [
+    "Acciones",
+    "Actions",
+    "Ações",
+    "Actions"
+  ],
+  [
+    "Comprobante",
+    "Receipt",
+    "Comprovante",
+    "Justificatif"
+  ],
+  [
+    "No hay cobros que coincidan con estos filtros.",
+    "No payment requests match these filters.",
+    "Nenhuma cobrança corresponde a esses filtros.",
+    "Aucune demande ne correspond à ces filtres."
+  ],
+  [
+    "Sin cobros para mostrar",
+    "No payments to display",
+    "Nenhuma cobrança para exibir",
+    "Aucun paiement à afficher"
+  ],
+  [
+    "Identificador",
+    "ID",
+    "Identificador",
+    "Identifiant"
+  ],
+  [
+    "Fecha de creación",
+    "Created date",
+    "Data de criação",
+    "Date de création"
+  ],
+  [
+    "Fecha de confirmación",
+    "Confirmation date",
+    "Data de confirmação",
+    "Date de confirmation"
+  ],
+  [
+    "Hash de transacción",
+    "Transaction hash",
+    "Hash da transação",
+    "Hash de transaction"
+  ],
+  [
+    "Datos comerciales actualizados.",
+    "Business data refreshed.",
+    "Dados comerciais atualizados.",
+    "Données commerciales actualisées."
+  ],
+  [
+    "No se pudo actualizar el comercio.",
+    "Could not refresh the business.",
+    "Não foi possível atualizar o comércio.",
+    "Impossible d'actualiser le commerce."
+  ],
+  [
+    "Comprobación automática durante 2 minutos mientras mantengas abierto este QR.",
+    "Automatic checks for 2 minutes while this QR remains open.",
+    "Verificação automática por 2 minutos enquanto este QR estiver aberto.",
+    "Vérification automatique pendant 2 minutes tant que ce QR reste ouvert."
+  ],
+  [
+    "Buscar",
+    "Search",
+    "Buscar",
+    "Rechercher"
+  ],
+  [
+    "Cobro confirmado.",
+    "Payment confirmed.",
+    "Cobrança confirmada.",
+    "Paiement confirmé."
+  ],
+  [
+    "Este cobro ya no está disponible para pagar.",
+    "This payment request is no longer available to pay.",
+    "Esta cobrança não está mais disponível para pagamento.",
+    "Cette demande ne peut plus être payée."
+  ],
+  [
+    "CAMBIAR A BUSSINES",
+    "SWITCH TO BUSINESS",
+    "MUDAR PARA BUSINESS",
+    "PASSER EN MODE BUSINESS"
+  ],
+  [
+    "VOLVER A PERSONAL",
+    "BACK TO PERSONAL",
+    "VOLTAR AO PESSOAL",
+    "REVENIR AU MODE PERSONNEL"
+  ],
+  [
+    "Volver a personal",
+    "Back to personal",
+    "Voltar ao pessoal",
+    "Revenir au mode personnel"
+  ],
+  [
+    "Panel comercial",
+    "Business dashboard",
+    "Painel comercial",
+    "Tableau de bord commercial"
+  ],
+  [
+    "CONFIGURA TU NEGOCIO",
+    "SET UP YOUR BUSINESS",
+    "CONFIGURE SEU NEGÓCIO",
+    "CONFIGUREZ VOTRE ENTREPRISE"
+  ],
+  [
+    "Bienvenido a AYNQORA Business",
+    "Welcome to AYNQORA Business",
+    "Bem-vindo ao AYNQORA Business",
+    "Bienvenue dans AYNQORA Business"
+  ],
+  [
+    "Un espacio independiente de tu cuenta personal.",
+    "A workspace separate from your personal account.",
+    "Um espaço separado da sua conta pessoal.",
+    "Un espace distinct de votre compte personnel."
+  ],
+  [
+    "Organiza tus cobros, ventas y comprobantes en un perfil exclusivamente comercial.",
+    "Organize your payment requests, sales and receipts in a dedicated business profile.",
+    "Organize suas cobranças, vendas e comprovantes em um perfil exclusivamente comercial.",
+    "Organisez vos demandes de paiement, ventes et justificatifs dans un profil professionnel dédié."
+  ],
+  [
+    "Tipo de negocio",
+    "Business type",
+    "Tipo de negócio",
+    "Type d'activité"
+  ],
+  [
+    "Selecciona una categoría",
+    "Select a category",
+    "Selecione uma categoria",
+    "Sélectionnez une catégorie"
+  ],
+  [
+    "Tienda y comercio",
+    "Retail and shops",
+    "Lojas e comércio",
+    "Commerce de détail"
+  ],
+  [
+    "Alimentos y bebidas",
+    "Food and beverages",
+    "Alimentos e bebidas",
+    "Restauration et boissons"
+  ],
+  [
+    "Servicios profesionales",
+    "Professional services",
+    "Serviços profissionais",
+    "Services professionnels"
+  ],
+  [
+    "Comercio en línea",
+    "Online business",
+    "Comércio on-line",
+    "Commerce en ligne"
+  ],
+  [
+    "Otro",
+    "Other",
+    "Outro",
+    "Autre"
+  ],
+  [
+    "Dirección Stellar del negocio",
+    "Business Stellar address",
+    "Endereço Stellar do negócio",
+    "Adresse Stellar de l'entreprise"
+  ],
+  [
+    "Usa una cuenta activa de Testnet distinta de tu billetera personal. Nunca introduzcas una clave secreta.",
+    "Use an active Testnet account different from your personal wallet. Never enter a secret key.",
+    "Use uma conta ativa da Testnet diferente da carteira pessoal. Nunca informe uma chave secreta.",
+    "Utilisez un compte Testnet actif distinct de votre portefeuille personnel. Ne saisissez jamais de clé secrète."
+  ],
+  [
+    "Esta dirección se mantiene fija para conservar la identidad de los cobros.",
+    "This address stays fixed to preserve payment request identity.",
+    "Este endereço permanece fixo para preservar a identidade das cobranças.",
+    "Cette adresse reste fixe pour préserver l'identité des demandes de paiement."
+  ],
+  [
+    "Conectar billetera del negocio",
+    "Connect business wallet",
+    "Conectar carteira comercial",
+    "Connecter le portefeuille professionnel"
+  ],
+  [
+    "Activar mi negocio",
+    "Activate my business",
+    "Ativar meu negócio",
+    "Activer mon entreprise"
+  ],
+  [
+    "Hasta 200 solicitudes comerciales recientes.",
+    "Up to 200 recent business payment requests.",
+    "Até 200 solicitações comerciais recentes.",
+    "Jusqu'à 200 demandes professionnelles récentes."
+  ],
+  [
+    "Espacio de trabajo inválido.",
+    "Invalid workspace.",
+    "Espaço de trabalho inválido.",
+    "Espace de travail invalide."
+  ],
+  [
+    "Selecciona el tipo de negocio.",
+    "Select the business type.",
+    "Selecione o tipo de negócio.",
+    "Sélectionnez le type d'activité."
+  ],
+  [
+    "Introduce una dirección pública Stellar válida para tu negocio.",
+    "Enter a valid Stellar public address for your business.",
+    "Informe um endereço público Stellar válido para seu negócio.",
+    "Saisissez une adresse publique Stellar valide pour votre entreprise."
+  ],
+  [
+    "La billetera del negocio debe ser distinta de la personal.",
+    "The business wallet must differ from your personal wallet.",
+    "A carteira comercial deve ser diferente da pessoal.",
+    "Le portefeuille professionnel doit être distinct du portefeuille personnel."
+  ],
+  [
+    "La billetera comercial ya está configurada y no puede cambiarse.",
+    "The business wallet is already configured and cannot be changed.",
+    "A carteira comercial já está configurada e não pode ser alterada.",
+    "Le portefeuille professionnel est déjà configuré et ne peut pas être modifié."
+  ],
+  [
+    "Configura tu negocio antes de cobrar.",
+    "Set up your business before collecting payments.",
+    "Configure seu negócio antes de cobrar.",
+    "Configurez votre entreprise avant d'encaisser."
+  ],
+  [
+    "Foto de perfil del destinatario",
+    "Recipient profile photo",
+    "Foto de perfil do destinatário",
+    "Photo de profil du destinataire"
+  ],
+  [
+    "Perfil AYNQORA encontrado",
+    "AYNQORA profile found",
+    "Perfil AYNQORA encontrado",
+    "Profil AYNQORA trouvé"
+  ],
+  [
+    "Comprueba la dirección antes de firmar. La foto no acredita la titularidad de la billetera.",
+    "Check the address before signing. The photo does not prove wallet ownership.",
+    "Confira o endereço antes de assinar. A foto não comprova a titularidade da carteira.",
+    "Vérifiez l'adresse avant de signer. La photo ne prouve pas la propriété du portefeuille."
+  ],
+  [
+    "Mostrar mi foto al recibir pagos",
+    "Show my photo when receiving payments",
+    "Mostrar minha foto ao receber pagamentos",
+    "Afficher ma photo lors de la réception de paiements"
+  ],
+  [
+    "Solo usuarios con sesión iniciada que encuentren tu AYNQORA ID podrán ver tu foto. Puedes desactivarlo cuando quieras.",
+    "Only signed-in users who find your AYNQORA ID can see your photo. You can turn this off at any time.",
+    "Somente usuários conectados que encontrarem seu AYNQORA ID poderão ver sua foto. Você pode desativar quando quiser.",
+    "Seuls les utilisateurs connectés qui trouvent votre AYNQORA ID peuvent voir votre photo. Vous pouvez désactiver cette option à tout moment."
+  ],
+  [
+    "Preferencia de foto guardada.",
+    "Photo preference saved.",
+    "Preferência de foto salva.",
+    "Préférence de photo enregistrée."
+  ],
+  [
+    "No se pudo guardar la preferencia de foto.",
+    "Could not save the photo preference.",
+    "Não foi possível salvar a preferência de foto.",
+    "Impossible d'enregistrer la préférence de photo."
+  ],
+  [
+    "Mi perfil",
+    "My profile",
+    "Meu perfil",
+    "Mon profil"
+  ],
+  [
+    "Gestiona tus datos personales y la visibilidad de tu identidad.",
+    "Manage your personal details and identity visibility.",
+    "Gerencie seus dados pessoais e a visibilidade da sua identidade.",
+    "Gérez vos informations personnelles et la visibilité de votre identité."
+  ],
+  [
+    "Inicia sesión para gestionar tu perfil.",
+    "Sign in to manage your profile.",
+    "Entre para gerenciar seu perfil.",
+    "Connectez-vous pour gérer votre profil."
+  ],
+  [
+    "Tu identidad en AYNQORA",
+    "Your identity on AYNQORA",
+    "Sua identidade na AYNQORA",
+    "Votre identité sur AYNQORA"
+  ],
+  [
+    "Nombre público",
+    "Public name",
+    "Nome público",
+    "Nom public"
+  ],
+  [
+    "Escribe el nombre que quieres mostrar",
+    "Enter the name you want to display",
+    "Digite o nome que deseja mostrar",
+    "Saisissez le nom que vous souhaitez afficher"
+  ],
+  [
+    "Al guardarlo, los usuarios con sesión iniciada que encuentren tu tarjeta podrán ver este nombre. Déjalo vacío para ocultarlo.",
+    "When saved, signed-in users who find your card can see this name. Leave it blank to hide it.",
+    "Ao salvar, usuários conectados que encontrarem seu cartão poderão ver esse nome. Deixe em branco para ocultá-lo.",
+    "Une fois enregistré, les utilisateurs connectés qui trouvent votre carte pourront voir ce nom. Laissez-le vide pour le masquer."
+  ],
+  [
+    "Guardar cambios",
+    "Save changes",
+    "Salvar alterações",
+    "Enregistrer les modifications"
+  ],
+  [
+    "Datos de la cuenta",
+    "Account details",
+    "Dados da conta",
+    "Informations du compte"
+  ],
+  [
+    "Tu correo electrónico no se muestra a los destinatarios de pagos.",
+    "Your email address is not shown to payment recipients.",
+    "Seu e-mail não é exibido aos destinatários de pagamentos.",
+    "Votre adresse e-mail n'est pas affichée aux destinataires de paiements."
+  ],
+  [
+    "Perfil actualizado.",
+    "Profile updated.",
+    "Perfil atualizado.",
+    "Profil mis à jour."
+  ],
+  [
+    "No se pudo cargar el perfil.",
+    "Could not load the profile.",
+    "Não foi possível carregar o perfil.",
+    "Impossible de charger le profil."
+  ],
+  [
+    "No se pudo guardar el perfil.",
+    "Could not save the profile.",
+    "Não foi possível salvar o perfil.",
+    "Impossible d'enregistrer le profil."
+  ],
+  [
+    "El nombre público debe tener hasta 60 caracteres válidos.",
+    "Public name must contain no more than 60 valid characters.",
+    "O nome público deve ter até 60 caracteres válidos.",
+    "Le nom public doit comporter au maximum 60 caractères valides."
   ]
 ];

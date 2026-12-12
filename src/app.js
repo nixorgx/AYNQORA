@@ -1,4 +1,5 @@
 import { icon } from './icons.js';
+import { BUSINESS_PERIODS, BUSINESS_STATUSES, businessRows, businessStatus, businessMetrics, businessWeek, formatUnits, businessCsv, BUSINESS_CATEGORIES, isBusinessConfigured, validateBusinessProfile } from './business.js';
 import { createAvatarService, prepareAvatar } from './avatar.js';
 import { createAuthService } from './auth.js';
 import { resolvePage, UUID_PATTERN } from './routes.js';
@@ -7,7 +8,7 @@ import { readQrFromSource } from './qr-reader.js';
 import { getLanguage, setLanguage, applyLanguage, localeOptions, i18n, errorMessage } from './locale.js';
 import { createDataService, REQUEST_AMOUNT_LIMIT_MESSAGE } from './data.js';
 import { createGuestStore } from './demo-store.js';
-import { connectTestnetWalletWithSelector, sendTestnetPayment, enableUsdcTrustline, signServerBuiltTransaction } from './wallet.js';
+import { connectTestnetWalletWithSelector, sendTestnetPayment, checkTestnetSubmission, enableUsdcTrustline, signServerBuiltTransaction } from './wallet.js';
 import { createEscrowController } from './escrow-controller.js';
 import { takeReturnHash } from './escrow.js';
 import { createVirtualCardService, isVirtualCardId, formatVirtualCardId, virtualCardPayUrl, parseVirtualCardQr } from './virtual-card.js';
@@ -61,7 +62,6 @@ const NAV = [
   ['scan','Pagar con QR','scan'],
   ['transactions','Movimientos','activity'],
   ['wallet','Billetera','wallet'],
-  ['business','Comercio','store'],
   ['card','Tarjeta virtual','card'],
 ];
 function freshPayState() {
@@ -72,7 +72,7 @@ const freshOnboarding=()=>({scope:'',stored:{dismissed:false,completed:false},se
 const state = {
   route:'', demo:false, menu:false, activeRequest:null, account:'',
   snapshot:null, isLoading:false, error:'', isVerifying:'', requests:[],
-  sendUri:'', sendDestination:'', sendAmount:'', sendMemo:'', sendAssetCode:'XLM', trustlineBusy:false, trustlineMessage:'', trustlineError:'', sendConfirmed:null, sending:false, business:null, dataLoading:false, scanning:false,
+  sendUri:'', sendDestination:'', sendAmount:'', sendMemo:'', sendAssetCode:'XLM', trustlineBusy:false, trustlineMessage:'', trustlineError:'', sendConfirmed:null, sendError:'', sending:false, business:null, dataLoading:false, scanning:false,
   locale:getLanguage(), publicLookup:'', publicSnapshot:null, publicLoading:false, publicError:'',
   user:null, authStatus:auth.available?'checking':(auth.configured?'unavailable':'unconfigured'),
   authBusy:false, authError:'', authInfo:'', returnTo:'overview', recovering:false,
@@ -83,12 +83,27 @@ const state = {
   payId:'', pay:freshPayState(), escrowId:'',
   pos:freshPos(), onboarding:freshOnboarding(),
   virtualCard:null,cardLoading:false,cardIssueBusy:false,cardError:'',cardTheme:'original',cardThemeBusy:false,cardThemePickerOpen:false,
-  cardResolveId:'',cardResolveBusy:false,cardResolveError:'',resolvedCard:null,
-  requestBusy:false,avatarUrl:'',avatarBusy:false,avatarError:'',
+  cardResolveId:'',cardResolveBusy:false,cardResolveError:'',resolvedCard:null,cardPayAmount:'',sendCardId:'',recipientCard:null,recipientPhoto:'',recipientName:'',recipientLookupBusy:false,
+  businessRequests:[],businessLoaded:false,businessLoadError:'',businessPeriod:'all',businessStatus:'all',businessQuery:'',businessSearchDraft:'',businessDraft:{amount:'',concept:''},businessProfileOpen:false,businessBusy:false,businessProfileDraft:null,businessRefreshBusy:false,businessAutoId:'',
+  requestBusy:false,avatarUrl:'',avatarBusy:false,avatarError:'',avatarSharing:false,avatarSharingLoaded:false,avatarSharingBusy:false,publicName:'',profileNameDraft:null,profileNameBusy:false,profileError:'',profileLoading:false,
 };
 const WATCH_ROUTES=['overview','requests','charge'];
 // Values typed in these forms survive any re-render (polling, account refresh, watcher) until the form is submitted.
 const drafts=createDraftStore(['create-form','quick-receive-form','send-form','business-form','address-form','mainnet-lookup-form','qr-import-form']);
+// Keep only a public transaction hash and its time bound, not signed XDR or keys.
+// Scoped by source wallet; survives a reload in the same tab.
+const pendingTransfers=new Map();
+const pendingKey=address=>'aynqora_pending_testnet_'+address;
+function getPendingTransfer(address=state.account){
+  if(!isPublicKey(address))return null;
+  if(pendingTransfers.has(address))return pendingTransfers.get(address);
+  try{const value=JSON.parse(globalThis.sessionStorage?.getItem(pendingKey(address))||'null');if(isTransactionHash(value?.hash)){pendingTransfers.set(address,value);return value;}}catch{}
+  return null;
+}
+function setPendingTransfer(address,pending){
+  if(pending)pendingTransfers.set(address,pending);else pendingTransfers.delete(address);
+  try{if(pending)globalThis.sessionStorage?.setItem(pendingKey(address),JSON.stringify(pending));else globalThis.sessionStorage?.removeItem(pendingKey(address));}catch{}
+}
 let toastTimer;
 let toastMessage='';
 let lastFocused = null;
@@ -153,12 +168,54 @@ async function selectCardTheme(theme) {
     }
   }finally{state.cardThemeBusy=false;render();}
 }
+let recipientEpoch=0,cardLinkEpoch=0;
+function clearRecipient(){
+  recipientEpoch++;state.recipientCard=null;state.recipientPhoto='';state.recipientName='';state.recipientLookupBusy=false;
+}
+function currentCardLink(){return String(location.hash||'').startsWith('#/pay/')?String(location.hash).slice(6).split('?')[0].toUpperCase():'';}
+function recipientVisible(card){
+  if(!card)return false;
+  if(state.route==='pay-card')return currentCardLink()===card.public_id;
+  return state.route==='send'&&state.sendDestination.trim().toUpperCase()===card.wallet_address;
+}
+async function fetchRecipientPhoto(card){
+  if(!state.user||state.demo||!card||!recipientVisible(card))return;
+  const epoch=recipientEpoch,userId=state.user.id;
+  const {photo,publicName}=await avatars.readRecipientProfile(card);
+  if(epoch!==recipientEpoch||state.user?.id!==userId||state.demo||!recipientVisible(card)||state.recipientCard?.public_id!==card.public_id||state.recipientCard.wallet_address!==card.wallet_address)return;
+  if(state.recipientPhoto===photo&&state.recipientName===publicName)return;
+  state.recipientPhoto=photo;state.recipientName=publicName;
+  const focused=document.activeElement,field=focused?.id;
+  const selection=['send-card-id','send-dest','send-amount','send-memo','card-pay-amount'].includes(field)?[focused.selectionStart,focused.selectionEnd]:null;
+  render();
+  if(selection){const input=document.querySelector('#'+field);input?.focus?.({preventScroll:true});if(selection[0]!==null&&selection[1]!==null)input?.setSelectionRange?.(...selection);}
+}
+function selectRecipient(card){
+  clearRecipient();
+  if(!card)return;
+  state.recipientCard={public_id:card.public_id,wallet_address:card.wallet_address};
+  void fetchRecipientPhoto(state.recipientCard);
+}
+function recipientMarkup(card,address){
+  if(!card||card.wallet_address!==address)return '';
+  const matched=state.user&&!state.demo&&state.recipientCard?.public_id===card.public_id&&state.recipientCard.wallet_address===address;
+  const photo=matched?state.recipientPhoto:'',name=matched?state.recipientName:'';
+  return `<div class="recipient-profile" data-recipient-profile><div class="recipient-avatar">${photo?`<img src="${e(photo)}" alt="Foto de perfil del destinatario" width="56" height="56">`:icon('wallet',24)}</div><div class="recipient-profile-info"><strong>Perfil AYNQORA encontrado</strong>${name?`<span class="recipient-public-name" translate="no">${e(name)}</span>`:''}<code translate="no">${e(formatVirtualCardId(card.public_id))}</code><small>Comprueba la dirección antes de firmar. La foto no acredita la titularidad de la billetera.</small></div></div>`;
+}
+function invalidateSendReview(){
+  state.sendUri='';state.sendConfirmed=null;state.sendError='';
+  document.querySelector('.transfer-review')?.remove?.();
+}
+function clearVisibleRecipient(){
+  clearRecipient();document.querySelectorAll?.('[data-recipient-profile]')?.forEach(el=>el.remove());
+}
 async function loadPublicCardLink() {
   const hash=String(location.hash||'');
   if(!hash.startsWith('#/pay/')) return;
   const id=hash.slice(6).split('?')[0].toUpperCase();
   if(UUID_PATTERN.test(id.toLowerCase()))return; // a UUID is a stored payment request, handled by the pay page
-  state.cardResolveId=id;state.cardResolveBusy=false;state.cardResolveError='';state.resolvedCard=null;
+  const epoch=++cardLinkEpoch;
+  clearRecipient();state.cardPayAmount='';state.cardResolveId=id;state.cardResolveBusy=false;state.cardResolveError='';state.resolvedCard=null;
   if(!isVirtualCardId(id)) {
     state.cardResolveError='Este número AYNQORA no es válido.';
     render();return;
@@ -166,14 +223,14 @@ async function loadPublicCardLink() {
   state.cardResolveBusy=true;render();
   try {
     const result=await cards.resolveCard(id);
-    if(state.cardResolveId===id && String(location.hash||'').startsWith('#/pay/')) {
-      state.resolvedCard=result;
+    if(epoch===cardLinkEpoch&&currentCardLink()===id) {
+      state.resolvedCard=result;if(result)selectRecipient(result);
       if(!result)state.cardResolveError='No existe una tarjeta con ese identificador.';
     }
   }catch(err){
-    if(state.cardResolveId===id)state.cardResolveError=errorMessage(err,'No se pudo consultar la tarjeta.');
+    if(epoch===cardLinkEpoch&&currentCardLink()===id)state.cardResolveError=errorMessage(err,'No se pudo consultar la tarjeta.');
   }finally {
-    if(state.cardResolveId===id) {state.cardResolveBusy=false;render();}
+    if(epoch===cardLinkEpoch&&currentCardLink()===id) {state.cardResolveBusy=false;render();}
   }
 }
 // Each load (private or guest) takes a ticket; a result is applied only while its ticket is still the latest.
@@ -185,25 +242,49 @@ async function loadUserData() {
   state.dataLoading=true;state.cardLoading=true;state.cardError='';render();
   void loadVirtualCard(currentUser);
   try {
-    const [wallet, requests, business] = await Promise.all([
-      database.getWalletStatus(currentUser.id),database.getRequests(currentUser.id),database.getBusiness(currentUser.id),
+    const [wallet, requests, business, businessRequests] = await Promise.all([
+      database.getWalletStatus(currentUser.id),database.getRequests(currentUser.id,'personal'),database.getBusiness(currentUser.id),database.getRequests(currentUser.id,'business'),
     ]);
     if(seq!==dataLoadSeq||state.user?.id!==currentUser.id||state.demo)return;
     state.account = isPublicKey(wallet.address) ? wallet.address : '';
     state.walletVerified = Boolean(state.account && wallet.verifiedAt);
     state.requests = requests;
-    state.business = business;
+    state.business = business;state.businessRequests=businessRequests;state.businessLoaded=true;state.businessLoadError='';
     if(state.account) void refreshAccount(state.account);
     void escrow.loadMerchant();
   } catch(err) {
-    if(seq===dataLoadSeq&&state.user?.id===currentUser.id&&!state.demo){state.error=`${i18n('No se pudo cargar la información privada:',state.locale)} ${i18n(errorMessage(err,'Error de base de datos'),state.locale)}`;}
+    if(seq===dataLoadSeq&&state.user?.id===currentUser.id&&!state.demo){state.error=`${i18n('No se pudo cargar la información privada:',state.locale)} ${i18n(errorMessage(err,'Error de base de datos'),state.locale)}`;state.businessLoadError=state.error;}
   } finally {if(seq===dataLoadSeq){state.dataLoading=false;render();}}
 }
 function clearAvatar(){if(state.avatarUrl)URL.revokeObjectURL(state.avatarUrl);state.avatarUrl='';}
 let avatarGeneration=0;
 async function loadAvatar(user){
   const generation=++avatarGeneration;
-  try{const photo=await avatars.read(user.id);if(generation!==avatarGeneration||state.user?.id!==user.id)return;clearAvatar();if(photo)state.avatarUrl=URL.createObjectURL(photo);render();}catch{ /* absence or temporary storage failure leaves initials */ }
+  state.profileLoading=true;state.profileError='';
+  const [photo,profile]=await Promise.allSettled([avatars.read(user.id),avatars.getProfile(user.id)]);
+  if(state.user!==user||state.demo)return;
+  if(generation===avatarGeneration&&photo.status==='fulfilled'){clearAvatar();if(photo.value)state.avatarUrl=URL.createObjectURL(photo.value);}
+  if(profile.status==='fulfilled'){
+    state.avatarSharing=profile.value.shareWithPayers;state.avatarSharingLoaded=true;state.publicName=profile.value.publicName;
+  }else{state.profileError='No se pudo cargar el perfil.';}
+  state.profileLoading=false;render();
+}
+async function savePublicName(value){
+  if(!state.user||state.demo||!state.avatarSharingLoaded||state.profileNameBusy||state.profileLoading)return;
+  const user=state.user;state.profileNameBusy=true;state.profileNameDraft=value;state.profileError='';render();
+  try{
+    const name=await avatars.setPublicName(user.id,value);
+    if(state.user!==user||state.demo)return;
+    state.publicName=name;state.profileNameDraft=null;notify('Perfil actualizado.');
+  }catch(err){if(state.user===user&&!state.demo)state.profileError=errorMessage(err,'No se pudo guardar el perfil.');}
+  finally{if(state.user===user&&!state.demo){state.profileNameBusy=false;render();}}
+}
+async function changeAvatarSharing(enabled){
+  if(!state.user||state.demo||state.avatarSharingBusy||!state.avatarSharingLoaded)return;
+  const id=state.user.id;state.avatarSharingBusy=true;state.avatarError='';render();
+  try{await avatars.setSharing(id,enabled);if(state.user?.id===id){state.avatarSharing=enabled;notify('Preferencia de foto guardada.');}}
+  catch(err){if(state.user?.id===id)state.avatarError=errorMessage(err,'No se pudo guardar la preferencia de foto.');}
+  finally{if(state.user?.id===id){state.avatarSharingBusy=false;render();}}
 }
 async function changeAvatar(file,remove=false){
   if(!state.user||state.avatarBusy)return;
@@ -224,9 +305,10 @@ function forgetUserData() {
   paymentWatcher.stop();
   escrow.reset();
   state.paymentReceived = null;
-  ++avatarGeneration;clearAvatar();state.avatarBusy=false;state.avatarError='';
-  state.account = ''; state.requests = []; state.snapshot = null;
-  state.error = ''; state.sendUri = ''; state.activeRequest = null; state.business=null; state.sendConfirmed=null; state.trustlineMessage=''; state.trustlineError='';
+  stopBusinessWatch();state.businessPeriod='all';state.businessStatus='all';state.businessQuery='';state.businessSearchDraft='';state.businessDraft={amount:'',concept:''};state.businessProfileDraft=null;state.businessProfileOpen=false;state.businessBusy=false;state.businessRefreshBusy=false;state.businessRequests=[];state.businessLoaded=false;state.businessLoadError='';
+  ++avatarGeneration;clearAvatar();state.avatarBusy=false;state.avatarError='';state.avatarSharing=false;state.avatarSharingLoaded=false;state.avatarSharingBusy=false;state.publicName='';state.profileNameDraft=null;state.profileNameBusy=false;state.profileError='';state.profileLoading=false;clearRecipient();state.sendCardId='';
+  state.account = ''; state.requests = []; state.snapshot = null;state.isVerifying='';
+  state.error = ''; state.sendUri = ''; state.activeRequest = null; state.business=null; state.sendConfirmed=null; state.trustlineMessage=''; state.trustlineError='';state.sendError='';
   state.fundingBusy=false;state.fundingMessage='';state.fundingError='';state.requestBusy=false;
   state.virtualCard=null;state.cardLoading=false;state.cardIssueBusy=false;state.cardError='';state.cardTheme='original';state.cardThemeBusy=false;state.cardThemePickerOpen=false;
   clearTimeout(posPreviewTimer);posPreviewSeq++;
@@ -276,31 +358,35 @@ function testnetBadge() {
   return `<span class="testnet-badge"><span class="live-dot" aria-hidden="true"></span><span class="testnet-label" aria-hidden="true">TESTNET</span><span class="testnet-note" aria-hidden="true">Red de pruebas</span><span class="sr-only">${TESTNET_NOTICE}</span></span>`;
 }
 function avatarMarkup(){return state.avatarUrl?`<img class="avatar-photo" src="${e(state.avatarUrl)}" alt="Foto de perfil">`:e((state.user?.email||'U')[0].toUpperCase());}
-function avatarControls(){return state.user&&!state.demo?`<section class="profile-photo-panel"><div class="profile-avatar-large user-avatar">${avatarMarkup()}</div><div class="profile-photo-content"><strong>Foto de perfil</strong><p class="tiny">Añade una imagen. Al cambiarla, la anterior se reemplaza sin guardar versiones.</p><label class="btn btn-outline btn-small profile-upload ${state.avatarBusy?'disabled':''}">${state.avatarBusy?'Procesando...':state.avatarUrl?'Cambiar foto':'Añadir foto'}<input id="profile-photo-input" type="file" accept="image/jpeg,image/png,image/webp" ${state.avatarBusy?'disabled':''}></label>${state.avatarUrl?`<button type="button" class="btn btn-ghost btn-small" data-action="remove-avatar" ${state.avatarBusy?'disabled':''}>Eliminar foto</button>`:''}${state.avatarError?`<p class="tiny" role="alert">${e(state.avatarError)}</p>`:''}</div></section>`:'';}
+function avatarControls(){return state.user&&!state.demo?`<section class="profile-photo-panel"><div class="profile-avatar-large user-avatar">${avatarMarkup()}</div><div class="profile-photo-content"><strong>Foto de perfil</strong><p class="tiny">Añade una imagen. Al cambiarla, la anterior se reemplaza sin guardar versiones.</p><label class="btn btn-outline btn-small profile-upload ${state.avatarBusy?'disabled':''}">${state.avatarBusy?'Procesando...':state.avatarUrl?'Cambiar foto':'Añadir foto'}<input id="profile-photo-input" type="file" accept="image/jpeg,image/png,image/webp" ${state.avatarBusy?'disabled':''}></label>${state.avatarUrl?`<button type="button" class="btn btn-ghost btn-small" data-action="remove-avatar" ${state.avatarBusy?'disabled':''}>Eliminar foto</button>`:''}${state.avatarSharingLoaded?`<label class="avatar-visibility"><input id="avatar-sharing" type="checkbox" ${state.avatarSharing?'checked':''} ${state.avatarSharingBusy?'disabled':''}><span>Mostrar mi foto al recibir pagos</span></label><p class="tiny">Solo usuarios con sesión iniciada que encuentren tu AYNQORA ID podrán ver tu foto. Puedes desactivarlo cuando quieras.</p>`:'' }${state.avatarError?`<p class="tiny" role="alert">${e(state.avatarError)}</p>`:''}</div></section>`:'';}
 function header() {
+  const commercial=state.route==='business';
   return `<header class="site-header">
     <div class="header-inner">
       <button type="button" class="icon-button" id="menu-trigger" data-action="toggle-menu" aria-label="Abrir menú" aria-expanded="${state.menu}" aria-controls="site-menu">${icon('menu',23)}</button>
       <span class="header-divider" aria-hidden="true"></span>
-      <a class="logo-link" href="#/" aria-label="AYNQORA, inicio">${logo()}</a>
+      <a class="logo-link" href="${commercial?workspaceUrl('business'):'#/' }" aria-label="AYNQORA, inicio">${logo()}${commercial?'<span class="business-brand-tag">BUSINESS</span>':''}</a>
       <div class="header-spacer"></div>
       <label class="lang-control" aria-label="Idioma"><span class="lang-icon">${icon('globe',16)}</span><select id="language-select" name="language" aria-label="Idioma">${localeOptions(state.locale)}</select></label>
       ${testnetBadge()}
-      ${state.demo ? `<div class="header-actions"><a class="btn btn-outline btn-small" href="#/">Volver al sitio</a><a class="btn btn-primary btn-small" href="#/explore/wallet">Abrir billetera</a></div>` : state.user ? `<div class="user-summary"><a class="user-avatar" href="#/app/overview" aria-label="Foto de perfil">${avatarMarkup()}</a><span class="user-email">${e(state.user.email||'Cuenta')}</span></div>
-        <div class="header-actions"><a class="btn btn-outline btn-small" href="#/app/overview">Mi panel</a><button type="button" class="btn btn-ghost btn-small" data-action="signout">Salir ${icon('back',16)}</button></div>` : `<div class="header-actions"><a class="btn btn-outline btn-small" href="#/login">Iniciar sesión</a><a class="btn btn-primary btn-small" href="#/explore/overview">Explorar plataforma ${icon('arrow',16)}</a></div>`}
+      ${state.demo ? `<div class="header-actions"><a class="btn btn-outline btn-small" href="#/">Volver al sitio</a><a class="btn btn-primary btn-small" href="${commercial?workspaceUrl('overview'):'#/explore/wallet'}">${commercial?'Volver a personal':'Abrir billetera'}</a></div>` : state.user ? `
+        <div class="user-summary"><a class="user-avatar" href="#/app/profile" aria-label="Mi perfil">${avatarMarkup()}</a><a class="user-email profile-header-link" href="#/app/profile">Mi perfil</a></div>
+        <div class="header-actions"><a class="btn btn-outline btn-small" href="#/app/overview">${commercial?'Volver a personal':'Mi panel'}</a><button type="button" class="btn btn-ghost btn-small" data-action="signout">Salir ${icon('back',16)}</button></div>` : `<div class="header-actions"><a class="btn btn-outline btn-small" href="#/login">Iniciar sesión</a><a class="btn btn-primary btn-small" href="#/explore/overview">Explorar plataforma ${icon('arrow',16)}</a></div>`}
     </div>
   </header>`;
 }
 function drawer() {
   if (!state.menu) return '';
+  const commercial=state.route==='business';
   const items = canUseTools()
-    ? [['landing','Sitio público','home'],...NAV]
+    ? commercial?[['business','Panel comercial','store']]:[['landing','Sitio público','home'],...NAV,...(state.user&&!state.demo?[['profile','Mi perfil','user']]:[])]
     : [['landing','Inicio','home'],['login','Iniciar sesión','wallet'],['register','Crear cuenta','plus']];
   return `<div class="drawer-shade" data-action="close-menu"></div><aside id="site-menu" class="drawer" role="dialog" aria-modal="true" aria-label="Menú de navegación">
     <div class="drawer-top"><a class="logo-link" href="#/">${logo()}</a><button class="icon-button" type="button" data-action="close-menu" aria-label="Cerrar menú">${icon('close')}</button></div>
     <nav class="drawer-nav" aria-label="Menú principal">
       ${items.map(([page,label,ico],index) => `${canUseTools() && index===1?'<div class="drawer-sep"></div>':''}<a class="nav-link ${state.route===page?'active':''}" href="${viewUrl(page)}" data-nav="true" ${state.route===page?'aria-current="page"':''}>${icon(ico,20)}${label}</a>`).join('')}
       ${state.demo ? `<div class="drawer-sep"></div><a class="nav-link" href="#/">${icon('back',20)} Volver al sitio</a>` : state.user ? `<div class="drawer-sep"></div><button type="button" class="nav-link" data-action="signout">${icon('back',20)} Cerrar sesión</button>` : ''}
+      ${canUseTools()?`<div class="drawer-sep"></div><a class="nav-link business-switch" href="${workspaceUrl(commercial?'overview':'business')}" data-nav="true">${icon(commercial?'home':'store',20)}${commercial?'VOLVER A PERSONAL':'CAMBIAR A BUSSINES'}</a>`:'' }
     </nav>
     <div class="drawer-footer"><span class="tag"><span class="live-dot"></span> Stellar Testnet</span><p>Stellar Testnet utiliza activos sin valor monetario. No ingreses claves privadas ni frases de recuperación.</p></div>
   </aside>`;
@@ -424,6 +510,24 @@ const onboardingContext=()=>({
   fundingBusy:state.fundingBusy,fundingMessage:tr(state.fundingMessage),fundingError:tr(state.fundingError),
   trustlineBusy:state.trustlineBusy,trustlineMessage:tr(state.trustlineMessage),trustlineError:tr(state.trustlineError),
 });
+function profilePage(){
+  if(!state.user||state.demo)return pageHeader('Cuenta','Mi perfil','Inicia sesión para gestionar tu perfil.');
+  const name=state.profileNameDraft??state.publicName;
+  return `${pageHeader('Cuenta','Mi perfil','Gestiona tus datos personales y la visibilidad de tu identidad.')}
+  <div class="personal-profile-layout">
+    <section class="card panel personal-profile-card">
+      <div class="personal-profile-heading"><div class="user-avatar personal-profile-preview">${avatarMarkup()}</div><div><h2 translate="no">${e(state.publicName||'AYNQORA')}</h2><p class="tiny">Tu identidad en AYNQORA</p></div></div>
+      <form id="profile-name-form">
+        <div class="field"><label for="profile-public-name">Nombre público</label><input id="profile-public-name" name="publicName" maxlength="60" value="${e(name)}" placeholder="Escribe el nombre que quieres mostrar" autocomplete="off" ${!state.avatarSharingLoaded||state.profileLoading||state.profileNameBusy?'disabled':''}/><small>Al guardarlo, los usuarios con sesión iniciada que encuentren tu tarjeta podrán ver este nombre. Déjalo vacío para ocultarlo.</small></div>
+        <button type="submit" class="btn btn-primary btn-small" ${!state.avatarSharingLoaded||state.profileLoading||state.profileNameBusy?'disabled':''}>${state.profileNameBusy?'Guardando...':'Guardar cambios'}</button>
+      </form>
+      ${state.profileLoading?'<p class="tiny" role="status">Consultando...</p>':''}
+      ${state.profileError?`<p class="tiny" role="alert">${e(state.profileError)}</p><button type="button" class="btn btn-outline btn-small" data-action="refresh-profile" ${state.profileLoading||state.profileNameBusy||state.avatarSharingBusy||state.avatarBusy?'disabled':''}>Actualizar datos</button>`:''}
+    </section>
+    <section class="card panel personal-profile-card"><h2>Datos de la cuenta</h2><p class="tiny">Tu correo electrónico no se muestra a los destinatarios de pagos.</p><div class="personal-profile-field"><span>Correo electrónico</span><strong translate="no">${e(state.user.email||'—')}</strong></div><div class="personal-profile-field"><span>AYNQORA ID</span>${state.virtualCard?`<strong translate="no">${e(formatVirtualCardId(state.virtualCard.public_id))}</strong>`:'<a class="text-link" href="#/app/card">Tarjeta virtual</a>'}</div></section>
+    <section class="personal-profile-photo">${avatarControls()}</section>
+  </div>`;
+}
 function overview() {
   const balances = state.snapshot?.balances || [];
   const first=balances.find(b=>b.code==='XLM') || balances[0];
@@ -431,11 +535,10 @@ function overview() {
   const count=state.snapshot?.payments?.length || 0;
   const guide=onboardingView;
   const headerActions=`<div class="page-actions">${!guide.visible&&!guide.loading?onboardingReopenButton():''}<button class="btn btn-outline btn-small" data-action="refresh" ${state.isLoading||!state.account?'disabled':''}>${state.isLoading?'<span class="loader"></span>':icon('refresh',17)} Actualizar</button></div>`;
-  return `${pageHeader('Tu espacio financiero',`Hola, ${userLabel()}`,'Consulta tus saldos, cobros y movimientos en Stellar Testnet.',headerActions)}
+  return `${pageHeader('Tu espacio financiero','Resumen','Consulta tus saldos, cobros y movimientos en Stellar Testnet.',headerActions)}
   ${statusNote()}
   ${guide.visible?onboardingPanel({derived:guide.derived,mode:guide.mode,...onboardingContext()}):''}
   ${paymentBanner()}
-  ${avatarControls()}
   ${state.error ? `<div class="notice error status-banner">${icon('info')} ${e(state.error)}</div>`:''}
   <section class="account-hero">
     <div class="balance-hero"><p>${state.account?'Saldo de la cuenta':'Sin billetera vinculada'}</p><h2>${e(state.isLoading?'Consultando...':shown)}</h2><p style="margin-top:8px;position:relative;z-index:1">${state.account ? `${i18n('Cuenta:',state.locale)} ${e(shorten(state.account,9,7))}`:'Vincula una direcci&oacute;n p&uacute;blica para ver tus datos.'}</p><div class="hero-bottom"><a href="#/app/wallet" class="btn btn-primary btn-small">${icon('wallet',16)} ${state.account?'Administrar billetera':'Vincular billetera'}</a>${state.account?`<button class="btn btn-outline btn-small" data-action="copy" data-copy="${e(state.account)}">${icon('copy',14)} Copiar</button>`:''}</div></div>
@@ -503,26 +606,31 @@ function sendAssetOptions() {
 // Issuer for an asset code; assertSupportedAsset still validates the pair before use.
 const issuerFor=code=>code===USDC_CODE?usdcIssuerOrEmpty():'';
 function sendPage() {
+  const pending=getPendingTransfer();
   return `${pageHeader('Transferencias','Enviar un pago','Elige el destinatario, revisa la operación y autorízala en tu billetera conectada.')}
   ${statusNote()}
   <div class="card form-panel narrow"><div class="card-head"><h3>Datos de la transferencia</h3><span class="tag gold">Stellar Testnet</span></div>
     <p class="tiny" style="margin-bottom:18px">Billetera remitente: ${state.account?e(shorten(state.account,14,12)):'no vinculada'}. Solo se permiten cuentas de destino activas en Testnet.</p>
-    <div class="field ayn-card-lookup"><label for="send-card-id">Número de tarjeta AYNQORA (opcional)</label><div class="ayn-card-lookup-row"><input id="send-card-id" placeholder="AYN-..." maxlength="24" autocomplete="off" spellcheck="false" /><button type="button" class="btn btn-outline" data-action="resolve-send-card">Buscar destinatario</button></div><small>También puedes pagar utilizando el identificador público de otra persona, sin solicitar su código secreto.</small></div>
+    <div class="field ayn-card-lookup"><label for="send-card-id">Número de tarjeta AYNQORA (opcional)</label><div class="ayn-card-lookup-row"><input id="send-card-id" value="${e(state.sendCardId)}" placeholder="AYN-..." maxlength="24" autocomplete="off" spellcheck="false" /><button type="button" class="btn btn-outline" data-action="resolve-send-card" ${state.recipientLookupBusy||state.sending?'disabled':''}>${state.recipientLookupBusy?'Consultando...':'Buscar destinatario'}</button></div><small>También puedes pagar utilizando el identificador público de otra persona, sin solicitar su código secreto.</small></div>
+    ${recipientMarkup(state.recipientCard,state.sendDestination.trim().toUpperCase())}
     <form id="send-form">
       <div class="field"><label for="send-dest">Destinatario (G...)</label><input id="send-dest" name="destination" value="${e(state.sendDestination||'')}" placeholder="G..." maxlength="56" required autocomplete="off" /></div>
       <div class="form-grid"><div class="field"><label for="send-amount">Monto</label><input id="send-amount" name="amount" value="${e(state.sendAmount||'')}" inputmode="decimal" placeholder="1.00" required /></div><div class="field"><label for="send-asset">Activo</label><select id="send-asset" name="asset">${sendAssetOptions()}</select></div></div>
       <div class="field"><label for="send-memo">Memo opcional</label><input id="send-memo" name="memo" value="${e(state.sendMemo||'')}" maxlength="28" /></div>
-      <button class="btn btn-primary" type="submit" ${!state.account||state.sending?'disabled':''}>${icon('check',18)} Revisar transferencia</button>
+      <button class="btn btn-primary" type="submit" ${!state.account||state.sending||pending?'disabled':''}>${icon('check',18)} Revisar transferencia</button>
     </form>
-    ${state.sendUri?`<div class="transfer-review" role="region" aria-label="Revisión de la transferencia">
+    ${state.sendUri&&!pending?`<div class="transfer-review" role="region" aria-label="Revisión de la transferencia">
       <span class="tag gold">Revisa antes de firmar</span><h3>${e(formatAmount(state.sendAmount))} ${e(state.sendAssetCode)} (Testnet)</h3>
       <p>Desde: <strong>${e(shorten(state.account,14,12))}</strong></p>
       <p>Hacia: <strong>${e(shorten(state.sendDestination,14,12))}</strong></p>
+      ${recipientMarkup(state.recipientCard,state.sendDestination)}
       <p>Memo: <strong ${state.sendMemo?'translate="no"':''}>${e(state.sendMemo||'Ninguno')}</strong></p>
       <p>Comisión: determinada por Stellar; consulta el detalle final en la billetera.</p>
       <div class="form-buttons"><button type="button" class="btn btn-primary" data-action="sign-transfer" ${state.sending?'disabled':''}>${state.sending?'<span class="loader"></span>':icon('shield',17)} Firmar y enviar con tu billetera</button>
       <a class="btn btn-outline" href="${e(state.sendUri)}">Abrir SEP-7</a></div>
     </div>`:''}
+    ${state.sendError?`<div class="notice" role="alert"><strong>${e(state.sendError)}</strong></div>`:''}
+    ${pending?`<div class="notice transfer-confirm" role="status"><strong>Resultado del envío pendiente de verificar.</strong><p class="tiny">No repitas el pago hasta comprobar su estado en Stellar.</p><p><a href="${explorerTx(pending.hash)}" target="_blank" rel="noopener noreferrer">Ver en Explorer</a></p><button type="button" class="btn btn-outline btn-small" data-action="check-transfer" ${state.sending?'disabled':''}>Verificar estado del envío</button></div>`:''}
     ${state.sendConfirmed?`<div class="notice confirmed transfer-confirm"><strong>Transacción confirmada en Stellar Testnet.</strong><a href="${explorerTx(state.sendConfirmed.hash)}" target="_blank" rel="noopener noreferrer">Ver comprobante: ${e(shorten(state.sendConfirmed.hash,12,12))} ${icon('external',15)}</a></div>`:''}
   </div>`;
 }
@@ -752,8 +860,8 @@ function publicCardPaymentPage() {
       <span class="tag">Stellar Testnet</span><h2>${e(formatVirtualCardId(id)||'Identificador AYNQORA')}</h2>
       ${state.cardResolveBusy?'<div class="notice"><span class="loader"></span> Consultando el destinatario...</div>':''}
       ${state.cardResolveError?`<div class="notice error" role="alert">${icon('info',18)} ${e(state.cardResolveError)}</div>`:''}
-      ${card?`<div class="ayn-card-linked"><span>Dirección Stellar que recibirá el pago</span><code>${e(card.wallet_address)}</code></div>
-        <form id="card-payment-form"><div class="field"><label for="card-pay-amount">Monto en XLM de Testnet</label><input type="text" id="card-pay-amount" name="amount" required inputmode="decimal" placeholder="Ej. 5.00" autocomplete="off" /></div>
+      ${card?`${recipientMarkup(card,card.wallet_address)}<div class="ayn-card-linked"><span>Dirección Stellar que recibirá el pago</span><code>${e(card.wallet_address)}</code></div>
+        <form id="card-payment-form"><div class="field"><label for="card-pay-amount">Monto en XLM de Testnet</label><input type="text" id="card-pay-amount" name="amount" value="${e(state.cardPayAmount)}" required inputmode="decimal" placeholder="Ej. 5.00" autocomplete="off" /></div>
         <button type="submit" class="btn btn-primary">${icon('send',18)} Preparar transferencia</button></form>
         <p class="tiny">Antes de enviar, verifica la dirección de destino y firma la operación en tu billetera. AYNQORA nunca necesita tu clave privada.</p>`:''}
     </div>`;
@@ -794,34 +902,119 @@ function walletPage() {
       ${state.publicSnapshot?`<div class="mainnet-result"><div class="address-box">${e(state.publicSnapshot.address)}</div><div class="asset-grid">${state.publicSnapshot.balances.map(b=>`<div class="asset"><span>${e(b.code)}</span><strong>${e(formatAmount(b.amount,2,7,state.locale))}</strong></div>`).join('')}</div><a class="text-link" href="https://stellar.expert/explorer/public/account/${e(state.publicSnapshot.address)}" target="_blank" rel="noopener noreferrer">Ver cuenta en Stellar Expert ${icon('external',14)}</a></div>`:''}
     </section>`;
 }
-function businessPage() {
-  const name=state.business?.business_name||'';
-  const invoices=state.requests.filter(x=>x.status==='paid');
-  return `${pageHeader('Comercios','Mi negocio','Configura tu negocio y revisa tus cobros verificados.')}
-    ${statusNote()}<div class="dashboard-bottom" style="grid-template-columns:1fr 1fr;align-items:start">
-    <article class="card form-panel"><div class="card-head"><h3>Perfil comercial</h3></div>
-    <form id="business-form"><div class="field"><label for="business-name">Nombre del negocio</label><input id="business-name" name="name" value="${e(name)}" maxlength="90" required placeholder="Nombre comercial" /></div>
-    <button class="btn btn-primary" type="submit">Guardar comercio</button></form></article>
-    <article class="card panel"><div class="card-head"><h3>Conciliación</h3><span class="tag confirmed">Verificado</span></div>
-    <strong style="font-size:2.2rem">${invoices.length}</strong><p class="tiny">${state.demo?'Coincidencias verificadas con Stellar, registradas en este dispositivo. Para conciliación centralizada, inicia sesión.':'Solicitudes confirmadas por Stellar Testnet y registradas por el servidor.'}</p>
-    ${invoices.length?`<div class="request-preview-list" style="margin-top:20px">${invoices.slice(0,6).map(r=>`<a class="request-preview" target="_blank" rel="noopener noreferrer" href="${explorerTx(r.hash)}"><strong>${e(formatAmount(r.amount))} ${e(r.assetCode)}</strong>${icon('external',15)}</a>`).join('')}</div>`:''}
-    </article></div>`;
+const businessLabels={all:'Todos',paid:'Pago verificado',pending:'Pendiente',expired:'Vencido',other:'Otro estado'};
+const periodLabels={all:'Todo el historial',today:'Hoy',week:'Últimos 7 días',month:'Este mes'};
+function businessContext(){return {store:activeStore(),user:activeUserId(),demo:state.demo};}
+function sameBusinessContext(ctx){return ctx.store===activeStore()&&ctx.user===activeUserId()&&ctx.demo===state.demo&&canUseTools();}
+const requestList=()=>state.route==='business'?state.businessRequests:state.requests;
+const categoryLabels={retail:'Tienda y comercio',food:'Alimentos y bebidas',services:'Servicios profesionales',online:'Comercio en línea',other:'Otro'};
+const businessProfileDefaults=()=>({name:state.business?.business_name||'',description:state.business?.description||'',category:state.business?.category||'',walletAddress:state.business?.wallet_address||''});
+function businessProfileForm(setup){
+  const draft=state.businessProfileDraft||businessProfileDefaults();
+  return `<form id="business-form" class="business-profile-editor"><div id="business-profile-editor" class="form-grid">
+    <div class="field"><label for="business-name">Nombre del negocio</label><input id="business-name" name="name" value="${e(draft.name)}" minlength="2" maxlength="90" required placeholder="Nombre comercial"/></div>
+    <div class="field"><label for="business-category">Tipo de negocio</label><select id="business-category" name="category" required><option value="" ${draft.category?'':'selected'}>Selecciona una categoría</option>${BUSINESS_CATEGORIES.map(key=>`<option value="${key}" ${draft.category===key?'selected':''}>${categoryLabels[key]}</option>`).join('')}</select></div>
+    <div class="field business-setup-wide"><label for="business-description">Descripción (opcional)</label><textarea id="business-description" name="description" maxlength="500" rows="3" placeholder="Productos o servicios">${e(draft.description)}</textarea></div>
+    <div class="field business-setup-wide"><label for="business-wallet">Dirección Stellar del negocio</label><input id="business-wallet" name="walletAddress" value="${e(draft.walletAddress)}" maxlength="56" autocomplete="off" spellcheck="false" placeholder="G..." required ${setup?'':'readonly'}/><small>${setup?'Usa una cuenta activa de Testnet distinta de tu billetera personal. Nunca introduzcas una clave secreta.':'Esta dirección se mantiene fija para conservar la identidad de los cobros.'}</small>${setup?`<button type="button" class="btn btn-outline btn-small" data-action="business-connect-wallet" ${state.businessBusy?'disabled':''}>${icon('wallet',16)} Conectar billetera del negocio</button>`:''}</div>
+  </div><button class="btn btn-primary" type="submit" ${state.businessBusy?'disabled':''}>${state.businessBusy?'Guardando...':setup?'Activar mi negocio':'Guardar comercio'}</button></form>`;
 }
+function businessSetup(){
+  return `${pageHeader('AYNQORA BUSINESS','Mi comercio','Un espacio independiente de tu cuenta personal.')} ${statusNote()}
+  <section class="card business-onboarding"><div class="business-mark">${icon('store',32)}</div><h2>Bienvenido a AYNQORA Business</h2><p>Organiza tus cobros, ventas y comprobantes en un perfil exclusivamente comercial.</p>
+  ${state.businessLoadError?`<div class="notice error" role="alert">${e(state.businessLoadError)}</div><button type="button" class="btn btn-outline" data-action="business-refresh" ${state.businessRefreshBusy?'disabled':''}>Actualizar datos</button>`:!state.businessLoaded||state.dataLoading?`<p class="tiny"><span class="loader"></span> Consultando...</p>`:state.businessProfileOpen?businessProfileForm(true):`<button type="button" class="btn btn-primary" data-action="business-profile">${icon('store',18)} CONFIGURA TU NEGOCIO</button>`}
+  <a class="text-link" href="${workspaceUrl('overview')}">Volver a personal</a></section>`;
+}
+
+function businessPage(){
+  if(!state.businessLoaded||!isBusinessConfigured(state.business))return businessSetup();
+  const name=state.business?.business_name||'';
+  const now=Date.now(),locale=localeTag(state.locale);
+  const periodRows=businessRows(state.businessRequests,{period:state.businessPeriod,now});
+  const rows=businessRows(state.businessRequests,{period:state.businessPeriod,status:state.businessStatus,query:state.businessQuery,now});
+  const metrics=businessMetrics(periodRows,now),days=businessWeek(state.businessRequests,now);
+  const max=days.reduce((m,d)=>d.total>m?d.total:m,0n);
+  const address=state.business.wallet_address,ready=isPublicKey(address)&&!state.dataLoading;
+  const money=value=>formatUnits(value,locale);
+  const number=value=>new Intl.NumberFormat(locale).format(value);
+  const metric=(label,value,detail,extra='')=>'<article class="card business-metric '+extra+'"><span>'+label+'</span><strong>'+value+'</strong><small>'+detail+'</small></article>';
+  return `${pageHeader('AYNQORA BUSINESS','Mi comercio','Cobra, verifica tus ventas y consulta tus resultados desde un solo lugar.',`<button type="button" class="btn btn-outline btn-small" data-action="business-refresh" ${state.businessRefreshBusy||state.isVerifying||state.requestBusy||state.dataLoading||state.businessBusy?'disabled':''}>${icon('refresh',16)} Actualizar datos</button>`)}
+    ${statusNote()}
+    ${state.error?`<div class="notice error" role="alert">${e(state.error)}</div>`:''}
+    <section class="card business-hero">
+      <div class="business-identity"><div class="business-mark">${icon('store',25)}</div><div><span class="kicker">Tu espacio comercial</span><h2 translate="no">${e(name||'AYNQORA Business')}</h2><p class="tiny" ${state.business?.description?'translate="no"':''}>${state.business?.description?e(state.business.description):name?'Perfil comercial guardado':'Personaliza tu comercio para empezar.'}</p></div></div>
+      <button type="button" class="btn btn-outline btn-small" data-action="business-profile" aria-expanded="${state.businessProfileOpen}" aria-controls="business-profile-editor" ${state.dataLoading||state.businessBusy?'disabled':''}>${state.businessProfileOpen?'Cerrar perfil':'Editar perfil'}</button>
+      ${state.businessProfileOpen?businessProfileForm(false):''}
+    </section>
+    <div class="business-toolbar"><div><h3>Resumen de ventas</h3><p class="tiny">Solo solicitudes conciliadas. Los filtros de búsqueda y estado se aplican al historial.</p></div><div class="field business-period"><label for="business-period">Período</label><select id="business-period">${BUSINESS_PERIODS.map(key=>`<option value="${key}" ${state.businessPeriod===key?'selected':''}>${periodLabels[key]}</option>`).join('')}</select></div></div>
+    <div class="business-metrics">
+      ${metric('Ingresos confirmados',state.dataLoading?'—':money(metrics.total)+' XLM','Cobros de prueba en Stellar','business-metric-primary')}
+      ${metric('Ventas confirmadas',state.dataLoading?'—':number(metrics.paid),'Solicitudes con comprobante')}
+      ${metric('Cobros pendientes',state.dataLoading?'—':number(metrics.pending),'Por verificar')}
+      ${metric('Ticket promedio',state.dataLoading?'—':money(metrics.average)+' XLM','Promedio de cobros XLM')}
+    </div>
+    <div class="business-workspace">
+      <section class="card panel business-cashier">
+        <span class="kicker">Terminal de cobro</span><h2>Nuevo cobro</h2><p class="tiny">Introduce el importe y muestra el QR a tu cliente.</p>
+        ${ready?`<div class="business-wallet"><span class="tag confirmed">Stellar Testnet</span><code>${e(shorten(address,9,8))}</code><button type="button" class="btn btn-soft btn-small" data-action="copy" data-copy="${e(address)}">Copiar dirección</button></div>`:`<div class="notice">${state.dataLoading?'Consultando...':'Vincula una cuenta Stellar antes de generar un cobro.'} </div>`}
+        <form id="business-charge-form">
+          <div class="field"><label for="business-amount">Monto en XLM de Testnet</label><div class="business-amount"><input id="business-amount" name="amount" value="${e(state.businessDraft.amount)}" inputmode="decimal" placeholder="0.00" maxlength="20" required autocomplete="off" ${!ready||state.requestBusy?'disabled':''}/><span>XLM</span></div></div>
+          <div class="field"><label for="business-concept">Concepto (opcional)</label><input id="business-concept" name="concept" value="${e(state.businessDraft.concept)}" placeholder="Ej. Pago de pedido" maxlength="90" autocomplete="off" ${!ready||state.requestBusy?'disabled':''}/></div>
+          <button type="submit" class="btn btn-primary full" ${!ready||state.requestBusy||state.businessRefreshBusy||state.isVerifying?'disabled':''}>${icon('request',18)} ${state.requestBusy?'Creando solicitud...':'Generar QR de cobro'}</button>
+        </form><p class="tiny business-help">La solicitud se guarda con una referencia única. Comprueba que figure como pagada antes de entregar el producto.</p>
+      </section>
+      <section class="card panel business-chart"><div class="card-head"><div><span class="kicker">Actividad reciente</span><h3>Ingresos de los últimos 7 días</h3></div><span class="tag gray">XLM</span></div>
+        <div class="business-bars" role="group" aria-label="Ingresos de los últimos 7 días">${days.map(d=>{const label=new Intl.DateTimeFormat(locale,{weekday:'short',day:'numeric'}).format(d.date);const pct=max?Number(d.total*100n/max):0;return `<div class="business-bar-day" title="${e(label+': '+money(d.total)+' XLM')}"><span class="business-bar-value">${e(money(d.total))}</span><div class="business-bar-track"><div class="business-bar-fill" style="height:${pct}%"></div></div><span>${e(label)}</span></div>`;}).join('')}</div>
+        <p class="tiny">${max?'Importes de solicitudes verificadas según su fecha de confirmación.':'Los ingresos aparecerán después de verificar un cobro.'}</p>
+      </section>
+    </div>
+    <section class="card panel business-history"><div class="card-head"><div><h3>Historial de cobros</h3><p class="tiny">${state.demo?'Registros locales de este navegador.':'Hasta 200 solicitudes comerciales recientes.'}</p></div><button type="button" class="btn btn-outline btn-small" data-action="business-export" ${!rows.length||state.dataLoading?'disabled':''}>${icon('external',16)} Exportar CSV</button></div>
+      <form id="business-filter-form" class="business-filters"><div class="field"><label for="business-search">Buscar cobros</label><input id="business-search" name="query" value="${e(state.businessSearchDraft)}" maxlength="100" placeholder="Concepto, referencia o importe"/></div><div class="field"><label for="business-status">Estado</label><select id="business-status">${BUSINESS_STATUSES.map(key=>`<option value="${key}" ${state.businessStatus===key?'selected':''}>${businessLabels[key]}</option>`).join('')}</select></div><button class="btn btn-outline btn-small" type="submit">${icon('search',16)} Buscar</button></form>
+      ${state.dataLoading?`<div class="notice"><span class="loader"></span> Consultando...</div>`:rows.length?`<div class="business-table-wrap"><table class="business-table"><thead><tr><th>Concepto</th><th>Importe</th><th>Estado</th><th>Fecha</th><th>Acciones</th></tr></thead><tbody>${rows.map(r=>{const status=businessStatus(r,now);return `<tr><td><strong ${r.concept?'translate="no"':''}>${e(r.concept||'Cobro')}</strong><small translate="no">${e(r.memo||'—')}</small></td><td><strong>${e(formatAmount(r.amount))} ${e(r.assetCode)}</strong></td><td><span class="tag ${status==='paid'?'confirmed':status==='pending'?'gold':'gray'}">${businessLabels[status]}</span></td><td>${e(formatDate(status==='paid'?(r.confirmedAt||r.createdAt):r.createdAt))}</td><td><div class="business-row-actions"><button type="button" class="btn btn-outline btn-small" data-action="details" data-id="${e(r.id)}">Ver</button>${(status==='pending'||status==='expired')?`<button type="button" class="btn btn-soft btn-small" data-action="verify" data-id="${e(r.id)}" ${state.isVerifying||state.businessRefreshBusy||state.requestBusy?'disabled':''}>Verificar</button>`:''}${status==='paid'?`<a class="text-link" href="${explorerTx(r.hash)}" target="_blank" rel="noopener noreferrer">Comprobante</a>`:''}</div></td></tr>`;}).join('')}</tbody></table></div>`:empty('No hay cobros que coincidan con estos filtros.','Sin cobros para mostrar')}
+    </section>`;
+}
+function exportBusinessCsv(){
+  const rows=businessRows(state.businessRequests,{period:state.businessPeriod,status:state.businessStatus,query:state.businessQuery});
+  if(!rows.length)return;
+  const tr=s=>i18n(s,state.locale);
+  const csv=businessCsv(rows,{headers:['Identificador','Concepto','Importe','Activo','Referencia','Estado','Fecha de creación','Fecha de confirmación','Hash de transacción'].map(tr),status:Object.fromEntries(Object.entries(businessLabels).map(([k,v])=>[k,tr(v)]))});
+  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  const link=document.createElement('a');link.href=url;link.download='aynqora-cobros-'+new Date().toISOString().slice(0,10)+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+let businessWatchTimer=null,businessWatchToken=0;
+function stopBusinessWatch(){businessWatchToken++;clearTimeout(businessWatchTimer);businessWatchTimer=null;state.businessAutoId='';}
+function startBusinessWatch(id){
+  stopBusinessWatch();state.businessAutoId=id;
+  const token=businessWatchToken,ctx=businessContext(),deadline=Date.now()+120000;
+  const eligible=()=>businessWatchToken===token&&state.route==='business'&&state.activeRequest===id&&sameBusinessContext(ctx)&&state.businessRequests.some(r=>r.id===id&&businessStatus(r)==='pending');
+  const poll=async()=>{
+    if(!eligible()||Date.now()>=deadline){if(businessWatchToken===token){stopBusinessWatch();if(state.route==='business')render();}return;}
+    if(!state.isVerifying&&(!globalThis.document.hidden)){
+      const request=state.businessRequests.find(r=>r.id===id);
+      try{const proof=await lookupConfirmedPayment(request);if(eligible()&&proof?.hash&&!state.isVerifying){await checkRequest(id,proof.hash);}}catch{}
+    }
+    if(eligible()&&Date.now()<deadline)businessWatchTimer=setTimeout(poll,15000);
+    else if(businessWatchToken===token){stopBusinessWatch();if(state.route==='business')render();}
+  };
+  businessWatchTimer=setTimeout(poll,15000);
+}
+
 function modal() {
   if (!state.activeRequest) return '';
-  const r = state.requests.find(x=>x.id===state.activeRequest);
+  const r = requestList().find(x=>x.id===state.activeRequest);
   if (!r) return '';
+  const commercial=state.route==='business',status=businessStatus(r),showQr=!commercial||status==='pending';
   const uri=makePaymentUri({address:r.address,amount:r.amount,memo:r.memo,assetCode:r.assetCode,assetIssuer:r.assetIssuer});
   return `<div class="modal-shade" data-action="close-modal"><section role="dialog" aria-modal="true" aria-label="Detalle de solicitud" class="modal" id="request-modal" tabindex="-1">
       <div class="modal-top"><div><span class="kicker">Solicitud de cobro</span><h2>${e(formatAmount(r.amount,2,7,state.locale))} ${e(r.assetCode)}</h2></div><button class="icon-button" data-action="close-modal" aria-label="Cerrar detalle">${icon('close')}</button></div>
-      <div class="qr" id="request-qr" aria-label="Codigo QR de solicitud SEP-7"><p class="tiny" style="text-align:center">Preparando QR...</p></div>
-      <div class="details"><div><span>Concepto</span><strong ${r.concept?'translate="no"':''}>${e(r.concept||'Cobro')}</strong></div><div><span>Red</span><strong>Stellar Testnet</strong></div><div><span>Estado</span><strong>${r.status==='paid'?'Verificado':'Pendiente de verificar'}</strong></div><div><span>Referencia</span><strong class="memo">${e(r.memo)}</strong></div></div>
+      ${showQr?`<div class="qr" id="request-qr" aria-label="Codigo QR de solicitud SEP-7"><p class="tiny" style="text-align:center">Preparando QR...</p></div>`:`<div class="notice ${status==='paid'?'confirmed':'warning'}" role="status">${icon(status==='paid'?'check':'info',20)} <strong>${status==='paid'?'Cobro confirmado.':'Este cobro ya no está disponible para pagar.'}</strong></div>`}
+      <div class="details"><div><span>Concepto</span><strong ${r.concept?'translate="no"':''}>${e(r.concept||'Cobro')}</strong></div><div><span>Red</span><strong>Stellar Testnet</strong></div><div><span>Estado</span><strong>${commercial?businessLabels[status]:r.status==='paid'?'Verificado':'Pendiente de verificar'}</strong></div><div><span>Referencia</span><strong class="memo">${e(r.memo)}</strong></div></div>
+      ${state.businessAutoId===r.id&&businessStatus(r)==='pending'?'<p class="tiny" role="status">Comprobación automática durante 2 minutos mientras mantengas abierto este QR.</p>':''}
       ${r.hash?`<a class="text-link" style="margin-top:13px" href="${explorerTx(r.hash)}" target="_blank" rel="noopener noreferrer">Ver transacci&oacute;n confirmada ${icon('external',15)}</a>`:''}
-      <div class="form-buttons"><button class="btn btn-primary" data-action="share-qr" data-payload="${e(uri)}">${icon('send',16)} Compartir QR</button><button class="btn btn-outline" data-action="download-qr" data-qr-target="request-qr" data-qr-name="charge">${icon('external',16)} Descargar QR</button><button class="btn btn-soft" data-action="copy" data-copy="${e(uri)}">${icon('copy',16)} Copiar enlace</button><button class="btn btn-outline" data-action="verify" data-id="${e(r.id)}">${icon('refresh',16)} Verificar</button>${state.demo?'':`<button class="btn btn-outline" data-action="share" data-id="${e(r.id)}">${icon('send',16)} Compartir enlace</button>`}</div>
-      <p class="tiny" style="margin-top:15px">${state.demo?'QR SEP-7 para Stellar Testnet. El estado verificado se conserva únicamente en este navegador.':'QR SEP-7 en Stellar Testnet. Comprueba la recepción con Verificar; el servidor valida la operación antes de confirmarla.'}</p>
+      ${showQr?`<div class="form-buttons"><button class="btn btn-primary" data-action="share-qr" data-payload="${e(uri)}">${icon('send',16)} Compartir QR</button><button class="btn btn-outline" data-action="download-qr" data-qr-target="request-qr" data-qr-name="charge">${icon('external',16)} Descargar QR</button><button class="btn btn-soft" data-action="copy" data-copy="${e(uri)}">${icon('copy',16)} Copiar enlace</button><button class="btn btn-outline" data-action="verify" data-id="${e(r.id)}">${icon('refresh',16)} Verificar</button>${state.demo?'':`<button class="btn btn-outline" data-action="share" data-id="${e(r.id)}">${icon('send',16)} Compartir enlace</button>`}</div>`:status==='expired'?`<button type="button" class="btn btn-outline" data-action="verify" data-id="${e(r.id)}" ${state.isVerifying?'disabled':''}>${icon('refresh',16)} Verificar</button>`:'' }
+      ${showQr?`<p class="tiny" style="margin-top:15px">${state.demo?'QR SEP-7 para Stellar Testnet. El estado verificado se conserva únicamente en este navegador.':'QR SEP-7 en Stellar Testnet. Comprueba la recepción con Verificar; el servidor valida la operación antes de confirmarla.'}</p>`:'' }
     </section></div>`;
 }
-function drawQr(selector='#request-qr',request=state.requests.find(x=>x.id===state.activeRequest),size=205) {
+function drawQr(selector='#request-qr',request=requestList().find(x=>x.id===state.activeRequest),size=205) {
   const r = request;
   const element=document.querySelector(selector);
   if (!r || !element) return;
@@ -1149,7 +1342,8 @@ function render({discardInput=false}={}) {
   syncPayRoute();
   escrow.syncRoute();
   refreshOnboardingView();
-  const views={landing,overview,receive:receivePage,charge:chargePage,requests,send:sendPage,scan:scanPage,transactions,wallet:walletPage,business:businessPage,card:virtualCardPage,'pay-card':publicCardPaymentPage,'pay-wallet':publicWalletPaymentPage,
+  if(state.businessAutoId&&(state.route!=='business'||state.activeRequest!==state.businessAutoId||!state.businessRequests.some(r=>r.id===state.businessAutoId&&businessStatus(r)==='pending')))stopBusinessWatch();
+  const views={landing,overview,receive:receivePage,charge:chargePage,requests,send:sendPage,scan:scanPage,transactions,wallet:walletPage,business:businessPage,card:virtualCardPage,profile:profilePage,'pay-card':publicCardPaymentPage,'pay-wallet':publicWalletPaymentPage,
     login:()=>authPage('login'),register:()=>authPage('register'),forgot:()=>authPage('forgot'),reset:()=>authPage('reset'),
     'auth-loading':authLoading,pay:payPage,escrow:escrowPage};
   const currentPage=(views[state.route]||landing)();
@@ -1178,11 +1372,11 @@ async function loadGuestData() {
   const seq=++dataLoadSeq;
   state.dataLoading=true;render();
   try {
-    const [address,requests,business]=await Promise.all([guestStore.getWallet(),guestStore.getRequests(),guestStore.getBusiness()]);
+    const [address,requests,business,businessRequests]=await Promise.all([guestStore.getWallet(),guestStore.getRequests(null,'personal'),guestStore.getBusiness(),guestStore.getRequests(null,'business')]);
     if(!state.demo||seq!==dataLoadSeq)return;
-    state.account=address;state.requests=requests;state.business=business;state.snapshot=null;
+    state.account=address;state.requests=requests;state.business=business;state.businessRequests=businessRequests;state.businessLoaded=true;state.businessLoadError='';state.snapshot=null;
     if(address)await refreshAccount(address);
-  }catch(err){if(state.demo&&seq===dataLoadSeq)state.error=errorMessage(err,'No se pudo cargar el espacio público.');}
+  }catch(err){if(state.demo&&seq===dataLoadSeq){state.error=errorMessage(err,'No se pudo cargar el espacio público.');state.businessLoadError=state.error;}}
   finally{if(seq===dataLoadSeq){state.dataLoading=false;render();}}
 }
 async function synchronizeIdentity() {
@@ -1198,6 +1392,7 @@ async function synchronizeIdentity() {
     }
     if (user && previousId !== user.id && state.account) void refreshAccount(state.account);
     render();
+    if(user&&previousId!==user.id&&state.route==='pay-card'&&state.resolvedCard?.public_id===currentCardLink())selectRecipient(state.resolvedCard);
   } catch {
     assignUser(null);state.authStatus='anonymous';render();
   }
@@ -1326,9 +1521,9 @@ async function enableUsdc() {
   } finally {state.trustlineBusy=false;render();}
 }
 async function checkRequest(id,hash='') {
-  const r=state.requests.find(x=>x.id===id);
-  if(!r || state.isVerifying) return;
-  const session=captureSession();
+  const r=requestList().find(x=>x.id===id);
+  if(!r || state.isVerifying||!canUseTools()||state.businessRefreshBusy) return;
+  const ctx=businessContext(),scope=state.route==='business'?'business':'personal';
   state.isVerifying=id;render();
   try {
     if (!hash) {
@@ -1337,13 +1532,14 @@ async function checkRequest(id,hash='') {
       hash=proof.hash;
     }
     if (!isTransactionHash(hash)) throw new Error('Hash de transacción inválido.');
-    await session.store.verifyRequest(id,hash);
-    const fresh=await session.store.getRequests(session.uid);
-    if(!session.isCurrent())return;
-    state.requests=fresh;
+    if(!sameBusinessContext(ctx))return;
+    await ctx.store.verifyRequest(id,hash);
+    const requests=await ctx.store.getRequests(ctx.user,scope);
+    if(!sameBusinessContext(ctx))return;
+    if(scope==='business')state.businessRequests=requests;else state.requests=requests;
     notify(state.demo?'Pago cotejado con Stellar Testnet; resultado guardado solo en este navegador.':'Pago confirmado por Horizon y registrado en Supabase.');
-  } catch(err){ if(session.isCurrent())notify(errorMessage(err,'No se pudo verificar el pago en el servidor.'));}
-  finally{state.isVerifying='';render();}
+  } catch(err){ if(sameBusinessContext(ctx))notify(errorMessage(err,'No se pudo verificar el pago en el servidor.'));}
+  finally{if(sameBusinessContext(ctx)){state.isVerifying='';render();}}
 }
 // Called by the payment watcher once a stream payment matched a pending request.
 // Reuses the regular verification flow (Edge Function in authenticated mode).
@@ -1414,6 +1610,7 @@ async function processQrContent(content) {
   const walletAddress=parseWalletPaymentQr(value,location.origin);
   if(walletAddress){await stopCamera();location.hash='#/pay-wallet/'+walletAddress;notify('QR de billetera detectado. Comprueba el destinatario e introduce el importe.');return;}
   const p=parseTestnetPaymentUri(value);
+  clearRecipient();state.sendCardId='';
   await stopCamera();state.sendDestination=p.destination;state.sendAmount=p.amount;
   state.sendMemo=p.memo;state.sendAssetCode=p.assetCode;state.sendUri=makePaymentUri({address:p.destination,amount:p.amount,memo:p.memo,assetCode:p.assetCode,assetIssuer:p.assetIssuer});
   location.hash=workspaceUrl('send');notify('Solicitud leída. Revisa los datos y autoriza el pago cuando estés conforme.');
@@ -1495,13 +1692,38 @@ async function refreshPricePreview() {
   }
 }
 document.addEventListener('input',event=>{
-  if(event.target?.id==='pos-hash'){state.pos={...state.pos,hashDraft:event.target.value};return;}
-  if(event.target?.id==='escrow-dispute-reason'){escrow.setDisputeReason(event.target.value);return;}
-  drafts.record(event.target);
-  if(event.target?.id!=='request-amount'||!document.querySelector('#request-currency')?.value)return;
-  clearTimeout(priceTimer);priceTimer=setTimeout(refreshPricePreview,300);
+  const target=event.target;
+  if(target?.id==='pos-hash'){state.pos={...state.pos,hashDraft:target.value};return;}
+  if(target?.id==='escrow-dispute-reason'){escrow.setDisputeReason(target.value);return;}
+  drafts.record(target);
+  if(target?.id==='profile-public-name')state.profileNameDraft=target.value;
+  if(target?.id==='card-pay-amount')state.cardPayAmount=target.value;
+  if(target?.id==='send-card-id'){
+    state.sendCardId=target.value;
+    if(state.recipientLookupBusy||state.recipientCard?.public_id&&target.value.trim().toUpperCase()!==state.recipientCard.public_id){
+      if(state.recipientCard&&state.sendDestination.trim().toUpperCase()===state.recipientCard.wallet_address){state.sendDestination='';const input=document.querySelector('#send-dest');if(input)input.value='';}
+      clearVisibleRecipient();invalidateSendReview();
+      const lookup=document.querySelector('[data-action="resolve-send-card"]');if(lookup){lookup.disabled=false;lookup.textContent=i18n('Buscar destinatario',state.locale);}
+    }
+  }
+  if(target?.id==='send-dest'){
+    if(state.recipientLookupBusy||state.recipientCard&&target.value.trim().toUpperCase()!==state.recipientCard.wallet_address){clearVisibleRecipient();state.sendCardId='';const input=document.querySelector('#send-card-id');if(input)input.value='';const lookup=document.querySelector('[data-action="resolve-send-card"]');if(lookup){lookup.disabled=false;lookup.textContent=i18n('Buscar destinatario',state.locale);}}
+    state.sendDestination=target.value;invalidateSendReview();
+  }
+  if(target?.id==='send-amount'){state.sendAmount=target.value;invalidateSendReview();}
+  if(target?.id==='send-memo'){state.sendMemo=target.value;invalidateSendReview();}
+  if(target?.id==='business-amount')state.businessDraft.amount=target.value;
+  if(target?.id==='business-concept')state.businessDraft.concept=target.value;
+  if(target?.id==='business-search')state.businessSearchDraft=target.value;
+  const field={'business-name':'name','business-description':'description','business-category':'category','business-wallet':'walletAddress'}[target?.id];
+  if(field){state.businessProfileDraft??=businessProfileDefaults();state.businessProfileDraft[field]=target.value;}
+  if(target?.id==='request-amount'&&document.querySelector('#request-currency')?.value){clearTimeout(priceTimer);priceTimer=setTimeout(refreshPricePreview,300);}
 });
 document.addEventListener('change',event=>{
+  if(event.target?.id==='avatar-sharing'){void changeAvatarSharing(event.target.checked);return;}
+  if(event.target?.id==='business-category'){state.businessProfileDraft??=businessProfileDefaults();state.businessProfileDraft.category=event.target.value;return;}
+  if(event.target?.id==='business-period'&&BUSINESS_PERIODS.includes(event.target.value)){state.businessPeriod=event.target.value;render();document.querySelector('#business-period')?.focus();return;}
+  if(event.target?.id==='business-status'&&BUSINESS_STATUSES.includes(event.target.value)){state.businessStatus=event.target.value;render();document.querySelector('#business-status')?.focus();return;}
   if(event.target?.id==='profile-photo-input'&&event.target.files?.[0]){void changeAvatar(event.target.files[0]);return;}
   drafts.record(event.target);
   if (event.target?.id==='language-select') {
@@ -1530,6 +1752,22 @@ document.addEventListener('click',async event => {
   if (!button) return;
   const action=button.dataset.action;
   if (action.startsWith('escrow-') && await escrow.handleClick(action,button)) return;
+  if(action==='business-profile'&&state.route==='business'&&!state.dataLoading&&!state.businessBusy&&state.businessLoaded){state.businessProfileOpen=!state.businessProfileOpen;state.businessProfileDraft??=businessProfileDefaults();render();return;}
+  if(action==='business-connect-wallet'&&state.route==='business'&&canUseTools()&&!state.businessBusy&&!isBusinessConfigured(state.business)){
+    const ctx=businessContext();state.businessBusy=true;render();
+    try{const address=await connectTestnetWalletWithSelector();if(sameBusinessContext(ctx)){state.businessProfileDraft??=businessProfileDefaults();state.businessProfileDraft.walletAddress=address;}}
+    catch(err){if(sameBusinessContext(ctx))notify(errorMessage(err,'No se pudo conectar la billetera.'));}
+    finally{if(sameBusinessContext(ctx)){state.businessBusy=false;render();}}return;
+  }
+  if(action==='business-export'&&state.route==='business'&&canUseTools()){exportBusinessCsv();return;}
+  if(action==='business-refresh'&&state.route==='business'&&canUseTools()){
+    if(state.businessRefreshBusy||state.dataLoading||state.requestBusy||state.isVerifying||state.businessBusy)return;
+    const ctx=businessContext();state.businessRefreshBusy=true;render();
+    try{const [requests,business]=await Promise.all([ctx.store.getRequests(ctx.user,'business'),ctx.store.getBusiness(ctx.user)]);if(sameBusinessContext(ctx)){state.businessRequests=requests;state.business=business;state.businessLoaded=true;state.businessLoadError='';notify('Datos comerciales actualizados.');}}
+    catch(err){if(sameBusinessContext(ctx)){state.businessLoadError=errorMessage(err,'No se pudo actualizar el comercio.');notify(state.businessLoadError);}}
+    finally{if(sameBusinessContext(ctx)){state.businessRefreshBusy=false;render();}}
+    return;
+  }
   if (action==='google-login') {
     if (!auth.available || state.authBusy) return;
     state.authBusy=true;state.authError='';render();
@@ -1538,6 +1776,7 @@ document.addEventListener('click',async event => {
     finally {state.authBusy=false;render();}
     return;
   }
+  if(action==='refresh-profile'){if(state.route==='profile'&&state.user&&!state.demo&&!state.profileLoading&&!state.profileNameBusy&&!state.avatarBusy&&!state.avatarSharingBusy)await loadAvatar(state.user);return;}
   if(action==='remove-avatar'){if(confirm(i18n('¿Eliminar tu foto de perfil?',state.locale)))await changeAvatar(null,true);return;}
   if (action==='signout') {
     if (!state.user || state.authBusy) return;
@@ -1552,7 +1791,7 @@ document.addEventListener('click',async event => {
   if (['toggle-menu','close-menu','details','close-modal','forget'].includes(action)) {
     if (action==='toggle-menu') {lastFocused=document.activeElement;state.menu=!state.menu;}
     if (action==='close-menu') {state.menu=false;}
-    if (action==='details') {lastFocused=document.activeElement;state.activeRequest=button.dataset.id;}
+    if (action==='details') {lastFocused=document.activeElement;const item=requestList().find(r=>r.id===button.dataset.id);if(item){state.activeRequest=item.id;if(state.route==='business'&&businessStatus(item)==='pending')startBusinessWatch(item.id);}}
     if (action==='close-modal') {state.activeRequest=null;}
     if (action==='forget') {const old=state.account;try{if(canUseTools()&&old)await activeStore().removeWallet(activeUserId(),old);state.account='';state.snapshot=null;state.error='';drafts.clear('address-form');resetOwnership();notify('Dirección desvinculada.');}catch(err){notify(errorMessage(err,'No se pudo desvincular.'));}}
     render();
@@ -1577,12 +1816,18 @@ document.addEventListener('click',async event => {
   }
   if (action==='choose-card-theme') {if(state.route==='card'&&state.cardThemePickerOpen)await selectCardTheme(button.dataset.theme);return;}
   if (action==='resolve-send-card') {
-    const id=String(document.querySelector('#send-card-id')?.value||'').trim().toUpperCase();
+    if(state.route!=='send'||!canUseTools()||state.sending||state.recipientLookupBusy)return;
+    const id=String(document.querySelector('#send-card-id')?.value||'').trim().toUpperCase(),user=activeUserId(),demo=state.demo;
+    clearRecipient();invalidateSendReview();state.sendCardId=id;state.sendDestination='';state.recipientLookupBusy=true;
+    const epoch=recipientEpoch;render();
+    const current=()=>epoch===recipientEpoch&&state.route==='send'&&activeUserId()===user&&state.demo===demo;
     try {
       const card=await cards.resolveCard(id);
+      if(!current())return;
       if(!card)throw new Error('No existe una tarjeta con ese identificador.');
-      state.sendDestination=card.wallet_address;state.sendUri='';render();notify('Destinatario encontrado. Verifica la dirección y el monto antes de firmar.');
-    }catch(err){notify(errorMessage(err,'No se pudo encontrar la tarjeta.'));}
+      state.sendDestination=card.wallet_address;selectRecipient(card);render();notify('Destinatario encontrado. Verifica la dirección y el monto antes de firmar.');
+    }catch(err){if(current())notify(errorMessage(err,'No se pudo encontrar la tarjeta.'));}
+    finally{if(current()){state.recipientLookupBusy=false;render();}}
     return;
   }
   if (action==='verify') {await checkRequest(button.dataset.id);return;}
@@ -1602,16 +1847,40 @@ document.addEventListener('click',async event => {
     state.pay.error='';if(!state.pay.request)state.pay.phase='loading';render();
     await loadPayRequest({keep:true});return;
   }
-  if (action==='sign-transfer') {
-    if(!canUseTools()||state.sending||!state.sendUri||!state.account)return;
-    if(!confirm(i18n(`Enviar ${state.sendAmount} ${state.sendAssetCode} de Testnet a ${state.sendDestination}? Debes confirmar la firma en tu billetera.`,state.locale))) return;
-    state.sending=true;render();
-    try {
-      const result=await sendTestnetPayment({source:state.account,destination:state.sendDestination,amount:state.sendAmount,memo:state.sendMemo,assetCode:state.sendAssetCode,assetIssuer:issuerFor(state.sendAssetCode)});
-      state.sendConfirmed=result;state.sendUri='';notify('Transacción confirmada. Consulta el comprobante en Stellar Expert.');
-      await refreshAccount();
-    } catch(err){notify(errorMessage(err,'No se pudo enviar la transacción.'));}
+  if (action==='check-transfer') {
+    const source=state.account,pending=getPendingTransfer(source);
+    if(!canUseTools()||state.sending||!pending)return;
+    const userId=activeUserId();
+    state.sending=true;state.sendError='';render();
+    try{
+      const result=await checkTestnetSubmission(pending);
+      if(result.status!=='pending')setPendingTransfer(source,null);
+      if(state.account!==source||activeUserId()!==userId)return;
+      if(result.status==='confirmed'){state.sendConfirmed={...result,confirmed:true};state.sendUri='';notify('Transacción confirmada. Consulta el comprobante en Stellar Expert.');await refreshAccount(source);}
+      else if(result.status==='failed'||result.status==='expired'){state.sendUri='';state.sendError=result.status==='failed'?'Stellar registró la transacción como fallida.':'El plazo de la transacción terminó sin confirmación en Stellar. Revisa tus movimientos antes de preparar otro pago.';}
+      else notify('Resultado del envío pendiente de verificar.');
+    }catch{if(state.account===source&&activeUserId()===userId)state.sendError='No se pudo consultar el estado del envío. No repitas el pago.';}
     finally{state.sending=false;render();}
+    return;
+  }
+  if (action==='sign-transfer') {
+    if(!canUseTools()||state.sending||!state.sendUri||!state.account||getPendingTransfer())return;
+    const source=state.account,userId=activeUserId(),destination=state.sendDestination,amount=state.sendAmount,memo=state.sendMemo,assetCode=state.sendAssetCode;
+    if(!confirm(i18n(`Enviar ${state.sendAmount} ${state.sendAssetCode} de Testnet a ${state.sendDestination}? Debes confirmar la firma en tu billetera.`,state.locale)))return;
+    state.sending=true;state.sendError='';state.sendConfirmed=null;render();
+    try {
+      const result=await sendTestnetPayment({source,destination,amount,memo,assetCode,assetIssuer:issuerFor(assetCode)},{onSubmission:pending=>{
+        if(state.account!==source||activeUserId()!==userId)throw new Error('Tu sesión no está disponible. Vuelve a iniciar sesión.');
+        setPendingTransfer(source,pending);
+      }});
+      if(result.confirmed)setPendingTransfer(source,null);
+      if(state.account!==source||activeUserId()!==userId)return;
+      if(result.confirmed){state.sendConfirmed=result;state.sendUri='';notify('Transacción confirmada. Consulta el comprobante en Stellar Expert.');await refreshAccount(source);}
+      else{state.sendUri='';notify('Resultado del envío pendiente de verificar.');}
+    }catch(err){
+      if(err?.submissionRejected)setPendingTransfer(source,null);
+      if(state.account===source&&activeUserId()===userId){state.sendError=errorMessage(err,'No se pudo preparar el pago.');notify(state.sendError);}
+    }finally{state.sending=false;render();}
     return;
   }
 });
@@ -1631,7 +1900,7 @@ document.addEventListener('keydown',event => {
 });
 document.addEventListener('submit',async event => {
   const form=event.target;
-  const privateForms=['address-form','create-form','quick-receive-form','send-form','business-form','qr-import-form','mainnet-lookup-form','pos-hash-form','escrow-dispute-form','card-payment-form','wallet-payment-form'];
+  const privateForms=['address-form','create-form','quick-receive-form','send-form','business-form','qr-import-form','mainnet-lookup-form','pos-hash-form','escrow-dispute-form','card-payment-form','wallet-payment-form','business-charge-form','business-filter-form','profile-name-form'];
   const authForms=['login-form','register-form','forgot-form','reset-form'];
   if (![...privateForms,...authForms].includes(form.id)) return;
   event.preventDefault();
@@ -1688,12 +1957,13 @@ document.addEventListener('submit',async event => {
     finally {state.publicLoading=false;render();}
     return;
   }
+  if(form.id==='profile-name-form'){if(state.route==='profile'&&state.user&&!state.demo)await savePublicName(String(data.get('publicName')||''));return;}
   if(form.id==='wallet-payment-form') {
     const address=String(location.hash||'').slice('#/pay-wallet/'.length).split('?')[0];
     if(!isPublicKey(address)){notify('El QR no contiene una cuenta de destino válida.');return;}
     const amount=cleanAmount(data.get('amount'));
     if(!amount){notify('Introduce un importe mayor a cero.');return;}
-    state.sendDestination=address;state.sendAmount=amount;state.sendMemo='';state.sendUri='';
+    clearRecipient();state.sendCardId='';state.sendDestination=address;state.sendAmount=amount;state.sendMemo='';state.sendUri='';
     location.hash=state.user?'#/app/send':'#/explore/send';
     return;
   }
@@ -1702,32 +1972,41 @@ document.addEventListener('submit',async event => {
     if(!card || card.public_id!==state.cardResolveId){notify('No se pudo verificar el destinatario.');return;}
     const amount=cleanAmount(data.get('amount'));
     if(!amount){notify('Indica un importe válido.');return;}
-    state.sendDestination=card.wallet_address;state.sendAmount=amount;state.sendMemo='';state.sendUri='';
+    state.sendDestination=card.wallet_address;state.sendCardId=card.public_id;state.sendAmount=amount;state.sendMemo='';state.sendUri='';
+    if(state.recipientCard?.public_id!==card.public_id)selectRecipient(card);
     location.hash=state.user?'#/app/send':'#/explore/send';
     return;
   }
   if(form.id==='address-form') {
     const addr=String(data.get('address')||'').trim().toUpperCase();
     if(!isPublicKey(addr)) {notify('La direccion publica debe empezar con G y contener 56 caracteres.');return;}
+    if(addr===state.business?.wallet_address){notify('La billetera del negocio debe ser distinta de la personal.');return;}
     try {await linkWallet(addr);drafts.clear('address-form');await refreshAccount(addr);}
     catch(err){notify(errorMessage(err,'No se pudo guardar la dirección.'));}
     return;
   }
-  if(form.id==='quick-receive-form') {
-    if(state.requestBusy)return;
-    const address=state.demo?state.account:(state.virtualCard?.wallet_address||state.account);
+  if(form.id==='business-filter-form'){if(state.route==='business'&&canUseTools()){state.businessQuery=String(data.get('query')||'').slice(0,100);state.businessSearchDraft=state.businessQuery;render();}return;}
+  if(form.id==='quick-receive-form'||form.id==='business-charge-form') {
+    const commercial=form.id==='business-charge-form';
+    if(state.requestBusy||!canUseTools()||(commercial&&(state.route!=='business'||state.dataLoading||state.businessRefreshBusy||state.isVerifying)))return;
+    const ctx=businessContext();
+    if(commercial&&!isBusinessConfigured(state.business)){notify('Configura tu negocio antes de cobrar.');return;}
+    const address=commercial?state.business.wallet_address:state.demo?state.account:(state.virtualCard?.wallet_address||state.account);
     if(!isPublicKey(address)){notify('Vincula una cuenta Stellar antes de generar un cobro.');return;}
     if(needsVerifiedWallet()){notify(i18n('Verifica la propiedad de tu billetera antes de cobrar.',state.locale));return;}
-    const amount=cleanAmount(data.get('amount'));
+    const amount=cleanAmount(commercial?String(data.get('amount')||'').replace(',','.'):data.get('amount'));
     if(!amount){notify('Introduce un importe válido con hasta siete decimales.');return;}
     const concept=String(data.get('concept')||'').trim().slice(0,90);
     state.requestBusy=true;render();
     try {
-      const item=await activeStore().createRequest(activeUserId(),{id:uniqueRequestId(),address,amount,assetCode:'XLM',assetIssuer:'',concept});
-      state.requests.unshift(item);state.activeRequest=item.id;
+      const item=await ctx.store.createRequest(ctx.user,{id:uniqueRequestId(),address,amount,assetCode:'XLM',assetIssuer:'',concept,workspace:commercial?'business':'personal'});
+      if(!sameBusinessContext(ctx))return;
+      if(commercial)state.businessRequests.unshift(item);else state.requests.unshift(item);
+      if(commercial){state.businessDraft={amount:'',concept:''};if(state.route==='business'){state.activeRequest=item.id;startBusinessWatch(item.id);}}
+      else state.activeRequest=item.id;
       drafts.clear('quick-receive-form');notify('QR de cobro creado. Compártelo con el pagador.');
-    }catch(err){notify(errorMessage(err,'No se pudo crear el QR de cobro.'));}
-    finally{state.requestBusy=false;render();}
+    }catch(err){if(sameBusinessContext(ctx))notify(errorMessage(err,'No se pudo crear el QR de cobro.'));}
+    finally{if(sameBusinessContext(ctx)){state.requestBusy=false;render();}}
     return;
   }
   if(form.id==='create-form') {
@@ -1773,11 +2052,23 @@ document.addEventListener('submit',async event => {
     return;
   }
   if(form.id==='business-form') {
-    try {await activeStore().saveBusiness(activeUserId(),{name:String(data.get('name')||'')});state.business=await activeStore().getBusiness(activeUserId());drafts.clear('business-form');render();notify(state.demo?'Información guardada en este navegador.':'Comercio guardado en tu cuenta.');}
-    catch(err){notify(errorMessage(err,'No se pudo guardar el negocio.'));}
+    if(state.businessBusy||state.dataLoading||!canUseTools()||state.route!=='business'||!state.businessLoaded)return;
+    const ctx=businessContext(),profile={name:String(data.get('name')||''),description:String(data.get('description')||''),category:String(data.get('category')||''),walletAddress:String(data.get('walletAddress')||'')};
+    state.businessBusy=true;state.businessProfileDraft=profile;render();
+    try{
+      const normalized=validateBusinessProfile(profile,[state.account,state.virtualCard?.wallet_address,...state.requests.map(r=>r.address)],state.business);
+      if(!isBusinessConfigured(state.business))await fetchAccountSnapshot(normalized.wallet_address);
+      if(!sameBusinessContext(ctx))return;
+      await ctx.store.saveBusiness(ctx.user,profile);
+      const business=await ctx.store.getBusiness(ctx.user);
+      if(sameBusinessContext(ctx)){state.business=business;state.businessProfileDraft=null;state.businessProfileOpen=false;drafts.clear('business-form');notify(state.demo?'Información guardada en este navegador.':'Comercio guardado en tu cuenta.');}
+    }catch(err){if(sameBusinessContext(ctx))notify(errorMessage(err,'No se pudo guardar el negocio.'));}
+    finally{if(sameBusinessContext(ctx)){state.businessBusy=false;render();}}
     return;
   }
   if(form.id==='send-form') {
+    if(state.sending||getPendingTransfer())return;
+    state.sendError='';
     const destination=String(data.get('destination')||'').trim().toUpperCase();
     const amount=cleanAmount(data.get('amount'));
     const memo=String(data.get('memo')||'').trim();
@@ -1785,6 +2076,7 @@ document.addEventListener('submit',async event => {
       const sendAssetCode=String(data.get('asset')||'XLM');
       const sendAssetIssuer=issuerFor(sendAssetCode);
       assertSupportedAsset(sendAssetCode,sendAssetIssuer);
+      if(state.recipientCard?.wallet_address!==destination){clearRecipient();state.sendCardId='';}
       state.sendUri=makePaymentUri({address:destination,amount,memo,assetCode:sendAssetCode,assetIssuer:sendAssetIssuer});
       state.sendAssetCode=sendAssetCode;
       state.sendDestination=destination;state.sendAmount=amount;state.sendMemo=memo;state.sendConfirmed=null;
@@ -1796,13 +2088,17 @@ window.addEventListener('pagehide',()=>paymentWatcher.stop());
 window.addEventListener('hashchange',()=>{
   void stopCamera();
   const wasExplorar=state.demo;
+  const next=resolvePage(location.hash,Boolean(state.user),state.authStatus).page;
+  if(next!=='send'&&next!=='pay-card'){clearRecipient();state.sendCardId='';}
+  if(next==='pay-card'&&currentCardLink()!==state.recipientCard?.public_id)clearRecipient();
+  if(next!=='pay-card')cardLinkEpoch++;
   state.menu=false;state.activeRequest=null;if(state.route!=='scan')state.sendUri='';
   state.authError='';state.authInfo='';
   if(wasExplorar!==(location.hash.startsWith('#/explore/')||location.hash.startsWith('#/demo/')))forgetUserData();
   drafts.clear();
   render({discardInput:true});
   if(state.demo&&!wasExplorar)void loadGuestData();
-  if(!state.demo&&wasExplorar&&state.user)void loadUserData();
+  if(!state.demo&&wasExplorar&&state.user){void loadUserData();void loadAvatar(state.user);}
   if(location.hash.startsWith('#/pay/'))void loadPublicCardLink();
   window.scrollTo(0,0);
 });

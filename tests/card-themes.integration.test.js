@@ -5,7 +5,7 @@ const CARD_ID='AYN-'+'A1B2C3D4E5F60718293A';
 const ADDRESS='G'+'A'.repeat(55);
 
 function setup({alreadyIssued=true,theme='pearl'}={}) {
-  const logs={inserts:[],updates:[]}, listeners={},app={innerHTML:''};
+  const logs={inserts:[],updates:[],requestQueries:[]}, listeners={},app={innerHTML:''};
   const toast={textContent:'',classList:{add(){},remove(){}}};
   let stored=alreadyIssued?{public_id:CARD_ID,wallet_address:ADDRESS,network:'testnet',issued_at:'2026-12-10T18:00:00Z',theme}:null;
   const rows=()=>({data:[],error:null});
@@ -31,6 +31,16 @@ function setup({alreadyIssued=true,theme='pearl'}={}) {
         }
       };
       if(table==='ayn_wallets')return {select(){return {eq(){return {order(){return {limit:async()=>({data:[{public_key:ADDRESS,verified_at:'2026-12-10T17:00:00Z'}],error:null})};}};}};}};
+      if(table==='ayn_payment_requests'){
+        const filters={};
+        const query={
+          select(){return this;},
+          eq(column,value){filters[column]=value;return this;},
+          order(){return this;},
+          async limit(){assert.equal(filters.user_id,'theme-owner');assert.ok(['personal','business'].includes(filters.workspace));logs.requestQueries.push({...filters});return rows();}
+        };
+        return query;
+      }
       return {select(){return {eq(){return {order(){return {limit:async()=>rows()};},limit:async()=>rows()};}};}};
     }
   };
@@ -93,6 +103,7 @@ test('new card can be issued once with a theme selected before issuance',async()
   const f=setup({alreadyIssued:false});
   await import('../src/app.js?selectBeforeIssuance='+Date.now());
   await new Promise(resolve=>setTimeout(resolve,40));
+  assert.deepEqual(f.logs.requestQueries.map(q=>q.workspace).sort(),['business','personal']);
   assert.match(f.app.innerHTML,/OBTENER TARJETA VIRTUAL/);
   assert.doesNotMatch(f.app.innerHTML,/data-action="choose-card-theme"/);
   await f.toggleThemes();

@@ -1,5 +1,6 @@
 
 import { isPublicKey, cleanAmount, makePaymentUri, makeMemo, assertSupportedAsset, getUsdcIssuer, normalizeExpiry, USDC_CODE } from './utils.js';
+import {requestWorkspace,validateBusinessProfile} from './business.js';
 
 // ---- Escrow ("cobro con garantia", Trustless Work) ----
 // The browser can only create a draft (RLS: verified wallet, status forced to 'draft') and cancel a draft via RPC.
@@ -66,7 +67,7 @@ export function amountFromRow(row) {
 }
 export function fromRequestRow(row) {
   return {
-    id:row.id, address:row.wallet_address,amount:amountFromRow(row),assetCode:row.asset_code,
+    id:row.id, workspace:requestWorkspace(row.workspace??'personal'), address:row.wallet_address,amount:amountFromRow(row),assetCode:row.asset_code,
     assetIssuer:row.asset_issuer || '',concept:row.concept || '',memo:row.memo,
     createdAt:row.created_at,expiresAt:row.expires_at,status:row.status,
     hash:row.transaction_hash||'',confirmedAt:row.confirmed_at||'',
@@ -108,6 +109,8 @@ export function createDataService(auth) {
     async saveWallet(userId,address) {
       if(!isPublicKey(address)) throw new Error('Dirección pública no válida.');
       const c=requireClient();
+      const profiles=check(await c.from('ayn_businesses').select('wallet_address').eq('user_id',userId).limit(1));
+      if(profiles?.[0]?.wallet_address===address)throw new Error('La billetera del negocio debe ser distinta de la personal.');
       const existing=check(await c.from('ayn_wallets').select('id').eq('user_id',userId).eq('public_key',address).limit(1));
       if(existing?.length)return existing;
       return check(await c.from('ayn_wallets').insert({user_id:userId,public_key:address,network:'testnet',kind:'watch_only'}).select('id'));
@@ -115,12 +118,14 @@ export function createDataService(auth) {
     async removeWallet(userId,address) {
       const c=requireClient();return check(await c.from('ayn_wallets').delete().eq('user_id',userId).eq('public_key',address));
     },
-    async getRequests(userId) {
-      const c=requireClient();const rows=check(await c.from('ayn_payment_requests').select(REQUEST_COLUMNS).eq('user_id',userId).order('created_at',{ascending:false}).limit(200));
+    async getRequests(userId,workspace='personal') {
+      const scope=requestWorkspace(workspace);
+      const c=requireClient();const rows=check(await c.from('ayn_payment_requests').select(REQUEST_COLUMNS).eq('user_id',userId).eq('workspace',scope).order('created_at',{ascending:false}).limit(200));
       return rows.map(fromRequestRow);
     },
     /** `expiresAt` (ISO date, optional) shortens the default 7-day lifetime: the POS uses 30 minutes. */
-    async createRequest(userId,{id,address,amount,assetCode,assetIssuer='',concept='',expiresAt=''}) {
+    async createRequest(userId,{id,address,amount,assetCode,assetIssuer='',concept='',expiresAt='',workspace='personal'}) {
+      const scope=requestWorkspace(workspace);
       const clean=cleanAmount(amount);
       if(!isPublicKey(address)||!clean) throw new Error('Dirección o monto inválidos.');
       const expiry=normalizeExpiry(expiresAt);
@@ -129,7 +134,7 @@ export function createDataService(auth) {
       makePaymentUri({address,amount:clean,assetCode,assetIssuer,memo});
       const c=requireClient();
       const result=await c.from('ayn_payment_requests').insert({
-        id,user_id:userId,wallet_address:address,amount:clean,asset_code:assetCode,
+        id,user_id:userId,workspace:scope,wallet_address:address,amount:clean,asset_code:assetCode,
         asset_issuer:assetIssuer,memo,concept:concept.slice(0,90),network:'testnet',status:'pending',
         ...(expiry?{expires_at:expiry}:{}),
       }).select(REQUEST_COLUMNS).single();
@@ -201,16 +206,21 @@ export function createDataService(auth) {
       return callEscrowApi('/api/escrow-sync',token,{escrowId},fetcher);
     },
     async getBusiness(userId) {
-      const c=requireClient();const rows=check(await c.from('ayn_businesses').select('business_name,description').eq('user_id',userId).limit(1));
+      const c=requireClient();const rows=check(await c.from('ayn_businesses').select('business_name,description,category,wallet_address').eq('user_id',userId).limit(1));
       return rows?.[0] || null;
     },
-    async saveBusiness(userId,{name,description=''}) {
-      if(name.trim().length<2||name.trim().length>90) throw new Error('El comercio debe tener un nombre entre 2 y 90 caracteres.');
+    async saveBusiness(userId,profile) {
       const c=requireClient();
-      const existing=check(await c.from('ayn_businesses').select('id').eq('user_id',userId).limit(1));
-      return existing?.length
-        ? check(await c.from('ayn_businesses').update({business_name:name.trim(),description:description.slice(0,500)}).eq('user_id',userId).select('id'))
-        : check(await c.from('ayn_businesses').insert({user_id:userId,business_name:name.trim(),description:description.slice(0,500)}).select('id'));
+      const existing=check(await c.from('ayn_businesses').select('id,business_name,category,wallet_address').eq('user_id',userId).limit(1));
+      const wallets=check(await c.from('ayn_wallets').select('public_key').eq('user_id',userId));
+      const cards=check(await c.from('ayn_virtual_cards').select('wallet_address').eq('user_id',userId));
+      const addresses=[...wallets.map(w=>w.public_key),...cards.map(w=>w.wallet_address)];
+      const value=validateBusinessProfile(profile,addresses,existing?.[0]);
+      const result=existing?.length
+        ? check(await c.from('ayn_businesses').update(value).eq('user_id',userId).select('id'))
+        : check(await c.from('ayn_businesses').insert({user_id:userId,...value}).select('id'));
+      if(!result?.length)throw new Error('No se pudo guardar el negocio.');
+      return result;
     },
   };
 }

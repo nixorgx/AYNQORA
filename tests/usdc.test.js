@@ -149,7 +149,7 @@ function walletHarness({ source = { balances: [{ asset_type: 'native', balance: 
       return dest || { balances: [] };
     },
     fetchBaseFee: async () => 100,
-    submitTransaction: submit || (async () => ({ successful: true, hash: 'b'.repeat(64), ledger: 7 })),
+    submitTransaction: submit || (async () => ({ successful: true, hash: 'a'.repeat(64), ledger: 7 })),
   };
   return { sdk, api, server, ops, signCalls };
 }
@@ -163,7 +163,7 @@ test('changeTrust is signed in the wallet for the configured USDC issuer on Test
   assert.equal(h.ops[0].type, 'changeTrust');
   assert.equal(h.ops[0].asset.code, 'USDC');
   assert.equal(h.ops[0].asset.issuer, USDC_TESTNET_ISSUER);
-  assert.deepEqual(h.signCalls[0], { network: 'TESTNET', address: A });
+  assert.deepEqual(h.signCalls[0], { networkPassphrase: PASS_PHRASE, address: A });
 });
 
 test('changeTrust refuses mismatched wallet, changed signed hash, missing issuer config and wrong network', async () => {

@@ -71,7 +71,7 @@ const signWith = (h, over = {}) => signServerBuiltTransaction({ ...h.params, ...
 test('signServerBuiltTransaction signs the announced transaction in Testnet with the signer account', async () => {
   const h = walletHarness();
   assert.equal(await signWith(h), 'signed-xdr');
-  assert.deepEqual(h.signCalls, [{ xdr: 'unsigned-xdr', opts: { network: 'TESTNET', address: SIGNER } }]);
+  assert.deepEqual(h.signCalls, [{ xdr: 'unsigned-xdr', opts: { networkPassphrase: PASS_PHRASE, address: SIGNER } }]);
 });
 
 test('a transaction whose hash is not the announced one is refused before the wallet is asked', async () => {

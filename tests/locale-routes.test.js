@@ -44,7 +44,7 @@ test('changing the language translates every public and guest route and the card
     ['#/explore/overview','Tu espacio financiero'],['#/explore/receive','Recibir con QR'],
     ['#/explore/requests','Solicitudes de pago'],['#/explore/send','Enviar un pago'],
     ['#/explore/scan','Pagar con QR'],['#/explore/transactions','Movimientos'],
-    ['#/explore/wallet','Tu cuenta en Stellar'],['#/explore/business','Mi negocio'],
+    ['#/explore/wallet','Tu cuenta en Stellar'],['#/explore/business','Mi comercio'],
     ['#/explore/card','DECIDE TU DISEÑO'],['#/pay/INVALID','Este número AYNQORA no es válido.'],
     ['#/pay-wallet/INVALID','La dirección del QR no es válida.']
   ];
@@ -58,6 +58,19 @@ test('changing the language translates every public and guest route and the card
       assert.equal(globalThis.document.documentElement.lang,lang);
       const label=app.elements.find(el=>el.attrs['aria-label']===i18n('Abrir menú',lang));
       assert.ok(label,route+' '+lang+' menu accessibility label');
+      if(route.endsWith('/business')){
+        assert.ok(nodes.includes(i18n('CONFIGURA TU NEGOCIO',lang)));
+        assert.ok(!nodes.includes(i18n('Nuevo cobro',lang)));
+        const action={dataset:{action:'business-profile'}};
+        await listeners.click({target:{closest:selector=>selector==='[data-action]'?action:null}});
+        for(const phrase of ['Nombre del negocio','Tipo de negocio','Dirección Stellar del negocio','Activar mi negocio']){
+          assert.ok(app.nodes.some(n=>n.nodeValue.trim()===i18n(phrase,lang)),lang+' '+phrase);
+        }
+        // Reset first-run form between language checks by entering a new guest session.
+        globalThis.location.hash='#/';listeners.hashchange();
+        globalThis.location.hash=route;listeners.hashchange();
+        await new Promise(resolve=>setImmediate(resolve));
+      }
       if(route.endsWith('/card')){
         const node={dataset:{action:'toggle-card-themes'}};
         await listeners.click({target:{closest:selector=>selector==='[data-action]'?node:null}});

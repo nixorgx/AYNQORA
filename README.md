@@ -133,3 +133,17 @@ Open http://127.0.0.1:5173. Vercel builds `dist/` using `vercel.json` and Git in
 ## License and branding
 
 See [LICENSE-NOTICE.txt](./LICENSE-NOTICE.txt). The original AYNQORA logomark is an owned project asset; no independent redistribution rights are granted.
+
+### AYNQORA Business
+
+The Commerce workspace (`#/app/business` or guest `#/explore/business`) now includes an editable business name/description, a quick XLM Testnet charge form, a unique SEP-7 QR, bounded automatic checking while the newly created QR remains open (two minutes, then manual verification), reconciled XLM totals and average, seven-day confirmed revenue, searchable/filtered request history and spreadsheet-safe CSV export. The dashboard uses existing requests (up to 200 recent authenticated records); guest data remains local. Confirmed counts require a stored paid status and transaction hash; the totals never include pending requests or mix assets. This is not a complete accounting ledger or real-money POS. No new database tables or permissions are required.
+
+Business is a distinct workspace reached from the bottom of the personal navigation. First use requires a name, category and separate active Testnet public wallet; description is optional. The address is fixed after setup. New invoices explicitly store `workspace=business`; pre-existing unclassified invoices are preserved as `personal`. Personal and merchant history and CSV reports are fetched separately, with per-owner RLS and business wallet restrictions. The same sign-in account is retained; no private keys are collected.
+
+### Recipient photo privacy
+
+Signed-in payers can see the recipient's current photo after resolving an exact AYNQORA card ID (including its QR). Account owners must enable “Mostrar mi foto al recibir pagos” in their profile. The private storage bucket stays non-versioned; the authenticated `recipient-photo` Edge Function checks the exact card and destination, owner consent and a bounded rate counter. It returns only the image, card ID and reviewed public address, not the account UUID or email. Raw Stellar addresses do not identify AYNQORA profiles, and the photo does not prove wallet ownership. A failed or absent photo never blocks a transfer.
+
+### My profile
+
+Authenticated users manage their photo, optional public display name, photo-sharing preference, private sign-in email and card ID at `#/app/profile`. Financial overview no longer contains personal settings or the sign-in email. A nonempty name is shared only after exact card/address lookup by an authenticated payer; clearing it hides it. It is never inferred from email or account metadata. Existing avatar privacy and storage limits remain unchanged.

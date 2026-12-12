@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseTestnetPaymentUri } from '../src/qr.js';
 import {makePaymentUri,PASS_PHRASE} from '../src/utils.js';
-import {sendTestnetPayment,connectTestnetWallet,describeHorizonError} from '../src/wallet.js';
+import {sendTestnetPayment,connectTestnetWallet,describeHorizonError,classifySubmissionError,classifySigningError,checkTestnetSubmission} from '../src/wallet.js';
 import {fromRequestRow,createDataService} from '../src/data.js';
 const A='G'+'A'.repeat(55),B='G'+'B'.repeat(55);
 const api={isConnected:async()=>({isConnected:true}),requestAccess:async()=>({address:A}),getNetworkDetails:async()=>({network:'TESTNET',networkPassphrase:PASS_PHRASE}),signTransaction:async()=>({signedTxXdr:'signed'})};
@@ -19,6 +19,7 @@ test('SEP-7 QR parsing accepts Testnet and rejects wrong networks and mixed asse
 test('Varial wallet must be on Testnet',async()=>{
   assert.equal(await connectTestnetWallet(api),A);
   await assert.rejects(()=>connectTestnetWallet({...api,getNetworkDetails:async()=>({network:'PUBLIC',networkPassphrase:'Public'})}),/Testnet/);
+  await assert.rejects(()=>connectTestnetWallet({...api,getNetworkDetails:async()=>({network:'TESTNET',networkPassphrase:'Public Global Stellar Network ; September 2015'})}),/Testnet/);
 });
 
 test('send validates source, destination, amount before any network or signature',async()=>{
@@ -92,20 +93,67 @@ test('missing destination with less than 1 XLM or non-XLM asset is rejected befo
 });
 
 test('Horizon result codes are translated to clear Spanish messages',async()=>{
+  // [error, describeHorizonError text, text of the error a payment surfaces]. The payment path prefers the
+  // newer classifySubmissionError table and falls back to describeHorizonError for codes it does not know.
   const cases=[
-    [horizonErr('tx_failed',['op_underfunded']),/saldo es insuficiente/],
-    [horizonErr('tx_failed',['op_no_destination']),/destino no existe/],
-    [horizonErr('tx_failed',['op_no_trust']),/línea de confianza/],
-    [horizonErr('tx_failed',['op_low_reserve']),/reserva mínima/],
-    [horizonErr('tx_bad_seq'),/secuencia/],
-    [horizonErr('tx_insufficient_fee'),/comisión de red es insuficiente/],
-    [horizonErr('tx_too_late'),/expiró/]
+    [horizonErr('tx_failed',['op_underfunded']),/saldo es insuficiente/,/saldo disponible/],
+    [horizonErr('tx_failed',['op_no_destination']),/destino no existe/,/destino no está activa/],
+    [horizonErr('tx_failed',['op_no_trust']),/línea de confianza/,/no admite el activo/],
+    [horizonErr('tx_failed',['op_low_reserve']),/reserva mínima/,/reserva mínima/],
+    [horizonErr('tx_bad_seq'),/secuencia/,/secuencia/],
+    [horizonErr('tx_insufficient_fee'),/comisión de red es insuficiente/,/comisión de red es insuficiente/],
+    [horizonErr('tx_too_late'),/expiró/,/venció/]
   ];
-  for(const [err,re] of cases){
-    assert.match(describeHorizonError(err),re);
-    await assert.rejects(()=>harness({submit:async()=>{throw err}}).run('2'),re);
+  for(const [err,reDescribe,reRun] of cases){
+    assert.match(describeHorizonError(err),reDescribe);
+    await assert.rejects(()=>harness({submit:async()=>{throw err}}).run('2'),reRun);
   }
   assert.match(describeHorizonError(horizonErr('tx_failed',['op_weird'])),/op_weird/);
   assert.equal(describeHorizonError(new Error('boom')),'boom');
   assert.match(describeHorizonError({}),/No se pudo enviar/);
+});
+
+test('wallet signing receives the explicit Testnet passphrase and never a network-name fallback',async()=>{
+  let requests=0,submits=0;
+  const hash='a'.repeat(64);
+  const tx={hash:()=>Buffer.from(hash,'hex'),toXDR:()=> 'unsigned'};
+  const signed={hash:()=>Buffer.from(hash,'hex')};
+  function mk(_account,opts){assert.equal(opts.networkPassphrase,PASS_PHRASE);return {addOperation(){return this},addMemo(){return this},setTimeout(){return this},build(){return tx}};}
+  const sdk={StrKey:{isValidEd25519PublicKey:()=>true},Horizon:{Server:class{}},Asset:{native:()=>({})},Networks:{TESTNET:PASS_PHRASE},TransactionBuilder:Object.assign(mk,{fromXDR(xdr,passphrase){assert.equal(xdr,'signed');assert.equal(passphrase,PASS_PHRASE);return signed;}}),Operation:{payment:()=>({})},Memo:{text:()=>({})}};
+  const wallet={...api,async signTransaction(xdr,options){requests++;assert.equal(xdr,'unsigned');assert.deepEqual(options,{networkPassphrase:PASS_PHRASE,address:A});return {signedTxXdr:'signed'};}};
+  const server={loadAccount:async()=>({balances:[{asset_type:'native',balance:'10000'}]}),fetchBaseFee:async()=>100,submitTransaction:async tx=>{assert.equal(tx,signed);submits++;return {successful:true,hash,ledger:1}}};
+  assert.deepEqual(await sendTestnetPayment({source:A,destination:B,amount:'10'},{sdk,api:wallet,server}),{hash,ledger:1,confirmed:true,network:'testnet'});
+  assert.equal(requests,1);assert.equal(submits,1);
+  await assert.rejects(()=>sendTestnetPayment({source:A,destination:B,amount:'10'},{sdk,api:{...wallet,getNetworkDetails:async()=>({network:'TESTNET',networkPassphrase:'Public Global Stellar Network ; September 2015'})},server}),/Testnet/);
+  assert.equal(requests,1);assert.equal(submits,1);
+});
+
+
+test('wallet rejection and Horizon result codes are translated into bounded diagnostic messages',()=>{
+  assert.match(classifySigningError({message:'The user rejected this request.'}),/cancelada o rechazada/);
+  assert.match(classifySubmissionError({response:{data:{extras:{result_codes:{transaction:'tx_failed',operations:['op_underfunded']}}}}}),/saldo disponible/);
+  assert.match(classifySubmissionError({name:'AccountRequiresMemoError'}),/memo/);
+  assert.match(classifySubmissionError({extras:{result_codes:{transaction:'tx_too_late'}}}),/venció/);
+  assert.equal(classifySubmissionError(new Error('network timeout')),null);
+});
+test('read-only reconciliation confirms only the exact expected successful hash',async()=>{
+  const hash='a'.repeat(64),pending={hash,expiresAt:0};
+  const good=async()=>({ok:true,status:200,json:async()=>({hash,successful:true,ledger:5})});
+  assert.deepEqual(await checkTestnetSubmission(pending,good),{status:'confirmed',hash,ledger:5});
+  assert.deepEqual(await checkTestnetSubmission(pending,async()=>({ok:false,status:404})),{status:'pending',hash});
+  assert.deepEqual(await checkTestnetSubmission(pending,async()=>({ok:true,status:200,json:async()=>({hash:'b'.repeat(64),successful:true})})),{status:'pending',hash});
+  assert.deepEqual(await checkTestnetSubmission(pending,async()=>({ok:true,status:200,json:async()=>({hash,successful:false})})),{status:'failed',hash});
+});
+test('uncertain submission returns a pending hash without retrying the transfer',async()=>{
+  const hash='a'.repeat(64);let requests=0,submits=0,recorded=null;
+  const tx={hash:()=>Buffer.from(hash,'hex'),toXDR:()=> 'unsigned'};
+  const signed={hash:()=>Buffer.from(hash,'hex')};
+  function mk(){return {addOperation(){return this},addMemo(){return this},setTimeout(seconds){assert.equal(seconds,180);return this},build(){return tx}};}
+  const sdk={StrKey:{isValidEd25519PublicKey:()=>true},Horizon:{Server:class{}},Asset:{native:()=>({})},Networks:{TESTNET:PASS_PHRASE},TransactionBuilder:Object.assign(mk,{fromXDR:()=>signed}),Operation:{payment:()=>({})}};
+  const wallet={...api,async signTransaction(){requests++;return {signedTxXdr:'signed'};}};
+  const server={loadAccount:async()=>({balances:[{asset_type:'native',balance:'10000'}]}),fetchBaseFee:async()=>100,submitTransaction:async()=>{submits++;throw new Error('timeout')}};
+  const result=await sendTestnetPayment({source:A,destination:B,amount:'10'},{sdk,api:wallet,server,onSubmission:p=>{recorded=p}});
+  assert.deepEqual(recorded,{hash,expiresAt:0});
+  assert.deepEqual(result,{hash,expiresAt:0,confirmed:false,network:'testnet'});
+  assert.equal(requests,1);assert.equal(submits,1);
 });
