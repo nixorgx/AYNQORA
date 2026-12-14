@@ -10,6 +10,7 @@ export const UUID_PATTERN=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9
 
 export function resolvePage(hash='',hasVerifiedUser=false,authStatus='anonymous') {
   const path=String(hash).replace(/^#\/?/,'').split('?')[0];
+  if(path==='terms')return {page:'terms',requested:null,guest:false};
   if(path.startsWith('pay/')) {
     // Public, no session required. A UUID is a stored payment request (pay page); an AYN-... id is a
     // virtual-card payment link. Anything else renders the pay page as "invalid link".

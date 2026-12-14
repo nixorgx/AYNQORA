@@ -52,6 +52,9 @@
     },
     "api/escrow-sync.js": {
       "maxDuration": 30
+    },
+    "api/smart-quote.js": {
+      "maxDuration": 10
     }
   }
 }

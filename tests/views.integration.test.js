@@ -24,6 +24,12 @@ test('public landing renders normally and a direct private URL displays login',a
   await import(`../src/app.js?unauth=${Date.now()}`);
   assert.match(app.innerHTML,/Tus pagos,/);
   assert.match(app.innerHTML,/Qué puedes hacer/);
+  assert.match(app.innerHTML,/href="#\/terms"/);
+  globalThis.location.hash='#/terms';listeners.hashchange();
+  assert.match(app.innerHTML,/<h1>Términos y condiciones<\/h1>/);
+  assert.match(app.innerHTML,/Los activos de Testnet no tienen valor monetario/);
+  assert.match(app.innerHTML,/Billeteras y seguridad/);
+  assert.match(app.innerHTML,/Datos personales y privacidad/);
   assert.doesNotMatch(app.innerHTML,/name="password"/);
   globalThis.location.hash='#/app/requests';
   listeners.hashchange();
@@ -51,6 +57,7 @@ test('valid user unlocks private routes while preserving public landing',async()
   await import(`../src/app.js?auth=${Date.now()}`);
   await new Promise(resolve=>setTimeout(resolve,20));
   assert.match(app.innerHTML,/<h1>Resumen<\/h1>/);
+  assert.doesNotMatch(app.innerHTML,/Red conectada: Stellar Testnet/);
   assert.doesNotMatch(app.innerHTML,/test-user@example\.com/);
   assert.doesNotMatch(app.innerHTML,/id="profile-photo-input"/);
   assert.match(app.innerHTML,/Cobrar/);
@@ -74,7 +81,8 @@ test('demo opens without Supabase, exposes tools and does not unlock private pag
   globalThis.localStorage={getItem(){return null;},setItem(){},removeItem(){}};
   await import(`../src/app.js?demo=${Date.now()}`);
   await new Promise(resolve=>setTimeout(resolve,25));
-  assert.match(app.innerHTML,/Stellar Testnet · acceso público./);
+  assert.doesNotMatch(app.innerHTML,/Red conectada: Stellar Testnet|Stellar Testnet · acceso público/);
+  assert.match(app.innerHTML,/Stellar Testnet/);
   assert.match(app.innerHTML,/Cobrar/);
   assert.match(app.innerHTML,/#\/explore\/wallet/);
   assert.doesNotMatch(app.innerHTML,/El acceso aún no está habilitado/);
