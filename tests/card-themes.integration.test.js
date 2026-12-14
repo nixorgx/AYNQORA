@@ -30,7 +30,7 @@ function setup({alreadyIssued=true,theme='pearl'}={}) {
           }};
         }
       };
-      if(table==='ayn_wallets')return {select(){return {eq(){return {order(){return {limit:async()=>({data:[{public_key:ADDRESS}],error:null})};}};}};}};
+      if(table==='ayn_wallets')return {select(){return {eq(){return {order(){return {limit:async()=>({data:[{public_key:ADDRESS,verified_at:'2026-12-10T17:00:00Z'}],error:null})};}};}};}};
       if(table==='ayn_payment_requests'){
         const filters={};
         const query={

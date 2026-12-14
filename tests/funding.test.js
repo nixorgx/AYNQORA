@@ -51,11 +51,24 @@ test('rejects requests for an unlinked wallet using the owner-scoped Supabase qu
   assert.equal(res.statusCode, 403);
 });
 
+test('rejects a linked but unverified wallet before contacting Horizon or Friendbot', async () => {
+  const res = await runEndpoint({ fetcher: async url => {
+    if (url.includes('/auth/v1/user')) return response(200, { id: USER });
+    if (url.includes('/rest/v1/ayn_wallets')) {
+      assert.match(url, /verified_at=not\.is\.null/);
+      return response(200, [{ id: 'wallet', verified_at: null }]);
+    }
+    throw Error('Horizon/Friendbot called for an unverified wallet');
+  }});
+  assert.equal(res.statusCode, 403);
+  assert.match(res.body.message, /Verifica la propiedad/);
+});
+
 test('already active Testnet wallet is never re-funded', async () => {
   let friendbotCalls = 0;
   const res = await runEndpoint({ fetcher: async url => {
     if (url.includes('/auth/v1/user')) return response(200, { id: USER });
-    if (url.includes('/rest/v1/ayn_wallets')) return response(200, [{ id: 'wallet' }]);
+    if (url.includes('/rest/v1/ayn_wallets')) return response(200, [{ id: 'wallet', verified_at: '2026-12-10T00:00:00Z' }]);
     if (url.includes('horizon-testnet.stellar.org/accounts/')) return response(200, { balances: [] });
     if (url.includes('friendbot.stellar.org')) friendbotCalls++;
     return response(200);
@@ -70,7 +83,7 @@ test('new linked account requests activation after Horizon says 404', async () =
   const res = await runEndpoint({ fetcher: async url => {
     calls.push(url);
     if (url.includes('/auth/v1/user')) return response(200, { id: USER });
-    if (url.includes('/rest/v1/ayn_wallets')) return response(200, [{ id: 'wallet' }]);
+    if (url.includes('/rest/v1/ayn_wallets')) return response(200, [{ id: 'wallet', verified_at: '2026-12-10T00:00:00Z' }]);
     if (url.includes('horizon-testnet.stellar.org/accounts/')) return response(404);
     if (url.includes('friendbot.stellar.org/?addr=')) return response(200, {});
     throw Error('Unexpected fetch');
@@ -84,7 +97,7 @@ test('new linked account requests activation after Horizon says 404', async () =
 test('Friendbot throttling is not presented as completed activation', async () => {
   const res = await runEndpoint({ fetcher: async url => {
     if (url.includes('/auth/v1/user')) return response(200, { id: USER });
-    if (url.includes('/rest/v1/ayn_wallets')) return response(200, [{ id: 'wallet' }]);
+    if (url.includes('/rest/v1/ayn_wallets')) return response(200, [{ id: 'wallet', verified_at: '2026-12-10T00:00:00Z' }]);
     if (url.includes('horizon-testnet.stellar.org/accounts/')) return response(404);
     if (url.includes('friendbot.stellar.org')) return response(429);
     throw Error('Unexpected fetch');

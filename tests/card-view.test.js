@@ -30,7 +30,7 @@ function fixture() {
           return {select(){return {single:async()=>({data:ROW,error:null})};}};
         }
       };
-      if(table==='ayn_wallets')return {select(){return {eq(){return {order(){return {limit:async()=>({data:[{public_key:ADDRESS}],error:null})};}};}};}};
+      if(table==='ayn_wallets')return {select(){return {eq(){return {order(){return {limit:async()=>({data:[{public_key:ADDRESS,verified_at:'2026-12-10T17:00:00Z'}],error:null})};}};}};}};
       return {select:()=>chain()};
     },
     rpc:async(_name,params)=>({data:params?.p_public_id===CARD_ID?[ROW]:[],error:null})

@@ -34,9 +34,11 @@ AYNQORA combines wallet connection, signed Stellar transactions, SEP-7 payment r
 | Explore without signing in | `#/explore/overview` | Public Testnet tools; account/address/invoice preferences remain in current browser only |
 | Inspect an active Mainnet account | `#/app/wallet` or `#/explore/wallet` | **Read-only:** actual Mainnet account data from public Horizon, no signing or sending |
 
-A watch-only address is not proof of its owner's identity. Issuing a virtual card does not add such proof; users must attach an address that they truly control, because the destination is immutable. Database `user_id` is the primary key, so a signed-in user can issue only one card. The owner may update **only** the `theme` column; there are no privileges to update or delete the card ID, wallet address or other card attributes. The blockchain is the source of truth for confirmed transfers. Privately stored requests are verified through the Supabase Edge Function before marked paid.
+A watch-only address is not proof of its owner's identity; authenticated payment requests and Friendbot funding require a wallet verified by signing a SEP-53 challenge (**Verificar propiedad** in `#/app/wallet`). The blockchain is the source of truth for confirmed transfers. Privately stored requests are verified through the Supabase Edge Function before marked paid.
 
-**Card clarification:** AYNQORA Card is a public payment identity, not a bank-issued debit/credit card, PAN or CVV. The identifier is a server-generated random alias, not encryption of a Stellar secret key. All six card designs are visual, chip-free representations of the same payment identity; they show neither fictitious card-account numbers nor CVVs or expiry dates. A card's QR opens a payment page; it cannot spend funds. An additional transfer PIN/secret code is not implemented in v0.8; payments still require signing with Varial.
+Issuing a virtual card requires a wallet verified by the same SEP-53 proof (`ayn_wallets.verified_at`, enforced by the insert policy of `ayn_virtual_cards` in `20261211050000_card_requires_verified_wallet.sql`; the UI sends unverified users to **Verificar propiedad**), because the destination is immutable. Cards already issued to unverified wallets before that migration stay valid for payments; only new issuance is blocked. Database `user_id` is the primary key, so a signed-in user can issue only one card. The owner may update **only** the `theme` column; there are no privileges to update or delete the card ID, wallet address or other card attributes.
+
+**Card clarification:** AYNQORA Card is a public payment identity, not a bank-issued debit/credit card, PAN or CVV. The identifier is a server-generated random alias, not encryption of a Stellar secret key. All six card designs are visual, chip-free representations of the same payment identity; they show neither fictitious card-account numbers nor CVVs or expiry dates. A card's QR opens a payment page; it cannot spend funds. An additional transfer PIN/secret code is not implemented; payments still require signing with a connected wallet.
 
 **Network clarification:** Transfers supported by the current release use Stellar Testnet, whose assets have **no monetary value**. Friendbot is a one-time activation faucet for **new** accounts on Testnet; it does not top up existing accounts or provide money. Actual Mainnet funds can be **viewed**, not transferred. This release does not provide fiat deposits/withdrawals, bank QR integration, custody, card processing or Mainnet settlement. Do not mistake the public exploration workspace for an authenticated bank account.
 
@@ -48,15 +50,48 @@ A watch-only address is not proof of its owner's identity. Issuing a virtual car
 | Identity | Supabase Auth: email/password; Google OAuth code with provider configuration pending |
 | Database | Supabase Free project `miekgftdsorknihtrnoa`; 8 PostgreSQL tables, explicit RLS and grants |
 | Confirmation API | `verify-payment` Edge Function (JWT authenticated), validates Testnet tx, memo, amount, destination, network and ledger status |
-| Wallet | Varial (former Freighter); user reviews/signs without disclosing secret key |
+| Wallet | Stellar Wallets Kit selector: Varial (former Freighter), xBull, Albedo, LOBSTR and optional WalletConnect (mobile; needs public `WALLETCONNECT_PROJECT_ID`); user reviews/signs without disclosing secret key |
 | Blockchain | Stellar Testnet Horizon; Mainnet Horizon only for read-only lookup |
 | QR | SEP-7 and AYNQORA card/wallet payment links; auto-generated permanent receive QR; one-step invoices; native BarcodeDetector or jsQR |
 | QR exports | PNG download using local canvas; native Web Share API for links with clipboard fallback. No new third-party services. |
 | Public virtual-card resolver | `resolve_ayn_virtual_card(text)` is a narrowly scoped read-only RPC returning public card ID, Testnet address and network, without exposing the owner's user ID |
 | Hosting | Vercel, GitHub `main` production deployments |
-| Testnet activation API | Vercel Function `POST /api/fund-testnet`; only for authenticated users and wallets associated with their profile; checks Horizon before calling official Friendbot |
+| Testnet activation API | Vercel Function `POST /api/fund-testnet`; only for authenticated users and wallets whose ownership was verified; checks Horizon before calling official Friendbot |
+| Wallet ownership API | Vercel Functions `POST /api/wallet-challenge` and `POST /api/verify-wallet`; SEP-53 signed challenge (single use, 5 min) sets `ayn_wallets.verified_at` server-side. See [docs/SECURITY.md](./docs/SECURITY.md) |
 
-The application uses only public `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in Vercel. Never commit the service-role key, database credentials, wallet secret keys or recovery phrases. Google OAuth Client Secret belongs only in Supabase dashboard, never in the website.
+## Stellar tools used
+
+All usage is on **Stellar Testnet** unless stated otherwise; nothing here moves real funds.
+
+| Tool | How AYNQORA uses it |
+| --- | --- |
+| Horizon (`horizon-testnet.stellar.org`) | Reads account balances and payments, loads accounts for transaction building, and submits signed Testnet transactions. Mainnet Horizon is used only for a read-only account lookup. |
+| SEP-7 | Payment requests are shared as `web+stellar:pay` links and QR codes; the QR scanner parses them back and rejects wrong networks. |
+| Friendbot | The `POST /api/fund-testnet` function calls the official Friendbot to activate **new** Testnet accounts, after checking the user session, wallet ownership and that the account does not exist yet. |
+| `@stellar/stellar-sdk` | Pinned in-browser build (v16.4.1, loaded from esm.sh) to build transactions, encode and decode XDR, and call Soroban RPC. |
+| Wallet: Varial (formerly Freighter) | The user reviews and signs transactions in the extension; the site never sees a secret key. A multi-wallet kit is not part of this release. |
+| Soroban RPC (`soroban-testnet.stellar.org`) + Reflector | Optional price conversion in the payment-request form. The browser **simulates** read-only `lastprice` and `decimals` calls on a Reflector oracle contract; nothing is signed or submitted. See below. |
+
+### Reflector price conversion
+
+[Reflector](https://reflector.network) is a price oracle deployed as Soroban contracts. The payment-request form can take an amount in USD or BOB and shows the equivalent in the request asset (XLM) before the request is created. The request is stored in the asset amount only, so the database and `verify-payment` are unchanged.
+
+- **Contract:** the Testnet "External CEXs & DEXs" feed, `CCYOZJCOPG34LLQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63`, from the Stellar Developer Docs list of [oracle providers](https://developers.stellar.org/docs/data/oracles/oracle-providers). The same page lists a fiat feed (`CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W`) and a Stellar DEX feed. On Soroban Testnet RPC the crypto feed answered `decimals()` = 14, `resolution()` = 300 s and `lastprice` for XLM and USDC, quoted in USD. Testnet contracts can change after a network reset; override the address with `REFLECTOR_CONTRACT` at build time (emitted as `window.AYNQORA_CONFIG.reflectorContract`). If the oracle address is wrong or the oracle does not answer, the USD/BOB options are disabled with a message and the amount must be entered directly in the asset.
+- **Calls:** `lastprice(Asset::Other(Symbol))` returns `Option<{price: i128, timestamp: u64}>` and `decimals()` returns `u32`. The price is divided by `10^decimals`; AYNQORA keeps it as an integer and converts with BigInt arithmetic in 7-decimal units (round half up), never with floats.
+- **Safeguards:** 8 s timeout, 30 s in-memory cache, and prices older than 15 minutes are refused.
+- **BOB is not an oracle value.** The Reflector fiat feed has no BOB pair (checked on Testnet). BOB uses a manual reference constant, `USD_BOB_REFERENCE = 6.96` in `src/pricing.js` (Bolivia's official fixed rate). The market rate may differ; review it and override with `USD_BOB_RATE` at build time if needed. The form states that this rate does not come from the oracle.
+- **Limitations:** Testnet prices only; oracle values are informational and the conversion is not a quote or a guarantee. Not yet verified in a real browser session against the production CSP.
+
+The browser uses only public `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. The wallet ownership functions additionally need `SUPABASE_SERVICE_ROLE_KEY` (server-only, set exclusively in Vercel → Settings → Environment Variables, never in `.env.local` for the frontend build) and `AYNQORA_APP_DOMAIN` (e.g. `aynqora.vercel.app`), which pins the domain inside ownership challenges and is mandatory when `VERCEL_ENV=production` (the ownership endpoints answer 503 without it). Never commit the service-role key, database credentials, wallet secret keys or recovery phrases. Google OAuth Client Secret belongs only in Supabase dashboard, never in the website.
+
+### USDC on Testnet
+
+Merchants can request and send Testnet USDC instead of volatile XLM.
+
+- **Issuer:** `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`, listed as "Stellar Testnet" in Circle's [USDC contract addresses](https://developers.circle.com/stablecoins/usdc-contract-addresses) page (also confirmed to exist on Horizon Testnet). It is the constant `USDC_TESTNET_ISSUER` in `src/utils.js`. Test USDC can be obtained from the [Circle faucet](https://faucet.circle.com) (choose Stellar Testnet).
+- **Override:** if Testnet is reset or Circle changes the issuer, set `USDC_ISSUER` at build time (emitted as `window.AYNQORA_CONFIG.usdcIssuer`, a public account id). An invalid value makes USDC fail with a clear message instead of falling back silently.
+- **Trustline:** the wallet page has an "Habilitar USDC" button that signs a `changeTrust` operation in Varial (Testnet only, wallet account must equal the linked account, signed hash must equal the reviewed hash). It reserves 0.5 XLM.
+- **Accepted assets:** only XLM and USDC from the configured issuer, in SEP-7 parsing, request creation, local proof verification and sending. Sending USDC checks the destination trustline before signing. The `verify-payment` Edge Function already compares asset code and issuer and was not changed.
 
 ## Google sign-in configuration
 

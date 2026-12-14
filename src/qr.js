@@ -1,4 +1,4 @@
-import { isPublicKey,cleanAmount,PASS_PHRASE,makePaymentUri } from './utils.js';
+import { isPublicKey,cleanAmount,PASS_PHRASE,assertSupportedAsset } from './utils.js';
 
 
 export function parseTestnetPaymentUri(input) {
@@ -16,8 +16,7 @@ export function parseTestnetPaymentUri(input) {
   const assetIssuer=params.get('asset_issuer')||'';
   const memo=params.get('memo')||'';
   if(!isPublicKey(destination)||!amount) throw new Error('Destinatario o monto inválido.');
-  if(assetCode!=='XLM') throw new Error('El escáner de esta versión admite únicamente XLM de prueba.');
-  if(assetIssuer) throw new Error('Emisor inesperado para XLM.');
+  assertSupportedAsset(assetCode,assetIssuer);
   if(memo && (params.get('memo_type')!=='MEMO_TEXT'||new TextEncoder().encode(memo).length>28)) throw new Error('Memo incompatible.');
   if(!memo && params.has('memo_type')) throw new Error('Se especificó un memo vacío.');
   return {destination,amount,memo,assetCode,assetIssuer};
