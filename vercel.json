@@ -45,7 +45,7 @@
       "maxDuration": 15
     },
     "api/escrow-action.js": {
-      "maxDuration": 30
+      "maxDuration": 60
     },
     "api/escrow-submit.js": {
       "maxDuration": 60

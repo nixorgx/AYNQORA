@@ -150,7 +150,7 @@ export const extraEntries = [
     "AYNQORA · Paiements sur Stellar"
   ],
   [
-    "Documentacion Stellar",
+    "Documentación Stellar",
     "Stellar documentation",
     "Documentação Stellar",
     "Documentation Stellar"
@@ -240,7 +240,7 @@ export const extraEntries = [
     "Lorsque vous associez une adresse active, les paiements récupérés sur Stellar Testnet apparaissent ici."
   ],
   [
-    "Ver transaccion en Stellar Expert",
+    "Ver transacción en Stellar Expert",
     "View transaction on Stellar Expert",
     "Ver transação no Stellar Expert",
     "Voir la transaction sur Stellar Expert"
@@ -312,7 +312,7 @@ export const extraEntries = [
     "pour indiquer où recevoir les paiements."
   ],
   [
-    "Vincula una direccion primero",
+    "Vincula una dirección primero",
     "Link an address first",
     "Vincule um endereço primeiro",
     "Associez d'abord une adresse"
@@ -612,7 +612,7 @@ export const extraEntries = [
     "Fermer les détails"
   ],
   [
-    "Codigo QR de solicitud SEP-7",
+    "Código QR de solicitud SEP-7",
     "SEP-7 request QR code",
     "Código QR da solicitação SEP-7",
     "Code QR de demande SEP-7"
@@ -3088,5 +3088,17 @@ export const extraEntries = [
     "Quote valid until",
     "Cotação válida até",
     "Cotation valable jusqu’à"
+  ],
+  [
+    "Saltar al contenido",
+    "Skip to content",
+    "Ir para o conteúdo",
+    "Aller au contenu"
+  ],
+  [
+    "Tu QR permanente para cobrar",
+    "Your permanent QR to get paid",
+    "Seu QR permanente para receber",
+    "Votre QR permanent pour être payé"
   ]
 ];
