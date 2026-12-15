@@ -1,4 +1,18 @@
 export const extraEntries = [
+  ["Cambiar el diseño conserva tu identificador, tu dirección y tu QR.", "Changing designs keeps your ID, address and QR code.", "Alterar o design mantém seu ID, endereço e QR.", "Changer de style conserve votre identifiant, votre adresse et votre QR."],
+  ["No hay movimientos de este tipo en la consulta.", "No matching payments in these results.", "Nenhum pagamento desse tipo nos resultados.", "Aucun paiement de ce type dans ces résultats."],
+  ["Filtrar movimientos", "Filter transactions", "Filtrar transações", "Filtrer les opérations"],
+  ["Recibidos", "Received", "Recebidos", "Reçus"],
+  ["Enviados", "Sent", "Enviados", "Envoyés"],
+  ["Antes de firmar, comprueba la comisión de Stellar y el total final en tu billetera.", "Before signing, check the Stellar fee and final total in your wallet.", "Antes de assinar, confira a taxa da Stellar e o total na carteira.", "Avant de signer, vérifiez les frais Stellar et le montant total dans votre portefeuille."],
+  ["No se pudo consultar la actividad. Vuelve a intentarlo.", "Could not load activity. Try again.", "Não foi possível consultar a atividade. Tente novamente.", "Impossible de charger les opérations. Réessayez."],
+  ["Solo puedes consultar equivalencias. No se enviará dinero ni se comprarán XLM.", "Estimates only. No money will be sent or XLM purchased.", "Apenas estimativas. Nenhum dinheiro será enviado ou XLM comprado.", "Estimation uniquement. Aucun transfert ni achat de XLM ne sera effectué."],
+  ['Pagar','Pay','Pagar','Payer'],
+  ['Recibir','Receive','Receber','Recevoir'],
+  ['Acciones frecuentes','Quick actions','Ações frequentes','Actions fréquentes'],
+  ['Envía y recibe pagos con QR en Stellar Testnet. Prueba el recorrido completo con fondos sin valor monetario.', 'Send and receive QR payments on Stellar Testnet. Try the full process with test funds that have no monetary value.', 'Envie e receba pagamentos por QR na Stellar Testnet. Experimente o processo com fundos sem valor monetário.', 'Envoyez et recevez des paiements par QR sur Stellar Testnet. Essayez le parcours avec des fonds sans valeur monétaire.'],
+  ['Identidad de pago, sin funciones bancarias','Payment identity without banking features','Identidade de pagamento sem funções bancárias','Identité de paiement sans fonctions bancaires'],
+  ['Aquí verás los pagos que envíes o recibas en Testnet.','Payments you send or receive on Testnet will appear here.','Os pagamentos enviados ou recebidos na Testnet aparecerão aqui.','Vos paiements envoyés ou reçus sur Testnet apparaîtront ici.'],
   [
     "No se pudo cargar tu tarjeta.",
     "Could not load your card.",

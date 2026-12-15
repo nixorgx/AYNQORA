@@ -1,0 +1,92 @@
+import { test, expect } from '@playwright/test';
+import { makePaymentUri } from '../../src/utils.js';
+import { makeTestPublicKey, stubHorizon } from './helpers.js';
+
+test.use({ viewport: { width: 375, height: 812 }, reducedMotion: 'reduce' });
+
+test.beforeEach(async ({ page }) => {
+  await stubHorizon(page);
+  await page.route('https://**/*', route => route.abort());
+});
+
+test('los accesos del panel llevan a pagar, recibir y consultar movimientos', async ({ page }) => {
+  await page.goto('/#/explore/overview');
+  await expect(page.locator('.quick-actions')).toBeInViewport();
+  await expect(page.getByText('Movimientos recientes')).toBeInViewport();
+  const nav = page.getByRole('navigation', { name: 'Acciones frecuentes' });
+  for (const route of ['receive', 'send', 'transactions', 'scan', 'overview']) {
+    await nav.locator(`[href="#/explore/${route}"]`).click();
+    await expect(page.locator('main')).toHaveAttribute('data-view', route);
+    await expect(nav.locator('[aria-current]')).toHaveAttribute('href', '#/explore/' + route);
+    if (route === 'receive') await expect(page.getByText('Listo para compartir')).toHaveCount(0);
+  }
+});
+
+test('la solicitud SEP-7 abre una revisión con el destino completo sin confirmar', async ({ page }) => {
+  const address = makeTestPublicKey(9);
+  await page.goto('/#/explore/scan');
+  await page.locator('#qr-text').fill(makePaymentUri({ address, amount: '12.50', memo: 'Café' }));
+  await page.locator('#qr-import-form button').click();
+  const review = page.locator('.transfer-review');
+  await expect(review).toBeFocused();
+  await expect(review).toContainText(address);
+  await expect(review).toContainText('Café');
+  await expect(review).toContainText('comisión');
+  await expect(review.locator('[data-action="sign-transfer"]')).toBeDisabled();
+  await expect(review.getByRole('link', { name: 'Vincular billetera' })).toHaveAttribute('href', '#/explore/wallet');
+  await expect(page.locator('.notice.confirmed')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});
+
+test('los seis diseños cambian la vista previa sin emitir una tarjeta', async ({ page }) => {
+  await page.goto('/#/explore/card');
+  await page.locator('#ayn-card-theme-trigger').click();
+  const designs = page.locator('.ayn-theme-option');
+  await expect(designs).toHaveCount(6);
+  for (const design of await designs.all()) {
+    await design.click();
+    await expect(design).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.ayn-card-display > .ayn-card-visual')).toHaveClass(
+      new RegExp('theme-' + await design.getAttribute('data-theme') + ' not-issued')
+    );
+  }
+});
+
+
+test('filtrar movimientos conserva los importes y los enlaces de la consulta', async ({page}) => {
+  const address = makeTestPublicKey();
+  await page.addInitScript(address => {
+    localStorage.setItem('aynqora.testnet.workspace.v1',JSON.stringify({address,requests:[],business:null}));
+  },address);
+  const records = ['received','sent'].map((direction,i) => ({
+    id:String(i+1), transaction_hash:String(i+1).repeat(64), type:'payment',
+    from:direction==='sent'?address:makeTestPublicKey(3),
+    to:direction==='received'?address:makeTestPublicKey(4),
+    asset_type:'native', amount:i?'5.50':'10.00', created_at:'2026-12-10T10:00:00Z'
+  }));
+  await page.route('https://horizon-testnet.stellar.org/**', route => route.fulfill({
+    json:route.request().url().includes('/payments') ? {_embedded:{records}} : {balances:[{asset_type:'native',balance:'35'}]}
+  }));
+  await page.goto('/#/explore/transactions');
+  const rows = page.locator('.transaction-row');
+  await expect(rows).toHaveCount(2);
+  const links = await rows.evaluateAll(items => items.map(item => item.href));
+  for (const [i,label] of ['Recibidos','Enviados'].entries()) {
+    await page.getByRole('button',{name:label,exact:true}).click();
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toHaveAttribute('href',links[i]);
+    await expect(rows).toContainText(i?'−5,50 XLM':'+10,00 XLM');
+  }
+  await page.getByRole('button',{name:'Todos',exact:true}).click();
+  await expect(rows).toHaveCount(2);
+});
+
+test('si falla la librería QR permite copiar el enlace sin ofrecer una descarga vacía', async ({page}) => {
+  await page.addInitScript(address => {
+    localStorage.setItem('aynqora.testnet.workspace.v1',JSON.stringify({address,requests:[],business:null}));
+  },makeTestPublicKey());
+  await page.goto('/#/explore/receive');
+  await expect(page.locator('#receive-qr')).toHaveAttribute('role','status');
+  await expect(page.locator('[data-qr-target="receive-qr"]')).toBeDisabled();
+  await expect(page.getByRole('button',{name:'Copiar enlace'})).toBeEnabled();
+});

@@ -12,7 +12,7 @@ const chip = (name, value, label, checked, disabled = false, labelAttr = '') =>
 
 function blockedNotice(blocked) {
   if (blocked === 'wallet') {
-    return `<div class="notice warning pos-notice">${icon('info')} <span>Primero conecta tu billetera para indicar dónde recibir los cobros. <a class="text-link" href="#/app/overview">Abrir la guía de inicio</a></span></div>`;
+    return `<div class="notice warning pos-notice">${icon('info')} <span>Primero conecta tu billetera para indicar dónde recibir los cobros. <a class="text-link" href="#/app/overview?guide">Abrir la guía de inicio</a></span></div>`;
   }
   if (blocked === 'verify') {
     return `<div class="notice warning pos-notice">${icon('info')} <span>Antes de cobrar, <a class="text-link" href="#/app/wallet">verifica la propiedad de tu billetera</a>.</span></div>`;
@@ -25,7 +25,7 @@ export function posEntry({ blocked = '', inactive = false, amount = '', unitLabe
   return `<section class="pos" aria-labelledby="pos-title">
     <div class="page-header"><div><span class="eyebrow">Punto de venta</span><h1 id="pos-title">Cobrar</h1><p>Escribe el monto, genera el código QR y muéstraselo a tu cliente. Te avisamos en cuanto llegue el pago.</p></div></div>
     ${blockedNotice(blocked)}
-    ${!blocked && inactive ? `<div class="notice warning pos-notice">${icon('info')} <span>Tu cuenta todavía no está activa en Testnet, así que no podrá recibir pagos. <a class="text-link" href="#/app/overview">Actívala desde la guía de inicio</a></span></div>` : ''}
+    ${!blocked && inactive ? `<div class="notice warning pos-notice">${icon('info')} <span>Tu cuenta todavía no está activa en Testnet, así que no podrá recibir pagos. <a class="text-link" href="#/app/overview?guide">Actívala desde la guía de inicio</a></span></div>` : ''}
     <div class="pos-panel">
       <div class="pos-screen">
         <span class="pos-screen-label">Monto a cobrar</span>
