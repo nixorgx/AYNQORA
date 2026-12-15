@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 
 test('los accesos del panel llevan a pagar, recibir y consultar movimientos', async ({ page }) => {
   await page.goto('/#/explore/overview');
-  await expect(page.locator('.quick-actions')).toBeInViewport();
+  await expect(page.locator('.workspace-nav')).toBeInViewport();
   await expect(page.getByText('Movimientos recientes')).toBeInViewport();
   const nav = page.getByRole('navigation', { name: 'Acciones frecuentes' });
   for (const route of ['receive', 'send', 'transactions', 'scan', 'overview']) {
@@ -103,9 +103,9 @@ test('desde la portada se accede al lector, a la conversión y al QR de recepci�
   await page.locator('[data-action="jump-quote"]').click();
   await expect(page.locator('#smart-panel')).toBeFocused();
   await expect(page.locator('#smart-bob-amount')).toBeInViewport();
-  await page.locator('.qr-shortcuts a').click();
+  await page.locator('.workspace-nav [data-page=receive]').click();
   await expect(page.locator('#quick-receive-form')).toBeVisible();
-  await page.locator('.qr-shortcuts a').click();
+  await page.locator('.workspace-nav [data-page=scan]').click();
   await expect(page.locator('#qr-import-form')).toBeVisible();
 });
 
@@ -148,7 +148,8 @@ test('la galería de portada cambia los seis acabados sin alterar la tarjeta de 
 test('el resumen permite abrir las cuatro operaciones y la tarjeta en móvil', async ({page}) => {
   for(const route of ['scan','send','receive','charge','card']){
     await page.goto('/#/explore/overview');
-    const link=page.locator('.account-hero a[href="#/explore/'+route+'"]');
+    const region=['scan','send','receive'].includes(route)?'.workspace-nav':'.account-hero';
+    const link=page.locator(region+' a[href="#/explore/'+route+'"]');
     await expect(link).toBeInViewport();
     await link.click();
     await expect(page.locator('main')).toHaveAttribute('data-view',route);
