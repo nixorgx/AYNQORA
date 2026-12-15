@@ -286,7 +286,7 @@ body :focus-visible { outline:3px solid #117bbe!important; outline-offset:3px; }
 .space-switch select:hover { border-color:var(--teal); }
 .space-switch option { background:white; }
 .site-header .lang-control { border:none; background:none; color:var(--muted); margin:0; min-height:44px; }
-.drawer-shade { position:fixed; inset:var(--drawer-shade-top, 72px) 0 0; background:#123c4329; z-index:39; }
+.drawer-shade { position:fixed; inset:0; background:#123c4329; z-index:39; }
 .drawer {
   position:fixed; top:var(--drawer-top, 80px); left:var(--drawer-left, 16px); width:min(336px,calc(100vw - 24px));
   max-height:calc(100dvh - var(--drawer-top, 80px) - 12px); overflow-y:auto; overscroll-behavior:contain; padding:10px;
