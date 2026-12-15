@@ -173,5 +173,8 @@ test('el menu se abre bajo la cabecera y no desborda en movil y escritorio', asy
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
+    await page.locator('#menu-trigger').click();
+    await page.mouse.click(width-5,40);
+    await expect(menu).toHaveCount(0);
   }
 });
