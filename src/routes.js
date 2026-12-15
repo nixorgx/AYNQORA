@@ -1,5 +1,5 @@
 import { isVirtualCardId } from './virtual-card.js';
-export const APP_PAGES = Object.freeze(['overview','receive','charge','requests','send','scan','transactions','wallet','business','card','profile']);
+export const APP_PAGES = Object.freeze(['overview','mainnet','receive','charge','requests','send','scan','transactions','wallet','business','card','profile']);
 export const AUTH_PAGES = Object.freeze(['login','register','forgot','reset']);
 
 
