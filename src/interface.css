@@ -286,10 +286,10 @@ body :focus-visible { outline:3px solid #117bbe!important; outline-offset:3px; }
 .space-switch select:hover { border-color:var(--teal); }
 .space-switch option { background:white; }
 .site-header .lang-control { border:none; background:none; color:var(--muted); margin:0; min-height:44px; }
-.drawer-shade { position:fixed; inset:0; background:#123c4329; z-index:39; }
+.drawer-shade { position:fixed; inset:var(--drawer-shade-top, 72px) 0 0; background:#123c4329; z-index:39; }
 .drawer {
-  position:fixed; top:12px; left:max(16px,calc((100vw - 1220px)/2)); width:min(312px,calc(100vw - 32px));
-  max-height:calc(100dvh - 24px); overflow-y:auto; overscroll-behavior:contain; padding:10px;
+  position:fixed; top:var(--drawer-top, 80px); left:var(--drawer-left, 16px); width:min(336px,calc(100vw - 24px));
+  max-height:calc(100dvh - var(--drawer-top, 80px) - 12px); overflow-y:auto; overscroll-behavior:contain; padding:10px;
   background:white; border:1px solid var(--line); border-radius:18px; box-shadow:0 16px 56px #0e5c6329; z-index:40;
 }
 .drawer-top { display:flex; align-items:center; justify-content:space-between; padding:0 0 8px 12px; margin-bottom:6px; border-bottom:1px solid var(--line); }
@@ -342,6 +342,8 @@ body :focus-visible { outline:3px solid #117bbe!important; outline-offset:3px; }
   .space-switch select { padding-left:32px; padding-right:26px; font-size:.84rem; }
   .space-switch svg { left:9px; }
   .space-switch svg:last-child { right:7px; }
+  .site-header .user-avatar { width:38px; height:38px; }
+  .space-switch select { max-width:128px; }
   .footer .footer-inner { gap:6px; font-size:.79rem; }
   .footer .footer-links { gap:2px 16px; }
   .app-main[data-view="charge"] { padding-top:10px; background:white; }
@@ -351,6 +353,16 @@ body :focus-visible { outline:3px solid #117bbe!important; outline-offset:3px; }
 
 @media(max-width:389px) {
   .header-inner:has(.space-switch) .logo-word { display:none; }
+  .header-inner { gap:4px; width:calc(100% - 16px); }
+  .header-inner .logo-img { width:32px; height:30px; }
+  .site-header .lang-control { min-width:38px; }
+  .space-switch select { min-height:42px; font-size:.76rem; padding-inline:29px 23px; max-width:116px; }
+  .site-header .user-avatar { width:34px; height:34px; }
+}
+@media(max-width:959px) {
+  .drawer { width:min(336px,calc(100vw - 24px)); border-radius:16px; }
+  .drawer .nav-link { min-height:48px; }
+  .drawer .drawer-nav { display:grid; gap:3px; }
 }
 .balance-label { display:flex; gap:6px; align-items:center; }
 #amount-visibility {
