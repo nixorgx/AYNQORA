@@ -436,10 +436,10 @@ function drawer() {
 }
 // Position the menu below its trigger instead of covering the header.
 function alignDrawerToMenu(){
-  const menu=app.querySelector('#site-menu');
-  const trigger=app.querySelector('#menu-trigger');
-  const header=app.querySelector('.site-header');
-  if(!menu||!trigger||!header)return;
+  const menu=document.querySelector?.('#site-menu');
+  const trigger=document.querySelector?.('#menu-trigger');
+  const header=document.querySelector?.('.site-header');
+  if(!menu||!trigger||!header||typeof trigger.getBoundingClientRect!=='function'||typeof header.getBoundingClientRect!=='function')return;
   const anchor=trigger.getBoundingClientRect();
   const headerBounds=header.getBoundingClientRect();
   const edge=12;
@@ -448,7 +448,7 @@ function alignDrawerToMenu(){
   const top=Math.max(edge,headerBounds.bottom+8);
   menu.style.setProperty('--drawer-left',Math.round(left)+'px');
   menu.style.setProperty('--drawer-top',Math.round(top)+'px');
-  app.querySelector('.drawer-shade')?.style.setProperty('--drawer-shade-top',Math.max(0,Math.round(headerBounds.bottom))+'px');
+  document.querySelector?.('.drawer-shade')?.style.setProperty('--drawer-shade-top',Math.max(0,Math.round(headerBounds.bottom))+'px');
 }
 
 function overviewActions(){
