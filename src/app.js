@@ -551,7 +551,7 @@ desktop?.addEventListener('change',()=>refreshNavigation());
 
 function footer() {
   return `<footer class="footer"><div class="container footer-inner">
-    ${state.route==='charge'?'':`<p class="network-note">${TESTNET_NOTICE}</p>`}
+    ${['charge','mainnet'].includes(state.route)?'':`<p class="network-note">${TESTNET_NOTICE}</p>`}
     <div class="footer-links">
       ${state.route==='landing'?`<a href="https://developers.stellar.org/" target="_blank" rel="noopener noreferrer">Documentacion Stellar ${icon('external',14)}</a>`:''}
       <a href="#/terms?privacy">Privacidad</a>
@@ -562,7 +562,7 @@ function footer() {
 const termsSections=[
   [
     "Alcance y red de prueba",
-    "AYNQORA es un prototipo de cobros, pagos y consulta de operaciones sobre Stellar. Las transferencias, solicitudes, tarjetas virtuales y fondos de prueba operan en Stellar Testnet. Los activos de Testnet no tienen valor monetario y la red puede reiniciarse. La consulta de Stellar Mainnet es de solo lectura: no habilita pagos ni vincula una billetera para transferencias en esa red."
+    "AYNQORA es un prototipo de cobros, pagos y consulta de operaciones sobre Stellar. Las transferencias, solicitudes, tarjetas virtuales y fondos de prueba operan en Stellar Testnet. Los activos de Testnet no tienen valor monetario y la red puede reiniciarse. El espacio Stellar Mainnet es un módulo independiente en versión preliminar: permite conectar una billetera externa, consultar saldos y preparar transferencias reales XLM y USDC de Circle con firma explícita. Las funciones de Testnet no operan con fondos Mainnet y el módulo real aún requiere revisión de seguridad antes de su lanzamiento público."
   ],
   [
     "Billeteras y seguridad",
@@ -582,7 +582,7 @@ const termsSections=[
   ],
   [
     "Acceso público y herramientas",
-    "Los datos del modo de exploración se conservan en el navegador y pueden perderse al borrar su almacenamiento. Las imágenes de QR se procesan en el dispositivo y la cámara requiere autorización. Friendbot permite activar cuentas nuevas en Testnet; no recarga cuentas ya activas. AYNQORA depende de servicios externos, incluida la red Stellar, y su disponibilidad puede variar. Utiliza este prototipo únicamente para pruebas y no para pagos de bienes o servicios con valor real."
+    "Los datos del modo de exploración se conservan en el navegador y pueden perderse al borrar su almacenamiento. Las imágenes de QR se procesan en el dispositivo y la cámara requiere autorización. Friendbot permite activar cuentas nuevas en Testnet; no recarga cuentas ya activas. AYNQORA depende de servicios externos, incluida la red Stellar, y su disponibilidad puede variar. Las funciones de Testnet están destinadas únicamente a pruebas sin fondos de valor. El módulo Mainnet puede mover activos reales, pero permanece en revisión y no debe utilizarse para pagar bienes o servicios hasta completar su validación de seguridad y obligaciones regulatorias."
   ]
 ];
 function termsPage(){
