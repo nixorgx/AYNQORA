@@ -1,4 +1,10 @@
 export const extraEntries = [
+  ["Ocultar importes del resumen", "Hide overview amounts", "Ocultar valores do resumo", "Masquer les montants du récapitulatif"],
+  ["Mostrar importes del resumen", "Show overview amounts", "Mostrar valores do resumo", "Afficher les montants du récapitulatif"],
+  ["Buscar movimientos", "Search transactions", "Buscar transações", "Rechercher des opérations"],
+  ["Dirección, moneda o importe…", "Address, currency or amount…", "Endereço, moeda ou valor…", "Adresse, devise ou montant…"],
+  ["Sin coincidencias. Prueba otra dirección, moneda o importe.", "No matches. Try a different address, currency or amount.", "Nenhum resultado. Tente outro endereço, moeda ou valor.", "Aucun résultat. Essayez une autre adresse, devise ou montant."],
+  ["Recibe pagos con tu AYNQORA ID", "Receive payments with your AYNQORA ID", "Receba pagamentos com seu AYNQORA ID", "Recevez des paiements avec votre identifiant AYNQORA"],
   ["Cambiar el diseño conserva tu identificador, tu dirección y tu QR.", "Changing designs keeps your ID, address and QR code.", "Alterar o design mantém seu ID, endereço e QR.", "Changer de style conserve votre identifiant, votre adresse et votre QR."],
   ["No hay movimientos de este tipo en la consulta.", "No matching payments in these results.", "Nenhum pagamento desse tipo nos resultados.", "Aucun paiement de ce type dans ces résultats."],
   ["Filtrar movimientos", "Filter transactions", "Filtrar transações", "Filtrer les opérations"],

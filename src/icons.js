@@ -1,4 +1,6 @@
 const paths = {
+  eye:'<path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>',
+  eyeOff:'<path d="M3 3l18 18M5 7.5Q3 9 2 12q5 8 13 7M9 5q8-2 13 7l-3 4M9 10a3 3 0 0 0 5 4"/>',
   menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',
   close:'<path d="M5 5l14 14M19 5 5 19"/>',
   home:'<path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M9 21v-7h6v7"/>',

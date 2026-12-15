@@ -382,7 +382,8 @@ function header() {
 const shortcuts = [
   ['overview','Resumen','home'], ['receive','Recibir','request'],
   ['scan','Pagar','scan'], ['send','Enviar','send'], ['transactions','Movimientos','activity'],
-  ['wallet','Billetera','wallet'], ['card','Tarjeta virtual','card']
+  ['wallet','Billetera','wallet'], ['card','Tarjeta virtual','card'],
+  ['charge','Cobrar','keypad'], ['requests','Solicitudes de cobro','request']
 ];
 function workspaceNav() {
   if (!canUseTools() || !NAV.some(([page])=>page===state.route)) return '';
@@ -444,9 +445,13 @@ function landing() {
       <div class="hero-copy">
         <h1>Tus pagos,<span>sin fronteras.</span></h1>
         <p class="hero-description">Envía y recibe pagos con QR en Stellar Testnet. Prueba el recorrido completo con fondos sin valor monetario.</p>
-        <div class="hero-actions"><a class="btn btn-primary" href="${state.user?'#/app/overview':'#/explore/overview'}">${state.user?'Ir a mi panel':'Explorar AYNQORA'} ${icon('arrow',19)}</a><button class="btn btn-outline" type="button" data-action="scroll-how">Descubre cómo funciona ${icon('arrow',17)}</button></div>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="${state.user?'#/app/overview':'#/explore/overview'}">${state.user?'Ir a mi panel':'Explorar AYNQORA'} ${icon('arrow',19)}</a>
+          <a class="btn btn-outline" href="${state.user?'#/app/scan':'#/explore/scan'}">${icon('scan',20)} Pagar con QR</a>
+        </div>
+        <button class="text-link how-link" type="button" data-action="scroll-how">Descubre cómo funciona ${icon('chevron',16)}</button>
       </div>
-      ${cover}
+      <a class="cover-link" aria-label="Tarjeta virtual" href="${state.user?'#/app/card':'#/explore/card'}">${cover}</a>
     </div></section>
     <section class="section" id="funciones"><div class="container">
       <div class="section-heading"><h2>Qué puedes hacer</h2></div>
@@ -502,11 +507,22 @@ function pageHeader(kicker,title,description,right='') {
 function empty(message,title='Todavia no hay datos') {
   return `<div class="empty">${icon('wallet',27)}<strong>${title}</strong><p>${message}</p></div>`;
 }
+// View preferences live only in the current browser tab.
+let amountsHidden=false;
 let activityFilter='all';
-function txRows(limit=6,filter='all') {
+let activityQuery='';
+function matchesActivity(payment,query) {
+  const term=query.trim().toLowerCase();
+  return !term || [payment.other,payment.hash,payment.asset,payment.amount,
+    formatAmount(payment.amount,2,7,state.locale),formatDate(payment.timestamp,state.locale)]
+    .some(value=>String(value??'').toLowerCase().includes(term));
+}
+function txRows(limit=6,filter='all',query='') {
   if (state.isLoading && !state.snapshot) return '<div class="empty" role="status"><span class="loader"></span> Consultando...</div>';
   if (!state.snapshot?.payments?.length) return empty(state.snapshot?'Aquí verás los pagos que envíes o recibas en Testnet.':state.account?'No se pudo consultar la actividad. Vuelve a intentarlo.':'Vincula una dirección pública para ver tus datos.','Sin movimientos disponibles');
-  const rows=state.snapshot.payments.slice(0,limit).filter(p=>filter==='all'||p.direction===filter);
+  const rows=state.snapshot.payments.slice(0,limit).filter(p=>
+    (filter==='all'||p.direction===filter) && matchesActivity(p,query));
+  if (!rows.length && query.trim()) return '<p class="empty" role="status">Sin coincidencias. Prueba otra dirección, moneda o importe.</p>';
   if (!rows.length) return '<p class="empty" role="status">No hay movimientos de este tipo en la consulta.</p>';
   return `<div class="rowlist">${rows.map(p => {
     const isIn=p.direction==='received';
@@ -514,7 +530,7 @@ function txRows(limit=6,filter='all') {
       <span class="transaction-icon ${isIn?'':'sent'}">${icon('arrow',18)}</span>
       <span class="transaction-info"><strong>${isIn?'Pago recibido':'Pago enviado'}</strong><span translate="no" title="${e(p.other)}">${e(shorten(p.other,5,4))}</span></span>
       <span class="tx-date">${e(formatDate(p.timestamp,state.locale))}</span>
-      <span class="transaction-amount"><strong class="${isIn?'positive':''}">${isIn?'+':'−'}${e(formatAmount(p.amount,2,7,state.locale))} <bdi>${e(p.asset)}</bdi></strong></span>
+      <span class="transaction-amount">${state.route==='overview'&&amountsHidden?'••••':`<strong class="${isIn?'positive':''}">${isIn?'+':'−'}${e(formatAmount(p.amount,2,7,state.locale))} <bdi>${e(p.asset)}</bdi></strong>`}</span>
       <span class="tx-link"><span class="sr-only">Ver en Explorer</span>${icon('external',15)}</span>
     </a>`;
   }).join('')}</div>`;
@@ -576,7 +592,7 @@ function showGuide() {
 function overview() {
   const balances = state.snapshot?.balances || [];
   const first=balances.find(b=>b.code==='XLM') || balances[0];
-  const shown=first ? `${e(formatAmount(first.amount,2,7,state.locale))} <span class="balance-unit">${e(first.code)}</span>`:'—';
+  const shown=first ? `${amountsHidden?'••••':e(formatAmount(first.amount,2,7,state.locale))} <span class="balance-unit">${e(first.code)}</span>`:'—';
   const requestsForAccount=state.requests.filter(r=>r.address===state.account);
   const count=state.snapshot?.payments?.length || 0;
   const guide=onboardingView;
@@ -588,7 +604,9 @@ function overview() {
   <section class="account-hero">
     <div class="balance-hero" aria-live="polite">
       ${weave}
-      <p>${state.account?'Saldo de prueba · Testnet':'Sin billetera vinculada'}</p>
+      <div class="balance-label"><p>${state.account?'Saldo de prueba · Testnet':'Sin billetera vinculada'}</p>
+        ${first&&state.account?`<button id="amount-visibility" type="button" data-action="toggle-amounts" aria-label="${amountsHidden?'Mostrar importes del resumen':'Ocultar importes del resumen'}" title="${amountsHidden?'Mostrar importes del resumen':'Ocultar importes del resumen'}">${icon(amountsHidden?'eyeOff':'eye',19)}</button>`:''}
+      </div>
       <h2>${state.isLoading?'<span class="loader"></span> Consultando...':state.account?shown:'Conecta tu billetera'}</h2>
       ${state.account?`<button type="button" class="account-copy" data-action="copy" data-copy="${e(state.account)}" aria-label="Copiar dirección">
         <span translate="no">${e(shorten(state.account,9,7))}</span>${icon('copy',16)}
@@ -607,7 +625,7 @@ function overview() {
   <div class="dashboard-bottom">
     <article class="card panel"><div class="card-head"><h2>Movimientos recientes</h2>${state.snapshot?`<span class="list-count" title="Pagos recientes">${count}</span>`: ''}<a class="text-link" href="#/app/transactions">Ver todos ${icon('arrow',15)}</a></div>${txRows(5)}</article>
     <article class="card panel stellar-card"><div class="card-head"><h2>Mis solicitudes</h2>${state.account?`<span class="list-count" title="Solicitudes guardadas">${requestsForAccount.length}</span>`: ''}<a class="text-link" href="#/app/requests">Ver todas ${icon('arrow',15)}</a></div>
-      ${requestsForAccount.length ? `<div class="request-preview-list">${requestsForAccount.slice(0,3).map(r=>`<button type="button" class="request-preview" data-action="details" data-id="${e(r.id)}"><span><strong>${e(formatAmount(r.amount,2,7,state.locale))} ${e(r.assetCode)}</strong><small ${r.concept?'translate="no"':''}>${e(r.concept||'Solicitud de cobro')}</small></span>${requestTag(r,'Verificado')}</button>`).join('')}</div>`:`<div class="request-start"><p>Sin solicitudes guardadas</p><a class="text-link" href="${workspaceUrl('charge')}">${icon('plus',17)} Crear solicitud de pago</a></div>`}
+      ${requestsForAccount.length ? `<div class="request-preview-list">${requestsForAccount.slice(0,3).map(r=>`<button type="button" class="request-preview" data-action="details" data-id="${e(r.id)}"><span><strong>${amountsHidden?'••••':e(formatAmount(r.amount,2,7,state.locale))} ${e(r.assetCode)}</strong><small ${r.concept?'translate="no"':''}>${e(r.concept||'Solicitud de cobro')}</small></span>${requestTag(r,'Verificado')}</button>`).join('')}</div>`:`<div class="request-start"><p>Sin solicitudes guardadas</p><a class="text-link" href="${workspaceUrl('charge')}">${icon('plus',17)} Crear solicitud de pago</a></div>`}
       <p class="tiny request-guidance">${state.demo?'Consulta Stellar para comprobar las solicitudes guardadas en este dispositivo. Para conciliación asociada a una cuenta, inicia sesión.':'Solicitudes asociadas a tu cuenta; la verificación exige confirmación en blockchain y en el servidor.'}</p>
     </article>
   </div>
@@ -717,7 +735,7 @@ async function loadSmartQuote(){
 function smartPanel(){
  const s=state.smart,m=s.merchant,q=s.quote,locked=m?.amount!==null&&m?.amount!==undefined;
  const unavailable=m&&(m.currency!=='BOB'||m.hasSurcharge);
- return `<section class="card panel smart-panel" id="smart-panel" aria-label="Smart QR">
+ return `<section class="card panel smart-panel" id="smart-panel" tabindex="-1" aria-label="Smart QR">
   <div class="card-head"><div><span class="kicker">Smart QR</span><h2>Conversión BOB / XLM</h2></div><span class="tag gray">Sin liquidación real</span></div>
   <p class="tiny">Solo puedes consultar equivalencias. No se enviará dinero ni se comprarán XLM.</p>
   <div class="smart-switch" role="group" aria-label="Dirección de conversión">
@@ -751,8 +769,15 @@ function drawSmartExample(){
  try{el.replaceChildren();new window.QRCode(el,{text:sampleMerchantQr(),width:180,height:180,colorDark:'#102d43',colorLight:'#ffffff',correctLevel:window.QRCode.CorrectLevel?.M});}catch{}
 }
 
+function qrShortcuts(paying) {
+  const destination=paying?'receive':'scan';
+  return `<div class="qr-shortcuts">
+    ${paying?'<button type="button" class="text-link" data-action="jump-quote" aria-controls="smart-panel">Conversión BOB / XLM</button>':''}
+    <a class="text-link" href="${workspaceUrl(destination)}">${icon(paying?'request':'scan',18)} ${paying?'Recibir con QR':'Pagar con QR'}</a>
+  </div>`;
+}
 function scanPage() {
-  return `${pageHeader('Pagos','Pagar con QR','Escanea códigos Stellar o QR de pago compatibles y calcula su conversión.')}
+  return `${pageHeader('Pagos','Pagar con QR','Escanea códigos Stellar o QR de pago compatibles y calcula su conversión.',qrShortcuts(true))}
   
   <div class="qr-pay-layout">
     <div class="qr-methods">
@@ -797,9 +822,12 @@ function transactions() {
           ${[['all','Todos'],['received','Recibidos'],['sent','Enviados']].map(([value,label])=>
             `<button type="button" data-action="filter-activity" data-filter="${value}" aria-pressed="${activityFilter===value}">${label}</button>`).join('')}
         </div>
-        <span class="tiny">${state.snapshot.payments.length} movimientos consultados</span>
+        <label class="activity-search">${icon('search',18)}
+          <input type="search" name="activity" id="activity-search" aria-label="Buscar movimientos" placeholder="Dirección, moneda o importe…" maxlength="96" autocomplete="off" spellcheck="false" value="${e(activityQuery)}">
+        </label>
       </div>`:''}
-      <div aria-live="polite">${txRows(25,activityFilter)}</div>
+      <div id="activity-results" aria-live="polite">${txRows(25,activityFilter,activityQuery)}</div>
+      ${state.snapshot?`<p class="tiny activity-total">${state.snapshot.payments.length} movimientos consultados</p>`:''}
       ${!state.account?`<a class="btn btn-primary" href="${workspaceUrl('wallet')}">Vincular billetera</a>`:''}
     </section>
     <p class="tiny" style="margin-top:15px">Se muestran hasta 25 operaciones de tipo pago asociadas a la cuenta. La consulta no incluye todas las operaciones de contratos, trades o ajustes de red.</p>`;
@@ -861,7 +889,7 @@ function receivePage() {
   const destination=card?.wallet_address||state.account;
   const loading=!state.demo&&state.cardLoading;
   const qr=loading?null:receiveQrPayload({cardId:card?.public_id||'',address:state.account,origin:location.origin});
-  return `${pageHeader('Cobros','Recibir con QR','Comparte tu QR permanente o crea un cobro con un monto y una referencia verificable.')}
+  return `${pageHeader('Cobros','Recibir con QR','Comparte tu QR permanente o crea un cobro con un monto y una referencia verificable.',qrShortcuts(false))}
     
     <div class="qr-flow-layout">
       <section class="card panel qr-primary">
@@ -957,8 +985,9 @@ function virtualCardPage() {
     <section class="ayn-card-grid">
       <div class="ayn-card-panel">
         <span class="tag">Identidad de pago, sin funciones bancarias</span>
-        <h2>${card?'Tu tarjeta está lista':'Una identidad. Una sola tarjeta.'}</h2>
+        <h2>${card?'Tu tarjeta está lista':'Recibe pagos con tu AYNQORA ID'}</h2>
         <p class="tiny">Comparte tu AYNQORA ID o su código QR para recibir pagos.</p>
+        ${!card&&state.account?`<a class="text-link card-receive-link" href="${workspaceUrl('receive')}">${icon('scan',18)} Recibir con QR</a>`:''}
         ${state.demo?`<div class="notice">${icon('info',18)} Inicia sesión para obtener una tarjeta virtual permanente.</div><a class="btn btn-primary" href="#/login">Iniciar sesión</a>`
           :state.cardLoading?`<div class="notice"><span class="loader"></span> Consultando la tarjeta de tu cuenta...</div>`
           :card?`
@@ -983,7 +1012,7 @@ function virtualCardPage() {
         </div>
         <div class="ayn-card-actions"><button class="btn btn-outline" type="button" id="ayn-card-theme-trigger" data-action="toggle-card-themes" aria-expanded="${state.cardThemePickerOpen}" aria-controls="ayn-card-theme-picker"><span class="theme-action">DECIDE TU DISEÑO</span><strong>${e(cardThemeInfo(state.cardTheme).name)}</strong> ${icon(state.cardThemePickerOpen?'close':'chevron',17)}</button></div>
         <div id="ayn-card-theme-picker" ${state.cardThemePickerOpen?'':'hidden'}>${state.cardThemePickerOpen?cardThemePicker():''}</div>
-        ${card?`<div class="card panel ayn-qr-panel"><div class="ayn-qr-frame" id="ayn-virtual-card-qr" aria-label="Código QR de la tarjeta virtual"></div><div><strong>Comparte tu tarjeta</strong><p class="tiny">Este QR abre el pago por AYNQORA ID.</p><a class="text-link" href="${e(shareUrl)}">Ver enlace de cobro ${icon('arrow',16)}</a></div></div>`:`${state.cardThemePickerOpen?'':'<p class="tiny ayn-card-hint">Vista previa</p>'}`}
+        ${card?`<div class="card panel ayn-qr-panel"><div class="ayn-qr-frame" id="ayn-virtual-card-qr" aria-label="Código QR de la tarjeta virtual"></div><div><strong>Comparte tu tarjeta</strong><p class="tiny">Este QR abre el pago por AYNQORA ID.</p><a class="text-link" href="${e(shareUrl)}">Ver enlace de cobro ${icon('arrow',16)}</a></div></div>`:state.cardThemePickerOpen?'':'<p class="tiny ayn-card-hint">Vista previa</p>'}
       </div>
     </section>`;
 }
@@ -1472,7 +1501,7 @@ function render({discardInput=false}={}) {
     clearTimeout(posPreviewTimer);posPreviewSeq++;
     state.pos=freshPos();
   }
-  if (state.route!=='transactions') activityFilter='all';
+  if (state.route!=='transactions') {activityFilter='all';activityQuery='';}
   lastRenderedRoute=state.route;
   if(state.route!=='card')state.cardThemePickerOpen=false;
   syncPayRoute();
@@ -1841,6 +1870,13 @@ async function refreshPricePreview() {
 }
 document.addEventListener('input',event=>{
   const target=event.target;
+  if(target?.id==='activity-search' && state.route==='transactions'){
+    activityQuery=target.value;
+    const results=document.querySelector('#activity-results');
+    results.innerHTML=txRows(25,activityFilter,activityQuery);
+    applyLanguage(results,state.locale);
+    return;
+  }
   if(target?.id==='smart-bob-amount'){smartInvalidate();state.smart.amount=target.value;document.querySelector('#smart-quote-result')?.remove?.();}
   if(target?.id==='pos-hash'){state.pos={...state.pos,hashDraft:target.value};return;}
   if(target?.id==='escrow-dispute-reason'){escrow.setDisputeReason(target.value);return;}
@@ -1901,6 +1937,18 @@ document.addEventListener('click',async event => {
   const button=event.target.closest('[data-action]');
   if (!button) return;
   const action=button.dataset.action;
+  if (action==='toggle-amounts' && state.route==='overview') {
+    amountsHidden=!amountsHidden;
+    render();
+    document.querySelector('#amount-visibility')?.focus?.({preventScroll:true});
+    return;
+  }
+  if (action==='jump-quote' && state.route==='scan') {
+    const panel=document.querySelector('#smart-panel');
+    panel?.focus({preventScroll:true});
+    panel?.scrollIntoView({block:'start'});
+    return;
+  }
   if (action==='filter-activity' && state.route==='transactions') {
     activityFilter=button.dataset.filter;
     render();

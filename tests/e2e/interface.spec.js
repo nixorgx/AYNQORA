@@ -79,6 +79,45 @@ test('filtrar movimientos conserva los importes y los enlaces de la consulta', a
   }
   await page.getByRole('button',{name:'Todos',exact:true}).click();
   await expect(rows).toHaveCount(2);
+  const search = page.getByRole('searchbox', {name:'Buscar movimientos'});
+  await search.fill('5,50');
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toHaveAttribute('href',links[1]);
+  await page.getByRole('button',{name:'Recibidos',exact:true}).click();
+  await expect(page.getByText(/Sin coincidencias/)).toBeVisible();
+  await search.fill(makeTestPublicKey(3));
+  await expect(rows).toHaveAttribute('href',links[0]);
+
+  await page.locator('.workspace-nav [data-page="overview"]').click();
+  await page.getByRole('button',{name:'Ocultar importes del resumen'}).click();
+  await expect(page.locator('.balance-hero h2')).toContainText('••••');
+  await expect(page.locator('.transaction-amount').first()).toHaveText('••••');
+  await page.getByRole('button',{name:'Mostrar importes del resumen'}).click();
+  await expect(page.locator('.balance-hero h2')).toContainText('35,00');
+  await expect(rows.first()).toHaveAttribute('href',links[0]);
+});
+
+test('desde la portada se accede al lector, a la conversión y al QR de recepción', async ({page}) => {
+  await page.goto('/');
+  await page.locator('.hero-actions').getByRole('link',{name:'Pagar con QR'}).click();
+  await page.locator('[data-action="jump-quote"]').click();
+  await expect(page.locator('#smart-panel')).toBeFocused();
+  await expect(page.locator('#smart-bob-amount')).toBeInViewport();
+  await page.locator('.qr-shortcuts a').click();
+  await expect(page.locator('#quick-receive-form')).toBeVisible();
+  await page.locator('.qr-shortcuts a').click();
+  await expect(page.locator('#qr-import-form')).toBeVisible();
+});
+
+test('la navegación lateral ofrece cobros, solicitudes y tarjeta en escritorio', async ({page}) => {
+  await page.setViewportSize({width:1280,height:800});
+  await page.goto('/');
+  await page.locator('.cover-link').click();
+  await expect(page.locator('#ayn-card-theme-trigger')).toBeVisible();
+  for (const route of ['charge','requests','card']) {
+    await page.locator(`.workspace-nav [data-page="${route}"]`).click();
+    await expect(page.locator('main')).toHaveAttribute('data-view',route);
+  }
 });
 
 test('si falla la librería QR permite copiar el enlace sin ofrecer una descarga vacía', async ({page}) => {
