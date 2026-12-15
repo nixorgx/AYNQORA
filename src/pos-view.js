@@ -10,6 +10,12 @@ const keyButton = key => key === 'backspace'
 const chip = (name, value, label, checked, disabled = false, labelAttr = '') =>
   `<label class="pos-chip${disabled ? ' is-disabled' : ''}"><input type="radio" name="${name}" value="${e(value)}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}><span ${labelAttr}>${e(label)}</span></label>`;
 
+// Both charging flows share a single navigation entry; older request URLs remain valid.
+export function chargeModeNav({quickUrl='#/app/charge',requestsUrl='#/app/requests',active='quick'}={}) {
+  const link=(key,href,label)=>`<a class="charge-mode" data-charge-mode="${key}" href="${e(href)}" ${active===key?'aria-current="page"':''}>${label}</a>`;
+  return `<nav class="charge-mode-nav" aria-label="Opciones de cobro">${link('quick',quickUrl,'Cobro rápido')}${link('requests',requestsUrl,'Con concepto e historial')}</nav>`;
+}
+
 function blockedNotice(blocked) {
   if (blocked === 'wallet') {
     return `<div class="notice warning pos-notice">${icon('info')} <span>Primero conecta tu billetera para indicar dónde recibir los cobros. <a class="text-link" href="#/app/overview?guide">Abrir la guía de inicio</a></span></div>`;
@@ -20,13 +26,11 @@ function blockedNotice(blocked) {
   return '';
 }
 
-export function posEntry({ requestsUrl = '#/app/requests', networkNotice = 'Stellar Testnet', blocked = '', inactive = false, amount = '', unitLabel = 'XLM', assetKey = 'XLM:', assetOptions = [], currency = '', pricingDown = false, pricingMessage = '', equivalent = '', canGenerate = false, busy = false }) {
+export function posEntry({ quickUrl = '#/app/charge', requestsUrl = '#/app/requests', networkNotice = 'Stellar Testnet', blocked = '', inactive = false, amount = '', unitLabel = 'XLM', assetKey = 'XLM:', assetOptions = [], currency = '', pricingDown = false, pricingMessage = '', equivalent = '', canGenerate = false, busy = false }) {
   const fiat = [['USD', 'USD'], ['BOB', 'BOB']];
   return `<section class="pos" aria-labelledby="pos-title">
-    <div class="page-header">
-      <h1 id="pos-title">Cobrar</h1>
-      <a class="text-link charge-advanced" href="${e(requestsUrl)}">Cobrar con concepto ${icon('arrow',16)}</a>
-    </div>
+    <div class="page-header"><h1 id="pos-title">Cobrar</h1></div>
+    ${chargeModeNav({quickUrl,requestsUrl,active:'quick'})}
     ${blockedNotice(blocked)}
     ${!blocked && inactive ? `<div class="notice warning pos-notice">${icon('info')} <span>Tu cuenta todavía no está activa en Testnet, así que no podrá recibir pagos. <a class="text-link" href="#/app/overview?guide">Actívala desde la guía de inicio</a></span></div>` : ''}
     <div class="pos-panel">

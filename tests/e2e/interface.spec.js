@@ -109,16 +109,25 @@ test('desde la portada se accede al lector, a la conversión y al QR de recepci�
   await expect(page.locator('#qr-import-form')).toBeVisible();
 });
 
-test('el menú desplegable ofrece cobros, solicitudes y tarjeta en escritorio', async ({page}) => {
+test('el menú ofrece un solo acceso a Cobrar, con dos flujos conservados', async ({page}) => {
   await page.setViewportSize({width:1280,height:800});
   await page.goto('/');
   await page.locator('.cover-link').click();
   await expect(page.locator('#ayn-card-theme-trigger')).toBeVisible();
-  for (const route of ['charge','requests','card']) {
-    await page.locator('#menu-trigger').click();
-    await page.locator(`.drawer [data-page="${route}"]`).click();
-    await expect(page.locator('main')).toHaveAttribute('data-view',route);
-  }
+  await page.locator('#menu-trigger').click();
+  await expect(page.locator('.drawer [data-page="requests"]')).toHaveCount(0);
+  await page.locator('.drawer [data-page="charge"]').click();
+  await expect(page.locator('main')).toHaveAttribute('data-view','charge');
+  await expect(page.locator('.charge-mode-nav [data-charge-mode="quick"]')).toHaveAttribute('aria-current','page');
+  await page.locator('.charge-mode-nav [data-charge-mode="requests"]').click();
+  await expect(page.locator('main')).toHaveAttribute('data-view','requests');
+  await expect(page.locator('#create-form')).toBeVisible();
+  await expect(page.locator('#request-history')).toBeVisible();
+  await page.locator('.charge-mode-nav [data-charge-mode="quick"]').click();
+  await expect(page.locator('.pos-keypad')).toBeVisible();
+  await page.locator('#menu-trigger').click();
+  await page.locator('.drawer [data-page="card"]').click();
+  await expect(page.locator('main')).toHaveAttribute('data-view','card');
 });
 
 test('si falla la librería QR permite copiar el enlace sin ofrecer una descarga vacía', async ({page}) => {

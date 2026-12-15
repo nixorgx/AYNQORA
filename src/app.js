@@ -27,7 +27,7 @@ import { snapshotActiveInput, restoreActiveInput, createDraftStore } from './inp
 import { onboardingScope, loadOnboarding, saveOnboarding, deriveOnboarding, planOnboarding } from './onboarding.js';
 import { onboardingPanel, onboardingReopenButton } from './onboarding-view.js';
 import { applyKey, clampDecimals, keyFromEvent, normalizeAmount, posDecimals } from './pos.js';
-import { posEntry, posWaiting, posPaid } from './pos-view.js';
+import { posEntry, posWaiting, posPaid, chargeModeNav } from './pos-view.js';
 import {parseMerchantQr,normalizeBob,requestSmartQuote,sampleMerchantQr,QR_ERRORS,QUOTE_ERROR} from './smart-qr.js';
 import { walletPaymentUrl, parseWalletPaymentQr, receiveQrPayload, safeQrFilename } from './qr-flow.js';
 import {
@@ -62,7 +62,7 @@ const NAV = {
     ['send','Enviar','send'], ['transactions','Movimientos','activity']
   ],
   secondary: [
-    ['charge','Cobrar','keypad'], ['requests','Solicitudes','request'],
+    ['charge','Cobrar','keypad'],
     ['wallet','Billetera','wallet'], ['card','Tarjeta virtual','card']
   ],
   business: [
@@ -72,7 +72,7 @@ const NAV = {
   login: ['login','Iniciar sesión','wallet'],
   register: ['register','Crear cuenta','plus']
 };
-const inWorkspace=()=>canUseTools() && (['business','profile'].includes(state.route) ||
+const inWorkspace=()=>canUseTools() && (['business','profile','requests'].includes(state.route) ||
   [...NAV.primary,...NAV.secondary].some(([page])=>page===state.route));
 function freshPayState() {
   return {id:'',phase:'loading',request:null,detected:null,busy:false,error:'',watchError:false};
@@ -399,7 +399,7 @@ function header() {
   </header>`;
 }
 function navLinks(items){
-  return items.map(([page,label,symbol])=>`<a class="nav-link" data-page="${page}" href="${page==='overview'&&!state.user?'#/explore/overview':viewUrl(page)}" ${state.route===page?'aria-current="page"':''}>${icon(symbol,20)}<span>${label}</span></a>`).join('');
+  return items.map(([page,label,symbol])=>`<a class="nav-link" data-page="${page}" href="${page==='overview'&&!state.user?'#/explore/overview':viewUrl(page)}" ${state.route===page||(page==='charge'&&state.route==='requests')?'aria-current="page"':''}>${icon(symbol,20)}<span>${label}</span></a>`).join('');
 }
 function secondaryLinks(){
   const workspace=inWorkspace();
@@ -728,7 +728,8 @@ function assetOptions() {
 }
 function requests() {
   const list=state.requests.filter(r=>r.address===state.account);
-  return `${pageHeader('Cobros','Solicitudes de pago','Consulta el estado de tus cobros o crea una solicitud con importe y concepto.',list.length?'<button type="button" class="btn btn-outline btn-small" data-action="section-jump" aria-controls="request-history">Ver historial</button>':'')}
+  return `${pageHeader('Cobros','Cobrar','Consulta el estado de tus cobros o crea una solicitud con importe y concepto.')}
+  ${chargeModeNav({quickUrl:workspaceUrl('charge'),requestsUrl:workspaceUrl('requests'),active:'requests'})}
   ${paymentBanner()}
   <div class="dashboard-bottom request-workspace">
     <div class="card form-panel"><div class="card-head"><h3>Nueva solicitud</h3><span class="tag">SEP-7</span></div>
@@ -1424,7 +1425,7 @@ function chargePage() {
   const pos=state.pos;
   const choices=posAssetChoices();
   return posEntry({
-    requestsUrl:workspaceUrl('requests'),networkNotice:TESTNET_NOTICE,blocked:posBlocked(),inactive:Boolean(state.account)&&!state.snapshot&&!state.isLoading&&!state.dataLoading,
+    quickUrl:workspaceUrl('charge'),requestsUrl:workspaceUrl('requests'),networkNotice:TESTNET_NOTICE,blocked:posBlocked(),inactive:Boolean(state.account)&&!state.snapshot&&!state.isLoading&&!state.dataLoading,
     amount:pos.amount,unitLabel:posUnit(),assetKey:choices.some(c=>c.key===pos.assetKey)?pos.assetKey:'XLM:',assetOptions:choices,
     currency:pos.currency,pricingDown:pricingDown(),pricingMessage:tr(state.pricingMessage),equivalent:posEquivalentText(),
     canGenerate:posCanGenerate(),busy:pos.busy,

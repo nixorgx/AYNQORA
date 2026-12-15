@@ -570,7 +570,22 @@ html, body, #app { max-width:100%; }
 /* Terminal de cobro */
 .pos { max-width:780px; margin:clamp(14px,5vh,64px) auto; }
 .app-main .pos .page-header { display:flex; align-items:center; flex-direction:row; justify-content:space-between; gap:12px; margin-bottom:18px; }
-.charge-advanced { display:inline-flex; align-items:center; min-height:44px; gap:6px; font-size:.87rem; }
+.charge-mode-nav {
+  display:flex; align-items:stretch; gap:4px; width:fit-content; max-width:100%;
+  padding:4px; margin:0 0 18px; background:var(--canvas);
+  border:1px solid var(--line); border-radius:14px;
+}
+.charge-mode-nav .charge-mode {
+  display:flex; justify-content:center; align-items:center; min-height:44px;
+  padding:10px 16px; border:1px solid transparent; border-radius:10px;
+  font-size:.88rem; font-weight:600; line-height:1.3; text-align:center; color:var(--muted);
+}
+.charge-mode-nav .charge-mode:hover { color:var(--teal-deep); background:white; }
+.charge-mode-nav .charge-mode[aria-current="page"] {
+  color:var(--teal-deep); border-color:var(--teal); background:var(--foam);
+  box-shadow:inset 0 -2px var(--gold);
+}
+.charge-mode-nav .charge-mode:focus-visible { outline:3px solid var(--teal); outline-offset:1px; }
 .pos-notice { margin-bottom:16px; }
 .pos-panel {
   display:grid; grid-template-columns:minmax(0,1fr) minmax(0,.92fr);
@@ -613,7 +628,8 @@ html, body, #app { max-width:100%; }
 @media(max-width:700px) {
   .pos { max-width:410px; margin:0 auto; }
   .app-main .pos .page-header { margin-bottom:6px; }
-  .charge-advanced { font-size:.8rem; }
+  .charge-mode-nav { width:100%; gap:3px; padding:3px; margin-bottom:12px; }
+  .charge-mode-nav .charge-mode { flex:1; min-width:0; min-height:44px; padding:8px 5px; font-size:.8rem; }
   .pos-notice { margin-bottom:8px; padding:10px; font-size:.8rem; }
   .pos-panel {
     grid-template-columns:minmax(0,1fr); grid-template-rows:auto;

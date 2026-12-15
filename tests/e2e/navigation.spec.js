@@ -60,9 +60,11 @@ for(const width of [375,768,1024,1280,1440]){
     await expect(page.locator('footer a').last()).toHaveAttribute('href','#/terms');
     const urls=await links();
     expect(new Set(urls).size).toBe(urls.length);
-    for(const route of APP_PAGES.filter(r=>!['profile','business'].includes(r))){
+    for(const route of APP_PAGES.filter(r=>!['profile','business','requests'].includes(r))){
       expect(urls).toContain('#/explore/'+route);
     }
+    expect(urls).not.toContain('#/explore/requests');
+    expect(urls.filter(url=>url==='#/explore/charge')).toHaveLength(1);
     await page.keyboard.press('Escape');
     await expect(trigger).toBeFocused();
     await expect(page.locator('.drawer')).toHaveCount(0);
@@ -94,8 +96,12 @@ for(const width of [375,768,1024,1280,1440]){
     await page.locator('#workspace-select').selectOption('overview');
     await expect(page.locator('.request-preview')).toContainText('Gasto personal');
     for(const route of ['charge','requests','card','wallet','transactions','receive','scan','send','overview']){
-      if(!await nav.locator('[data-page="'+route+'"]').count())await trigger.click();
-      await page.locator(':is(.workspace-nav,.drawer) [data-page="'+route+'"]').click();
+      if(route==='requests'){
+        await page.locator('.charge-mode-nav [data-charge-mode="requests"]').click();
+      }else{
+        if(!await nav.locator('[data-page="'+route+'"]').count())await trigger.click();
+        await page.locator(':is(.workspace-nav,.drawer) [data-page="'+route+'"]').click();
+      }
       await expect(page.locator('main')).toHaveAttribute('data-view',route);
       await expect(page.locator('.drawer')).toHaveCount(0);
       await checkLayout(page);
@@ -107,6 +113,7 @@ for(const width of [375,768,1024,1280,1440]){
         await reachable(page.locator('.pos-generate'));
       }
       if(route==='requests'){
+        await expect(page.locator('.charge-mode-nav [data-charge-mode="requests"]')).toHaveAttribute('aria-current','page');
         await reachable(page.locator('#create-form button[type=submit]'));
         await page.locator('[aria-controls=request-history]').click();
         await expect(page.locator('#request-history')).toBeFocused();
