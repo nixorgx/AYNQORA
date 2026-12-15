@@ -728,7 +728,7 @@ function assetOptions() {
 }
 function requests() {
   const list=state.requests.filter(r=>r.address===state.account);
-  return `${pageHeader('Cobros','Cobrar','Consulta el estado de tus cobros o crea una solicitud con importe y concepto.')}
+  return `${pageHeader('Cobros','Cobrar','Consulta el estado de tus cobros o crea una solicitud con importe y concepto.',list.length?'<button type="button" class="btn btn-outline btn-small" data-action="section-jump" aria-controls="request-history">Ver historial</button>':'')}
   ${chargeModeNav({quickUrl:workspaceUrl('charge'),requestsUrl:workspaceUrl('requests'),active:'requests'})}
   ${paymentBanner()}
   <div class="dashboard-bottom request-workspace">
