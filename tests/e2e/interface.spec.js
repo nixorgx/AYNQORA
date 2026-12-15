@@ -180,3 +180,18 @@ test('el menu sale desde el borde izquierdo y ocupa toda la altura', async ({pag
     await expect(menu).toHaveCount(0);
   }
 });
+
+
+test('el boton de menu queda cerca del borde izquierdo en escritorio y telefono', async ({page}) => {
+  for (const width of [360,375,430,768,1024,1440]) {
+    await page.setViewportSize({width,height:800});
+    await page.goto('/#/explore/charge');
+    const menu=page.locator('#menu-trigger');
+    await expect(menu).toBeVisible();
+    const box=await menu.boundingBox();
+    const maxLeft=width<=389?7:width<=620?9:width<=959?11:13;
+    expect(box.x).toBeLessThanOrEqual(maxLeft);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
+  }
+});

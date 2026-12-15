@@ -265,7 +265,7 @@ body :focus-visible { outline:3px solid #117bbe!important; outline-offset:3px; }
 
 /* Cabecera y navegación. El mismo corte de 960 px rige el DOM en app.js. */
 .site-header { position:sticky; top:0; z-index:30; background:white; border-bottom:1px solid var(--line); }
-.header-inner { min-height:72px; display:flex; align-items:center; gap:18px; width:min(1220px,calc(100% - 64px)); margin:auto; }
+.header-inner { min-height:72px; display:flex; align-items:center; gap:18px; width:calc(100% - 24px); margin:auto; }
 .header-inner .logo-img { width:43px; height:36px; }
 .header-inner .logo-word { font-size:1.25rem; color:var(--teal-deep); }
 .header-actions { display:flex; gap:10px; align-items:center; }
@@ -334,7 +334,7 @@ body :focus-visible { outline:3px solid #117bbe!important; outline-offset:3px; }
 .footer-links a { color:var(--teal-deep); padding-block:6px; }
 .footer-links a:hover { text-decoration:underline; }
 @media(max-width:959px) {
-  .header-inner { width:calc(100% - 28px); gap:10px; min-height:62px; }
+  .header-inner { width:calc(100% - 20px); gap:10px; min-height:62px; }
   #menu-trigger { min-width:44px; padding:0; justify-content:center; }
   #menu-trigger span { display:none; }
   html:has(.workspace-nav) { scroll-padding:0; }
@@ -356,7 +356,7 @@ body :focus-visible { outline:3px solid #117bbe!important; outline-offset:3px; }
   body:has(.workspace-nav) .toast { bottom:calc(84px + env(safe-area-inset-bottom)); }
 }
 @media(max-width:620px) {
-  .header-inner { gap:6px; width:calc(100% - 22px); }
+  .header-inner { gap:6px; width:calc(100% - 16px); }
   .site-header .lang-control { position:relative; display:grid; place-items:center; min-width:42px; padding:0; }
   .site-header .lang-control .lang-icon { display:flex; }
   .site-header .lang-control select { position:absolute; inset:0; width:100%; max-width:100%; opacity:0; }
@@ -378,7 +378,7 @@ body :focus-visible { outline:3px solid #117bbe!important; outline-offset:3px; }
 
 @media(max-width:389px) {
   .header-inner:has(.space-switch) .logo-word { display:none; }
-  .header-inner { gap:4px; width:calc(100% - 16px); }
+  .header-inner { gap:4px; width:calc(100% - 12px); }
   .header-inner .logo-img { width:32px; height:30px; }
   .site-header .lang-control { min-width:38px; }
   .space-switch select { min-height:42px; font-size:.76rem; padding-inline:29px 23px; max-width:116px; }
