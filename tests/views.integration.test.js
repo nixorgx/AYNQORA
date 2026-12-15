@@ -312,7 +312,7 @@ test('private panel requires ownership verification in step 1 and namespaces the
   } finally {delete globalThis.fetch;}
 });
 
-test('the TESTNET badge is permanent in the header, for visitors and signed-in views alike',async()=>{
+test('the network warning is contextual and outside the header',async()=>{
   const {doc,app,listeners}=createDocument();
   globalThis.document=doc;
   globalThis.location={hash:'#/',origin:'http://127.0.0.1',pathname:'/'};
@@ -321,6 +321,7 @@ test('the TESTNET badge is permanent in the header, for visitors and signed-in v
   await import(`../src/app.js?badge=${Date.now()}`);
   for(const hash of ['#/','#/login','#/explore/overview','#/explore/charge']) {
     globalThis.location.hash=hash;listeners.hashchange();
-    assert.match(app.innerHTML,/class="site-header"[\s\S]*class="testnet-badge"[\s\S]*TESTNET[\s\S]*Estás en Stellar Testnet: los activos no tienen valor monetario\./,hash);
+    assert.doesNotMatch(app.innerHTML,/testnet-badge/);
+    assert.match(app.innerHTML,/Estás en Stellar Testnet: los activos no tienen valor monetario\./,hash);
   }
 });

@@ -57,7 +57,7 @@ test('changing the language translates every public and guest route and the card
       assert.ok(nodes.includes(i18n(phrase,lang)),route+' '+lang+' '+phrase);
       assert.equal(globalThis.document.documentElement.lang,lang);
       const label=app.elements.find(el=>el.attrs['aria-label']===i18n('Abrir menú',lang));
-      if(['#/login','#/register','#/forgot','#/reset'].includes(route)){
+      if(['#/login','#/register','#/forgot','#/reset','#/explore/business'].includes(route)){
         assert.equal(label,undefined);
         assert.ok(nodes.includes(i18n('Términos y condiciones',lang)));
       }else assert.ok(label,route+' '+lang+' menu accessibility label');

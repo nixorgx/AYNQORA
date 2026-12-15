@@ -109,13 +109,14 @@ test('desde la portada se accede al lector, a la conversión y al QR de recepci�
   await expect(page.locator('#qr-import-form')).toBeVisible();
 });
 
-test('la navegación lateral ofrece cobros, solicitudes y tarjeta en escritorio', async ({page}) => {
+test('el menú desplegable ofrece cobros, solicitudes y tarjeta en escritorio', async ({page}) => {
   await page.setViewportSize({width:1280,height:800});
   await page.goto('/');
   await page.locator('.cover-link').click();
   await expect(page.locator('#ayn-card-theme-trigger')).toBeVisible();
   for (const route of ['charge','requests','card']) {
-    await page.locator(`.workspace-nav [data-page="${route}"]`).click();
+    await page.locator('#menu-trigger').click();
+    await page.locator(`.drawer [data-page="${route}"]`).click();
     await expect(page.locator('main')).toHaveAttribute('data-view',route);
   }
 });

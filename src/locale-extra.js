@@ -1,4 +1,8 @@
 export const extraEntries = [
+  ["Privacidad","Privacy","Privacidade","Confidentialité"],
+  ["Menú","Menu","Menu","Menu"],
+  ["Recibir en","Receive in","Receber em","Recevoir en"],
+  ["Ingresar monto en","Enter amount in","Inserir valor em","Saisir le montant en"],
   ["Indica el importe y el concepto. Comparte el QR para que el pagador revise la solicitud.","Enter the amount and description. Share the QR so the payer can review the request.","Informe o valor e a descrição. Compartilhe o QR para o pagador conferir a solicitação.","Indiquez le montant et le motif. Partagez le QR pour que le payeur puisse vérifier la demande."],
   ["Espacio de trabajo","Workspace","Espaço de trabalho","Espace de travail"],
   ["Personal","Personal","Pessoal","Personnel"],

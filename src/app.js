@@ -69,7 +69,6 @@ const NAV = {
     ['identity','Mi comercio','store'], ['cashier','Cobrar','keypad'], ['history','Historial de cobros','activity']
   ],
   profile: ['profile','Mi perfil','user'],
-  terms: ['terms','Términos y condiciones','request'],
   login: ['login','Iniciar sesión','wallet'],
   register: ['register','Crear cuenta','plus']
 };
@@ -367,30 +366,33 @@ function route() {
 }
 function viewUrl(page) {return page === 'landing' ? '#/' : ['login','register','forgot','reset','terms'].includes(page) ? `#/${page}` : workspaceUrl(page);}
 const TESTNET_NOTICE='Estás en Stellar Testnet: los activos no tienen valor monetario.';
-function testnetBadge() {
-  return `<span class="testnet-badge"><span class="live-dot" aria-hidden="true"></span><span class="testnet-label" aria-hidden="true">TESTNET</span><span class="testnet-note" aria-hidden="true">Red de pruebas</span><span class="sr-only">${TESTNET_NOTICE}</span></span>`;
-}
 function avatarMarkup(){return state.avatarUrl?`<img class="avatar-photo" src="${e(state.avatarUrl)}" alt="Foto de perfil">`:e((state.user?.email||'U')[0].toUpperCase());}
 function avatarControls(){return state.user&&!state.demo?`<section class="profile-photo-panel"><div class="profile-avatar-large user-avatar">${avatarMarkup()}</div><div class="profile-photo-content"><strong>Foto de perfil</strong><p class="tiny">Añade una imagen. Al cambiarla, la anterior se reemplaza sin guardar versiones.</p><label class="btn btn-outline btn-small profile-upload ${state.avatarBusy?'disabled':''}">${state.avatarBusy?'Procesando...':state.avatarUrl?'Cambiar foto':'Añadir foto'}<input id="profile-photo-input" type="file" accept="image/jpeg,image/png,image/webp" ${state.avatarBusy?'disabled':''}></label>${state.avatarUrl?`<button type="button" class="btn btn-ghost btn-small" data-action="remove-avatar" ${state.avatarBusy?'disabled':''}>Eliminar foto</button>`:''}${state.avatarSharingLoaded?`<label class="avatar-visibility"><input id="avatar-sharing" type="checkbox" ${state.avatarSharing?'checked':''} ${state.avatarSharingBusy?'disabled':''}><span>Mostrar mi foto al recibir pagos</span></label><p class="tiny">Solo usuarios con sesión iniciada que encuentren tu AYNQORA ID podrán ver tu foto. Puedes desactivarlo cuando quieras.</p>`:'' }${state.avatarError?`<p class="tiny" role="alert">${e(state.avatarError)}</p>`:''}</div></section>`:'';}
 function workspaceSwitch(){
   const commercial=state.route==='business';
-  return `<nav class="space-switch" aria-label="Espacio de trabajo">
-    ${[['overview','Personal'],['business','Business']].map(([page,label])=>
-      (page==='business')===commercial ? `<span aria-current="true">${label}</span>` :
-        `<a href="${workspaceUrl(page)}">${label}</a>`).join('')}
-  </nav>`;
+  return `<label class="space-switch">
+    ${icon(commercial?'store':'user',18)}
+    <select id="workspace-select" aria-label="Espacio de trabajo">
+      <option value="overview" ${commercial?'':'selected'}>Personal</option>
+      <option value="business" ${commercial?'selected':''}>Business</option>
+    </select>
+    ${icon('chevron',16)}
+  </label>`;
 }
 const standaloneAuth=()=>!state.user && ['login','register','forgot','reset'].includes(state.route);
+const commerceReady=()=>state.businessLoaded&&isBusinessConfigured(state.business);
 function header() {
   const workspace=inWorkspace();
+  const showMenu=workspace
+    ? state.route!=='business'||(desktop?.matches&&commerceReady())||(state.user&&!state.demo)
+    : !desktop?.matches&&!standaloneAuth();
   return `<header class="site-header">
     <div class="header-inner">
-      ${desktop?.matches||standaloneAuth()?'':`<button type="button" class="icon-button" id="menu-trigger" data-action="toggle-menu" aria-label="Abrir menú" aria-expanded="${state.menu}" ${state.menu?'aria-controls="site-menu"':''}>${icon('menu',23)}</button>`}
+      ${showMenu?`<button type="button" class="icon-button" id="menu-trigger" data-action="toggle-menu" aria-label="Abrir menú" aria-haspopup="dialog" aria-expanded="${state.menu}" ${state.menu?'aria-controls="site-menu"':''}>${icon('menu',21)}<span>Menú</span></button>`:''}
       <a class="logo-link" href="#/" aria-label="AYNQORA, inicio">${logo()}</a>
-      ${workspace?workspaceSwitch():''}
       <div class="header-spacer"></div>
-      <label class="lang-control" aria-label="Idioma"><span class="lang-icon">${icon('globe',16)}</span><select id="language-select" name="language" aria-label="Idioma">${localeOptions(state.locale)}</select></label>
-      ${testnetBadge()}
+      <label class="lang-control" aria-label="Idioma"><span class="lang-icon">${icon('globe',18)}</span><select id="language-select" name="language" aria-label="Idioma">${localeOptions(state.locale)}</select></label>
+      ${workspace?workspaceSwitch():''}
       ${state.user&&!state.demo?`<a class="user-avatar" href="${viewUrl(NAV.profile[0])}" aria-label="${NAV.profile[1]}" ${state.route==='profile'?'aria-current="page"':''}>${avatarMarkup()}</a>`:''}
       ${!workspace&&!standaloneAuth()&&desktop?.matches?`<div class="header-actions">${secondaryLinks()}</div>`:''}
     </div>
@@ -405,7 +407,6 @@ function secondaryLinks(){
   const items=[];
   if(workspace){
     if(state.route!=='business')items.push(...NAV.secondary);
-    items.push(NAV.terms);
   }else if(signed){
     items.push(NAV.primary[0]);
   }else{
@@ -414,21 +415,30 @@ function secondaryLinks(){
   }
   return navLinks(items)+(signed?`<button type="button" class="nav-link" data-action="signout">${icon('back',20)} Cerrar sesión</button>`:'');
 }
+function primaryLinks(){
+  if(state.route!=='business')return navLinks(NAV.primary);
+  if(!commerceReady())return '';
+  return NAV.business.map(([section,label,symbol])=>
+    `<button class="nav-link" type="button" data-action="section-jump" aria-controls="merchant-${section}">${icon(symbol,20)}${label}</button>`).join('');
+}
 function workspaceNav() {
-  if (!inWorkspace()) return '';
-  const configured=state.businessLoaded&&isBusinessConfigured(state.business);
-  const primary=state.route==='business'
-    ? NAV.business.slice(0,configured?3:1).map(([section,label,symbol])=>
-      `<button type="button" data-action="section-jump" aria-controls="merchant-${section}">${icon(symbol,20)}${label}</button>`).join('')
-    : navLinks(NAV.primary);
-  return `<nav class="workspace-nav" aria-label="Acciones frecuentes">${primary}${desktop?.matches?secondaryLinks():''}</nav>`;
+  if (desktop?.matches||!inWorkspace()) return '';
+  const links=primaryLinks();
+  return links?`<nav class="workspace-nav" aria-label="Acciones frecuentes">${links}</nav>`:'';
 }
 function drawer() {
-  if (desktop?.matches||!state.menu) return '';
+  if (!state.menu) return '';
+  const primary=desktop?.matches&&inWorkspace()?primaryLinks():'';
   return `<div class="drawer-shade" data-action="close-menu"></div><aside id="site-menu" class="drawer" role="dialog" aria-modal="true" aria-label="Menú de navegación">
-    <div class="drawer-top"><strong>AYNQORA</strong><button class="icon-button" type="button" data-action="close-menu" aria-label="Cerrar menú">${icon('close')}</button></div>
-    <nav class="drawer-nav" aria-label="Menú de navegación">${secondaryLinks()}</nav>
+    <div class="drawer-top"><strong>Menú</strong><button class="icon-button" type="button" data-action="close-menu" aria-label="Cerrar menú">${icon('close')}</button></div>
+    <nav class="drawer-nav" aria-label="Menú de navegación">${primary}${secondaryLinks()}</nav>
   </aside>`;
+}
+function overviewActions(){
+  const operations=['scan','send','receive','charge'];
+  const pages=desktop?.matches?operations:['charge'];
+  const actions=pages.map(key=>[...NAV.primary,...NAV.secondary].find(([page])=>page===key));
+  return navLinks(actions);
 }
 // Never remount an active form, scanner or payment review when crossing a breakpoint.
 function refreshNavigation(open=false){
@@ -437,18 +447,30 @@ function refreshNavigation(open=false){
   app.querySelectorAll(chrome).forEach(node=>node.remove());
   app.insertAdjacentHTML('afterbegin',header()+drawer()+workspaceNav());
   app.querySelectorAll(chrome).forEach(node=>applyLanguage(node,state.locale));
+  const shortcuts=app.querySelector('.overview-actions');
+  if(shortcuts){
+    shortcuts.innerHTML=overviewActions();
+    applyLanguage(shortcuts,state.locale);
+  }
   syncOverlays();
   if(open)document.querySelector('.drawer .nav-link')?.focus();
 }
 function syncOverlays(){
   const locked=!!state.activeRequest || (state.route==='charge'&&posPhase()!=='entry');
   document.body.classList.toggle('no-scroll',state.menu||locked);
-  app.querySelectorAll?.(':scope > :is(header,main,.workspace-nav)').forEach(node=>{node.inert=state.menu||locked;});
+  app.querySelectorAll?.(':scope > :is(header,main,footer,.workspace-nav)').forEach(node=>{node.inert=state.menu||locked;});
 }
 desktop?.addEventListener('change',()=>refreshNavigation());
 
 function footer() {
-  return `<footer class="footer"><div class="container footer-inner"><a class="logo-link" href="#/">${logo()}</a><p>AYNQORA &middot; Pagos sobre Stellar</p><div class="footer-links"><a href="#/terms">Términos y condiciones</a><a href="https://developers.stellar.org/" target="_blank" rel="noopener noreferrer">Documentacion Stellar ${icon('external',14)}</a></div></div></footer>`;
+  return `<footer class="footer"><div class="container footer-inner">
+    ${state.route==='charge'?'':`<p class="network-note">${TESTNET_NOTICE}</p>`}
+    <div class="footer-links">
+      ${state.route==='landing'?`<a href="https://developers.stellar.org/" target="_blank" rel="noopener noreferrer">Documentacion Stellar ${icon('external',14)}</a>`:''}
+      <a href="#/terms?privacy">Privacidad</a>
+      <a href="#/terms">Términos y condiciones</a>
+    </div>
+  </div></footer>`;
 }
 const termsSections=[
   [
@@ -477,7 +499,7 @@ const termsSections=[
   ]
 ];
 function termsPage(){
-  return `${pageHeader('Información sobre el servicio','Términos y condiciones','Lee estas condiciones para conocer el alcance del servicio, sus funciones y el tratamiento de tus datos.')}<article class="card panel terms-document" aria-label="Términos y condiciones"><p class="terms-version">Versión de prueba · AYNQORA</p>${termsSections.map(([title,body])=>`<section><h2>${e(title)}</h2><p>${e(body)}</p></section>`).join('')}<div class="terms-actions"><a class="btn btn-outline btn-small" href="${state.user?'#/app/overview':'#/'}">${icon('back',16)} Volver a AYNQORA</a></div></article>`;
+  return `${pageHeader('Información sobre el servicio','Términos y condiciones','Lee estas condiciones para conocer el alcance del servicio, sus funciones y el tratamiento de tus datos.')}<article class="card panel terms-document" aria-label="Términos y condiciones"><p class="terms-version">Versión de prueba · AYNQORA</p>${termsSections.map(([title,body])=>`<section ${title==='Datos personales y privacidad'?'id="privacy" tabindex="-1"':''}><h2>${e(title)}</h2><p>${e(body)}</p></section>`).join('')}<div class="terms-actions"><a class="btn btn-outline btn-small" href="${state.user?'#/app/overview':'#/'}">${icon('back',16)} Volver a AYNQORA</a></div></article>`;
 }
 let galleryTheme='pearl';
 function galleryCards() {
@@ -527,7 +549,7 @@ function landing() {
       </div>
     </div></section>
 
-  </main>${footer()}`;
+  </main>`;
 }
 function authPage(kind='login') {
   const signin = kind === 'login';
@@ -553,14 +575,14 @@ function authPage(kind='login') {
       ${signin||register?`<div class="oauth-divider"><span>o continúa con</span></div><button type="button" class="btn btn-google full" data-action="google-login" ${disabled?'disabled':''}><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.82-.07-1.42-.23-2.05H12v3.9h6.07c-.12.97-.78 2.45-2.23 3.43v2.8h3.58c2.08-1.91 3.14-4.73 3.14-8.08z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.67l-3.58-2.8c-.98.66-2.23 1.06-3.7 1.06-2.86 0-5.29-1.93-6.16-4.53H2.16v2.84A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.84 14.06A6.6 6.6 0 0 1 5.5 12c0-.72.13-1.42.34-2.06V7.1H2.16A11 11 0 0 0 1 12c0 1.78.42 3.46 1.16 4.9z"/><path fill="#EA4335" d="M12 5.41c1.62 0 3.06.56 4.21 1.64l3.15-3.15A10.98 10.98 0 0 0 12 1a11 11 0 0 0-9.84 6.1l3.68 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg> Continuar con Google</button>`:''}
       <div class="auth-switch"><a class="btn btn-outline full" href="#/explore/overview">${icon('wallet',17)} Explorar sin iniciar sesión</a></div>
       <div class="auth-switch">${signin?`¿Todavía no tienes cuenta? <a href="#/register">Regístrate</a>`:register?`¿Ya tienes cuenta? <a href="#/login">Inicia sesión</a>`:`<a href="#/login">Volver a iniciar sesión</a>`}</div>
-      <p class="auth-note"><a class="text-link" href="#/terms">Términos y condiciones</a></p>
+
 
     </div>
   </div>`;
 }
 function authLoading() {return `<div class="auth-loading" role="status"><span class="loader"></span><h2>Comprobando tu sesión</h2><p>Validamos tu acceso antes de abrir las herramientas.</p></div>`;}
 function pageHeader(kicker,title,description,right='') {
-  return `<div class="page-header"><div><span class="eyebrow">${kicker}</span><h1>${title}</h1><p>${description}</p></div>${right}</div>`;
+  return `<div class="page-header"><div><span class="eyebrow">${kicker}</span><h1>${title}</h1>${description?`<p>${description}</p>`:''}</div>${right}</div>`;
 }
 function empty(message,title='Todavia no hay datos') {
   return `<div class="empty">${icon('wallet',27)}<strong>${title}</strong><p>${message}</p></div>`;
@@ -661,7 +683,7 @@ function overview() {
   ${state.error ? `<div class="notice error status-banner" role="alert">${icon('info')} ${e(state.error)}</div>`:''}
   <section class="account-hero">
     <div class="balance-hero" aria-live="polite">
-      <div class="balance-label"><p>${state.account?'Saldo de prueba · Testnet':'Billetera'}</p>
+      <div class="balance-label"><p>${state.account?'Saldo de prueba · Testnet':'Stellar Testnet'}</p>
         ${first&&state.account?`<button id="amount-visibility" type="button" data-action="toggle-amounts" aria-label="${amountsHidden?'Mostrar importes del resumen':'Ocultar importes del resumen'}" title="${amountsHidden?'Mostrar importes del resumen':'Ocultar importes del resumen'}">${icon(amountsHidden?'eyeOff':'eye',19)}</button>`:''}
       </div>
       <h2>${state.isLoading?'<span class="loader"></span> Consultando...':state.account?shown:'Conecta tu billetera'}</h2>
@@ -669,8 +691,8 @@ function overview() {
         <span translate="no">${e(shorten(state.account,9,7))}</span>${icon('copy',16)}
       </button>`:'<p>Vincula una dirección pública para ver tus datos.</p>'}
       <div class="hero-bottom">
-        <a href="#/app/wallet" class="btn btn-primary btn-small">${icon('wallet',17)} ${state.account?'Administrar billetera':'Vincular billetera'}</a>
-        <a class="btn btn-outline btn-small" href="${workspaceUrl('charge')}">${icon('keypad',17)} Cobrar</a>
+        <a href="#/app/wallet" class="btn btn-outline btn-small">${icon('wallet',17)} ${state.account?'Billetera':'Vincular billetera'}</a>
+        <div class="overview-actions">${overviewActions()}</div>
       </div>
     </div>
     <a class="overview-card" href="${workspaceUrl('card')}">
@@ -1144,7 +1166,7 @@ function businessProfileForm(setup){
 }
 function businessSetup(){
   return `${pageHeader('AYNQORA BUSINESS','Mi comercio','Un espacio independiente de tu cuenta personal.')} 
-  <section class="card business-onboarding" id="merchant-identity" tabindex="-1"><div class="business-mark">${icon('store',32)}</div><h2>Bienvenido a AYNQORA Business</h2><p>Organiza tus cobros, ventas y comprobantes en un perfil exclusivamente comercial.</p>
+  <section class="card business-onboarding" id="merchant-identity" tabindex="-1"><div class="business-mark">${icon('store',32)}</div><h2>AYNQORA Business</h2><p>Organiza tus cobros, ventas y comprobantes en un perfil exclusivamente comercial.</p>
   ${state.businessLoadError?`<div class="notice error" role="alert">${e(state.businessLoadError)}</div><button type="button" class="btn btn-outline" data-action="business-refresh" ${state.businessRefreshBusy?'disabled':''}>Actualizar datos</button>`:!state.businessLoaded||state.dataLoading?`<p class="tiny"><span class="loader"></span> Consultando...</p>`:state.businessProfileOpen?businessProfileForm(true):`<button type="button" class="btn btn-primary" data-action="business-profile">${icon('store',18)} CONFIGURA TU NEGOCIO</button>`}
   </section>`;
 }
@@ -1160,25 +1182,28 @@ function businessPage(){
   const address=state.business.wallet_address,ready=isPublicKey(address)&&!state.dataLoading;
   const money=value=>formatUnits(value,locale);
   const number=value=>new Intl.NumberFormat(locale).format(value);
-  const metric=(label,value,detail,extra='')=>'<article class="card business-metric '+extra+'"><span>'+label+'</span><strong>'+value+'</strong><small>'+detail+'</small></article>';
-  return `${pageHeader('AYNQORA BUSINESS','Mi comercio','Cobra, verifica tus ventas y consulta tus resultados desde un solo lugar.',`<button type="button" class="btn btn-outline btn-small" data-action="business-refresh" ${state.businessRefreshBusy||state.isVerifying||state.requestBusy||state.dataLoading||state.businessBusy?'disabled':''}>${icon('refresh',16)} Actualizar datos</button>`)}
+  const metric=(label,value,extra='')=>`<div class="business-metric ${extra}"><span>${label}</span><strong>${value}</strong></div>`;
+  return `${pageHeader('AYNQORA BUSINESS','Mi comercio','',`<button type="button" class="btn btn-outline btn-small" data-action="business-refresh" ${state.businessRefreshBusy||state.isVerifying||state.requestBusy||state.dataLoading||state.businessBusy?'disabled':''}>${icon('refresh',16)} Actualizar datos</button>`)}
     
     ${state.error?`<div class="notice error" role="alert">${e(state.error)}</div>`:''}
-    <section class="card business-hero" id="merchant-identity" tabindex="-1">
-      <div class="business-identity"><div class="business-mark">${icon('store',25)}</div><div><h2 translate="no">${e(name||'AYNQORA Business')}</h2><p class="tiny" ${state.business?.description?'translate="no"':''}>${state.business?.description?e(state.business.description):name?'Perfil comercial guardado':'Personaliza tu comercio para empezar.'}</p></div></div>
+    <section class="business-hero" id="merchant-identity" tabindex="-1">
+      <div class="business-identity">
+        <h2 translate="no">${e(name)}</h2>
+        ${state.business.description?`<p class="tiny" translate="no">${e(state.business.description)}</p>`:''}
+      </div>
       <button type="button" class="btn btn-outline btn-small" data-action="business-profile" aria-expanded="${state.businessProfileOpen}" aria-controls="business-profile-editor" ${state.dataLoading||state.businessBusy?'disabled':''}>${state.businessProfileOpen?'Cerrar perfil':'Editar perfil'}</button>
       ${state.businessProfileOpen?businessProfileForm(false):''}
     </section>
     <div class="business-toolbar"><div><h3>Resumen de ventas</h3><p class="tiny">Solo solicitudes conciliadas. Los filtros de búsqueda y estado se aplican al historial.</p></div><div class="field business-period"><label for="business-period">Período</label><select id="business-period">${BUSINESS_PERIODS.map(key=>`<option value="${key}" ${state.businessPeriod===key?'selected':''}>${periodLabels[key]}</option>`).join('')}</select></div></div>
     <div class="business-metrics">
-      ${metric('Ingresos confirmados',state.dataLoading?'—':money(metrics.total)+' XLM','Cobros de prueba en Stellar','business-metric-primary')}
-      ${metric('Ventas confirmadas',state.dataLoading?'—':number(metrics.paid),'Solicitudes con comprobante')}
-      ${metric('Cobros pendientes',state.dataLoading?'—':number(metrics.pending),'Por verificar')}
-      ${metric('Ticket promedio',state.dataLoading?'—':money(metrics.average)+' XLM','Promedio de cobros XLM')}
+      ${metric('Ingresos confirmados',state.dataLoading?'—':money(metrics.total)+' XLM','business-metric-primary')}
+      ${metric('Ventas confirmadas',state.dataLoading?'—':number(metrics.paid))}
+      ${metric('Cobros pendientes',state.dataLoading?'—':number(metrics.pending))}
+      ${metric('Ticket promedio',state.dataLoading?'—':money(metrics.average)+' XLM')}
     </div>
     <div class="business-workspace">
       <section class="card panel business-cashier" id="merchant-cashier" tabindex="-1">
-        <span class="kicker">Terminal de cobro</span><h2>Nuevo cobro</h2><p class="tiny">Introduce el importe y muestra el QR a tu cliente.</p>
+        <h2>Nuevo cobro</h2>
         ${ready?`<div class="business-wallet"><span class="tag confirmed">Stellar Testnet</span><code>${e(shorten(address,9,8))}</code><button type="button" class="btn btn-soft btn-small" data-action="copy" data-copy="${e(address)}">Copiar dirección</button></div>`:`<div class="notice">${state.dataLoading?'Consultando...':'Vincula una cuenta Stellar antes de generar un cobro.'} </div>`}
         <form id="business-charge-form">
           <div class="field"><label for="business-amount">Monto en XLM de Testnet</label><div class="business-amount"><input id="business-amount" name="amount" value="${e(state.businessDraft.amount)}" inputmode="decimal" placeholder="0.00" maxlength="20" required autocomplete="off" ${!ready||state.requestBusy?'disabled':''}/><span>XLM</span></div></div>
@@ -1398,13 +1423,12 @@ function posOriginText() {
 function chargePage() {
   const pos=state.pos;
   const choices=posAssetChoices();
-  const terminal=posEntry({
-    blocked:posBlocked(),inactive:Boolean(state.account)&&!state.snapshot&&!state.isLoading&&!state.dataLoading,
+  return posEntry({
+    requestsUrl:workspaceUrl('requests'),networkNotice:TESTNET_NOTICE,blocked:posBlocked(),inactive:Boolean(state.account)&&!state.snapshot&&!state.isLoading&&!state.dataLoading,
     amount:pos.amount,unitLabel:posUnit(),assetKey:choices.some(c=>c.key===pos.assetKey)?pos.assetKey:'XLM:',assetOptions:choices,
     currency:pos.currency,pricingDown:pricingDown(),pricingMessage:tr(state.pricingMessage),equivalent:posEquivalentText(),
     canGenerate:posCanGenerate(),busy:pos.busy,
   });
-  return terminal+`<a class="text-link charge-advanced" href="${workspaceUrl('requests')}">Cobrar con concepto ${icon('arrow',16)}</a>`;
 }
 function posOverlay() {
   const request=state.route==='charge'?posRequest():null;
@@ -1577,11 +1601,15 @@ function render({discardInput=false}={}) {
 
   const page=state.demo?currentPage.replaceAll('#/app/','#/explore/'):currentPage;
   const isPublic=state.route==='landing';
+  const workspace=inWorkspace();
   const isAuth=['login','register','forgot','reset','auth-loading'].includes(state.route);
   const isPay=state.route==='pay'||state.route==='escrow';
   const previousMain=document.querySelector('.app-main');
   const scroll=previousMain?.dataset?.view===state.route?previousMain.scrollTop:0;
-  app.innerHTML=header()+drawer()+workspaceNav()+(isPublic?page:isAuth?`<main class="main auth-main"><div class="container">${page}</div></main>`:isPay?`<main class="main pay-main"><div class="container">${page}</div></main>`:`<main class="main app-main" data-view="${state.route}"><div class="container">${page}</div></main>`)+(isPublic||isAuth||isPay?'':modal()+posOverlay());
+  const mainClass=isAuth?'auth-main':isPay?'pay-main':'app-main';
+  const content=isPublic?page:`<main class="main ${mainClass}" data-view="${state.route}"><div class="container">${page}</div>${workspace?footer():''}</main>`;
+  const overlay=isPublic||isAuth||isPay?'':modal()+posOverlay();
+  app.innerHTML=header()+drawer()+workspaceNav()+content+(workspace?'':footer())+overlay;
   if(scroll)document.querySelector('.app-main').scrollTop=scroll;
   if(!discardInput){drafts.apply(document,app);restoreActiveInput(document,app,typing);syncAmountLabel();}
   syncOverlays();
@@ -1969,6 +1997,10 @@ document.addEventListener('input',event=>{
   if(target?.id==='request-amount'&&document.querySelector('#request-currency')?.value){clearTimeout(priceTimer);priceTimer=setTimeout(refreshPricePreview,300);}
 });
 document.addEventListener('change',event=>{
+  if(event.target?.id==='workspace-select'){
+    location.hash=workspaceUrl(event.target.value);
+    return;
+  }
   if(event.target?.id==='smart-mode'&&['sandbox','reference'].includes(event.target.value)){smartInvalidate();state.smart.mode=event.target.value;if(normalizeBob(state.smart.amount))void loadSmartQuote();else render();return;}
   if(event.target?.id==='avatar-sharing'){void changeAvatarSharing(event.target.checked);return;}
   if(event.target?.id==='business-category'){state.businessProfileDraft??=businessProfileDefaults();state.businessProfileDraft.category=event.target.value;return;}
@@ -2081,6 +2113,7 @@ document.addEventListener('click',async event => {
   if (action==='scroll-how') { document.querySelector('#como-funciona')?.scrollIntoView({behavior:globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});return; }
   if (action==='close-modal' && event.target!==button && !event.target.closest('button')) return;
   if(action==='section-jump'){
+    if(state.menu)refreshNavigation();
     const section=document.getElementById(button.getAttribute('aria-controls'));
     section?.focus({preventScroll:true});
     section?.scrollIntoView({block:'start'});
@@ -2397,6 +2430,11 @@ document.addEventListener('submit',async event => {
   }
 });
 window.addEventListener('pagehide',()=>paymentWatcher.stop());
+function focusPrivacy(){
+  const section=document.querySelector('#privacy');
+  section?.focus({preventScroll:true});
+  section?.scrollIntoView({block:'start'});
+}
 window.addEventListener('hashchange',()=>{
   void stopCamera();
   const wasExplorar=state.demo;
@@ -2414,6 +2452,7 @@ window.addEventListener('hashchange',()=>{
   if(!state.demo&&wasExplorar&&state.user){void loadUserData();void loadAvatar(state.user);}
   if(location.hash.startsWith('#/pay/'))void loadPublicCardLink();
   window.scrollTo(0,0);
+  if(location.hash==='#/terms?privacy')focusPrivacy();
   if(state.route==='send' && state.sendUri)showReview();
   if(state.route==='overview' && location.hash.endsWith('?guide'))showGuide();
 });
@@ -2428,6 +2467,7 @@ if (auth.available) {
   });
 }
 render();
+if(location.hash==='#/terms?privacy')focusPrivacy();
 if(state.demo)void loadGuestData();
 if(location.hash.startsWith('#/pay/'))void loadPublicCardLink();
 if (auth.available) void synchronizeIdentity();
