@@ -448,7 +448,6 @@ function alignDrawerToMenu(){
   const top=Math.max(edge,headerBounds.bottom+8);
   menu.style.setProperty('--drawer-left',Math.round(left)+'px');
   menu.style.setProperty('--drawer-top',Math.round(top)+'px');
-  document.querySelector?.('.drawer-shade')?.style.setProperty('--drawer-shade-top',Math.max(0,Math.round(headerBounds.bottom))+'px');
 }
 
 function overviewActions(){
