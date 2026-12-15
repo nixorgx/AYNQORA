@@ -129,3 +129,28 @@ test('si falla la librería QR permite copiar el enlace sin ofrecer una descarga
   await expect(page.locator('[data-qr-target="receive-qr"]')).toBeDisabled();
   await expect(page.getByRole('button',{name:'Copiar enlace'})).toBeEnabled();
 });
+
+test('la galería de portada cambia los seis acabados sin alterar la tarjeta de la cuenta', async ({page}) => {
+  await page.goto('/');
+  const options=page.locator('.collection-options button');
+  await expect(options).toHaveCount(6);
+  for(const option of await options.all()){
+    await option.click();
+    const theme=await option.getAttribute('data-design');
+    await expect(page.locator('.cover-link .identity-art:last-child')).toHaveClass(new RegExp('theme-'+theme));
+    await expect(page.locator('#gallery-name')).toHaveText(await option.getAttribute('aria-label'));
+    await expect(option).toBeFocused();
+  }
+  await page.locator('.cover-link').click();
+  await expect(page.locator('.ayn-card-display > .ayn-card-visual')).toHaveClass(/theme-original not-issued/);
+});
+
+test('el resumen permite abrir las cuatro operaciones y la tarjeta en móvil', async ({page}) => {
+  for(const route of ['scan','send','receive','charge','card']){
+    await page.goto('/#/explore/overview');
+    const link=page.locator('.account-hero a[href="#/explore/'+route+'"]');
+    await expect(link).toBeInViewport();
+    await link.click();
+    await expect(page.locator('main')).toHaveAttribute('data-view',route);
+  }
+});

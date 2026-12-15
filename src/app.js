@@ -1,4 +1,4 @@
-import { cover, weave } from './brand-art.js';
+import { cardArtwork, weave } from './brand-art.js';
 import { icon } from './icons.js';
 import { BUSINESS_PERIODS, BUSINESS_STATUSES, businessRows, businessStatus, businessMetrics, businessWeek, formatUnits, businessCsv, BUSINESS_CATEGORIES, isBusinessConfigured, validateBusinessProfile } from './business.js';
 import { createAvatarService, prepareAvatar } from './avatar.js';
@@ -439,9 +439,14 @@ const termsSections=[
 function termsPage(){
   return `${pageHeader('Información sobre el servicio','Términos y condiciones','Lee estas condiciones para conocer el alcance del servicio, sus funciones y el tratamiento de tus datos.')}<article class="card panel terms-document" aria-label="Términos y condiciones"><p class="terms-version">Versión de prueba · AYNQORA</p>${termsSections.map(([title,body])=>`<section><h2>${e(title)}</h2><p>${e(body)}</p></section>`).join('')}<div class="terms-actions"><a class="btn btn-outline btn-small" href="${state.user?'#/app/overview':'#/'}">${icon('back',16)} Volver a AYNQORA</a></div></article>`;
 }
+let galleryTheme='pearl';
+function galleryCards() {
+  const index=CARD_THEMES.findIndex(theme=>theme.id===galleryTheme);
+  return [2,1,0].map(offset=>cardArtwork(CARD_THEMES[(index+offset)%CARD_THEMES.length].id)).join('');
+}
 function landing() {
   return `<main class="main public-main">
-    <section class="hero"><div class="container hero-grid">
+    <section class="hero"><div class="hero-contours" aria-hidden="true">${weave}</div><div class="container hero-grid">
       <div class="hero-copy">
         <h1>Tus pagos,<span>sin fronteras.</span></h1>
         <p class="hero-description">Envía y recibe pagos con QR en Stellar Testnet. Prueba el recorrido completo con fondos sin valor monetario.</p>
@@ -451,15 +456,21 @@ function landing() {
         </div>
         <button class="text-link how-link" type="button" data-action="scroll-how">Descubre cómo funciona ${icon('chevron',16)}</button>
       </div>
-      <a class="cover-link" aria-label="Tarjeta virtual" href="${state.user?'#/app/card':'#/explore/card'}">${cover}</a>
+      <div class="collection">
+        <a class="cover-link" aria-label="Tarjeta virtual" href="${state.user?'#/app/card':'#/explore/card'}">${galleryCards()}</a>
+        <div class="collection-tools">
+          <div class="collection-title"><span>Tarjeta virtual</span><strong id="gallery-name" aria-live="polite">${e(cardThemeInfo(galleryTheme).name)}</strong></div>
+          <div class="collection-options" role="group" aria-label="Diseños disponibles">
+            ${CARD_THEMES.map(theme=>`<button type="button" data-action="preview-design" data-design="${theme.id}" aria-pressed="${galleryTheme===theme.id}" aria-label="${e(theme.name)}" title="${e(theme.name)}"><span class="swatch-${theme.id}"></span></button>`).join('')}
+          </div>
+        </div>
+      </div>
     </div></section>
     <section class="section" id="funciones"><div class="container">
-      <div class="section-heading"><h2>Qué puedes hacer</h2></div>
-      <div class="feature-grid">
-        <article class="card feature"><div class="feature-icon">${icon('request',26)}</div><h3>Solicita pagos</h3><p>Crea solicitudes de cobro con un importe, un concepto y un enlace o código QR compatible con Stellar.</p><a class="text-link" href="${state.user?'#/app/receive':'#/explore/receive'}">${state.user?'Ir a cobros':'Solicitar un pago'} ${icon('arrow',16)}</a></article>
-        <article class="card feature"><div class="feature-icon">${icon('send',26)}</div><h3>Envía con control</h3><p>Prepara una transferencia y revisa sus detalles en una billetera compatible antes de autorizarla.</p><a class="text-link" href="${state.user?'#/app/send':'#/explore/send'}">Ir a envíos ${icon('arrow',16)}</a></article>
-        <article class="card feature"><div class="feature-icon">${icon('activity',26)}</div><h3>Verifica transacciones</h3><p>Consulta actividad y saldos publicados en Stellar Testnet; revisa operaciones confirmadas mediante su identificador.</p><a class="text-link" href="${state.user?'#/app/transactions':'#/explore/transactions'}">Ver movimientos ${icon('arrow',16)}</a></article>
-      </div>
+      <nav class="public-tools" aria-label="Qué puedes hacer">
+        ${[['send','Enviar un pago','send'],['receive','Recibir con QR','request'],['transactions','Movimientos','activity'],['wallet','Billetera','wallet']].map(([page,label,symbol])=>
+          `<a href="#/${state.user?'app':'explore'}/${page}">${icon(symbol,23)}<span>${label}</span>${icon('arrow',18)}</a>`).join('')}
+      </nav>
     </div></section>
     <section class="section how-section" id="como-funciona"><div class="container">
       <div class="section-heading"><span class="kicker">Cómo funciona</span><h2>De la solicitud al comprobante.</h2></div>
@@ -603,7 +614,6 @@ function overview() {
   ${state.error ? `<div class="notice error status-banner" role="alert">${icon('info')} ${e(state.error)}</div>`:''}
   <section class="account-hero">
     <div class="balance-hero" aria-live="polite">
-      ${weave}
       <div class="balance-label"><p>${state.account?'Saldo de prueba · Testnet':'Sin billetera vinculada'}</p>
         ${first&&state.account?`<button id="amount-visibility" type="button" data-action="toggle-amounts" aria-label="${amountsHidden?'Mostrar importes del resumen':'Ocultar importes del resumen'}" title="${amountsHidden?'Mostrar importes del resumen':'Ocultar importes del resumen'}">${icon(amountsHidden?'eyeOff':'eye',19)}</button>`:''}
       </div>
@@ -616,10 +626,14 @@ function overview() {
         ${state.snapshot?`<a class="asset-count" href="#/app/wallet">Activos en cuenta <strong>${balances.length}</strong></a>`:''}
       </div>
     </div>
+    <a class="overview-card" href="${workspaceUrl('card')}">
+      ${cardArtwork(normalizeCardTheme(state.cardTheme))}
+      <span class="overview-card-label">Tarjeta virtual ${icon('arrow',17)}</span>
+    </a>
     <div class="quick-actions">
-      <a class="pay-shortcut" href="${workspaceUrl('scan')}">${icon('scan',25)} Pagar con QR ${icon('arrow',19)}</a>
-      ${[['receive','Recibir','request'],['send','Enviar','send'],['charge','Cobrar','keypad'],['card','Tarjeta virtual','card']].map(([page,label,ico])=>
-        `<a href="${workspaceUrl(page)}"><span>${icon(ico,21)}</span>${label}</a>`).join('')}
+      <a class="pay-shortcut" href="${workspaceUrl('scan')}">${icon('scan',23)} Pagar con QR</a>
+      ${[['send','Enviar','send'],['receive','Recibir','request'],['charge','Cobrar','keypad']].map(([page,label,ico])=>
+        `<a href="${workspaceUrl(page)}">${icon(ico,21)}${label}</a>`).join('')}
     </div>
   </section>
   <div class="dashboard-bottom">
@@ -686,9 +700,11 @@ function showReview() {
 function sendPage() {
   const pending=getPendingTransfer();
   return `${pageHeader('Transferencias','Enviar un pago','Elige el destinatario, revisa la operación y autorízala en tu billetera conectada.')}
-  <div class="card form-panel narrow"><div class="card-head"><h3>Datos de la transferencia</h3><span class="tag gold">Stellar Testnet</span></div>
+  <div class="card form-panel narrow">
+    <div class="source-line"><div class="card-head"><h3>Datos de la transferencia</h3><span class="tag gold">Stellar Testnet</span></div>
     <p class="tiny" style="margin-bottom:18px">Billetera remitente: ${state.account?e(shorten(state.account,14,12)):'no vinculada'}. Solo se permiten cuentas de destino activas en Testnet.</p>
     ${!state.account?`<a class="text-link link-source" href="${workspaceUrl('wallet')}">${icon('wallet',17)} Vincular billetera</a>`:''}
+    </div>
     <div class="field ayn-card-lookup"><label for="send-card-id">Número de tarjeta AYNQORA (opcional)</label><div class="ayn-card-lookup-row"><input id="send-card-id" value="${e(state.sendCardId)}" placeholder="AYN-..." maxlength="24" autocomplete="off" spellcheck="false" /><button type="button" class="btn btn-outline" data-action="resolve-send-card" ${state.recipientLookupBusy||state.sending?'disabled':''}>${state.recipientLookupBusy?'Consultando...':'Buscar destinatario'}</button></div></div>
     ${recipientMarkup(state.recipientCard,state.sendDestination.trim().toUpperCase())}
     <form id="send-form">
@@ -782,14 +798,17 @@ function scanPage() {
   <div class="qr-pay-layout">
     <div class="qr-methods">
     <section class="qr-scan-panel">
-      <div class="qr-scan-icon">${icon('scan',31)}</div>
+      <div class="scanner-window">
+        <div class="qr-scan-icon">${icon('scan',31)}</div>
+        <video id="qr-video" autoplay muted playsinline style="display:${state.scanning?'block':'none'}"></video>
+      </div>
       <h2>Apunta la cámara al código</h2>
       
       <div class="qr-scan-controls">
         <button type="button" class="btn btn-primary" data-action="start-camera" ${state.scanning||state.smart.busy?'disabled':''}>${icon('scan',18)} ${state.scanning?'Escaneando...':'Activar cámara'}</button>
         <button type="button" class="btn btn-outline" data-action="stop-camera" ${!state.scanning?'disabled':''}>Detener</button>
       </div>
-      <video id="qr-video" autoplay muted playsinline style="display:${state.scanning?'block':'none'};width:100%;max-width:470px;border-radius:16px;margin-top:15px"></video>
+
       <p class="tiny">Compatible con tarjetas AYNQORA, Stellar SEP-7 y QR de comercio EMV con moneda identificable.</p>
     </section>
     <section class="qr-input-panel" aria-label="Importar o pegar">
@@ -1050,7 +1069,7 @@ function walletPage() {
         ${state.account?`<div style="margin-top:22px;display:grid;gap:11px"><div class="address-box">${e(state.account)}</div><div class="form-buttons" style="margin-top:0"><button class="btn btn-soft btn-small" data-action="copy" data-copy="${e(state.account)}">${icon('copy',15)} Copiar direcci&oacute;n</button><a class="btn btn-outline btn-small" href="${explorerAccount(state.account)}" target="_blank" rel="noopener noreferrer">${icon('external',15)} Ver en Explorer</a><button class="btn btn-ghost btn-small" data-action="forget">Desvincular</button></div></div>`:''}
         ${state.error?`<div class="notice error" role="alert" style="margin-top:20px">${icon('info',17)} ${e(state.error)}</div>`:''}
       </div>
-      <div class="card panel"><div class="card-head"><h3>Activos disponibles</h3><span class="tag">Testnet</span></div>
+      <div class="card panel wallet-assets"><div class="card-head"><h3>Activos disponibles</h3><span class="tag">Testnet</span></div>
         ${balances.length?`<div class="asset-grid">${balances.map(b=>`<div class="asset"><span>${e(b.code)}${b.issuer?` &middot; <span>${i18n('activo emitido',state.locale)}</span>`:''}</span><strong>${e(formatAmount(b.amount,2,7,state.locale))}</strong>${b.issuer?`<span title="${e(b.issuer)}">Emisor: ${e(shorten(b.issuer,5,5))}</span>`:'<span>Activo nativo de Stellar</span>'}</div>`).join('')}</div>`:empty('Vincula una cuenta activa para mostrar saldos consultados en vivo.','Sin balances consultados')}
         <div class="notice" style="margin-top:15px">${icon('shield',20)} La clave p&uacute;blica permite ver informaci&oacute;n de la cuenta, pero nunca autoriza por s&iacute; sola a mover sus fondos.</div>
       </div>
@@ -1937,6 +1956,17 @@ document.addEventListener('click',async event => {
   const button=event.target.closest('[data-action]');
   if (!button) return;
   const action=button.dataset.action;
+  if (action==='preview-design' && state.route==='landing') {
+    const theme=CARD_THEMES.find(item=>item.id===button.dataset.design);
+    if(!theme||theme.id===galleryTheme)return;
+    galleryTheme=theme.id;
+    document.querySelector('.cover-link').innerHTML=galleryCards();
+    document.querySelector('#gallery-name').textContent=i18n(theme.name,state.locale);
+    for(const option of document.querySelectorAll('[data-design]')){
+      option.setAttribute('aria-pressed',String(option===button));
+    }
+    return;
+  }
   if (action==='toggle-amounts' && state.route==='overview') {
     amountsHidden=!amountsHidden;
     render();

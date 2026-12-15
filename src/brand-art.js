@@ -10,20 +10,13 @@ export const weave = `<svg class="weave" viewBox="0 0 540 300" preserveAspectRat
   </g>
 </svg>`;
 
-export const cover = `<div class="cover" aria-hidden="true">
-  <svg class="orbit" viewBox="0 0 600 480" fill="none">
-    <g transform="rotate(-22 300 240)" stroke="#a5ccc8">
-      ${repeat(7, i => `<ellipse cx="300" cy="240" rx="${30+i*31}" ry="216"/>`)}
-      ${repeat(5, i => `<ellipse cx="300" cy="240" rx="216" ry="${35+i*41}"/>`)}
-      <ellipse cx="300" cy="240" rx="305" ry="135" stroke="#087e76" stroke-width="1.6"/>
-      <circle cx="492" cy="135" r="8" fill="#028279" stroke="white" stroke-width="3"/>
-      <circle cx="95" cy="340" r="8" fill="#d6ad5e" stroke="white" stroke-width="3"/>
-    </g>
-  </svg>
-  <div class="identity-art">
+
+// The same illustration is used for the public gallery and the account shortcut.
+// It never renders account data or persists a card preference.
+export function cardArtwork(theme) {
+  return `<div class="ayn-card-visual identity-art theme-${theme}" aria-hidden="true">
+    <span class="art-mark"><img src="./assets/aynqora-original-mark.png" alt="" width="50" height="45">AYNQORA</span>
     ${weave}
-    <span><img src="./assets/aynqora-original-mark.png" alt="" width="50" height="45">AYNQORA</span>
-    <small>AYNQORA ID</small>
-    <b>Stellar Testnet</b>
-  </div>
-</div>`;
+    <span class="art-footer"><small>AYNQORA ID</small><b>Stellar Testnet</b></span>
+  </div>`;
+}
