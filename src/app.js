@@ -434,6 +434,23 @@ function drawer() {
     <nav class="drawer-nav" aria-label="Menú de navegación">${primary}${secondaryLinks()}</nav>
   </aside>`;
 }
+// Position the menu below its trigger instead of covering the header.
+function alignDrawerToMenu(){
+  const menu=app.querySelector('#site-menu');
+  const trigger=app.querySelector('#menu-trigger');
+  const header=app.querySelector('.site-header');
+  if(!menu||!trigger||!header)return;
+  const anchor=trigger.getBoundingClientRect();
+  const headerBounds=header.getBoundingClientRect();
+  const edge=12;
+  const width=Math.min(336,window.innerWidth-edge*2);
+  const left=Math.max(edge,Math.min(anchor.left,window.innerWidth-width-edge));
+  const top=Math.max(edge,headerBounds.bottom+8);
+  menu.style.setProperty('--drawer-left',Math.round(left)+'px');
+  menu.style.setProperty('--drawer-top',Math.round(top)+'px');
+  app.querySelector('.drawer-shade')?.style.setProperty('--drawer-shade-top',Math.max(0,Math.round(headerBounds.bottom))+'px');
+}
+
 function overviewActions(){
   const operations=['scan','send','receive','charge'];
   const pages=desktop?.matches?operations:['charge'];
@@ -446,6 +463,7 @@ function refreshNavigation(open=false){
   const chrome=':scope > :is(.site-header,.workspace-nav,.drawer,.drawer-shade)';
   app.querySelectorAll(chrome).forEach(node=>node.remove());
   app.insertAdjacentHTML('afterbegin',header()+drawer()+workspaceNav());
+  alignDrawerToMenu();
   app.querySelectorAll(chrome).forEach(node=>applyLanguage(node,state.locale));
   const shortcuts=app.querySelector('.overview-actions');
   if(shortcuts){
@@ -461,6 +479,7 @@ function syncOverlays(){
   app.querySelectorAll?.(':scope > :is(header,main,footer,.workspace-nav)').forEach(node=>{node.inert=state.menu||locked;});
 }
 desktop?.addEventListener('change',()=>refreshNavigation());
+window.addEventListener('resize',()=>{if(state.menu)alignDrawerToMenu();});
 
 function footer() {
   return `<footer class="footer"><div class="container footer-inner">
@@ -1610,6 +1629,7 @@ function render({discardInput=false}={}) {
   const content=isPublic?page:`<main class="main ${mainClass}" data-view="${state.route}"><div class="container">${page}</div>${workspace?footer():''}</main>`;
   const overlay=isPublic||isAuth||isPay?'':modal()+posOverlay();
   app.innerHTML=header()+drawer()+workspaceNav()+content+(workspace?'':footer())+overlay;
+  alignDrawerToMenu();
   if(scroll)document.querySelector('.app-main').scrollTop=scroll;
   if(!discardInput){drafts.apply(document,app);restoreActiveInput(document,app,typing);syncAmountLabel();}
   syncOverlays();
