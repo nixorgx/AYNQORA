@@ -158,7 +158,8 @@ test('el resumen permite abrir las cuatro operaciones y la tarjeta en móvil', a
 });
 
 
-test('el menu se abre bajo la cabecera y no desborda en movil y escritorio', async ({page}) => {
+test('el menu sale desde el borde izquierdo y ocupa toda la altura', async ({page}) => {
+  await page.emulateMedia({reducedMotion:'reduce'});
   for (const width of [360,375,430,768,960,1280]) {
     await page.setViewportSize({width,height:800});
     await page.goto('/#/explore/charge');
@@ -166,10 +167,11 @@ test('el menu se abre bajo la cabecera y no desborda en movil y escritorio', asy
     const menu=page.locator('#site-menu');
     await expect(menu).toBeVisible();
     const menuBox=await menu.boundingBox();
-    const headerBox=await page.locator('.site-header').boundingBox();
-    expect(menuBox.y).toBeGreaterThanOrEqual(headerBox.y+headerBox.height);
-    expect(menuBox.x).toBeGreaterThanOrEqual(0);
-    expect(menuBox.x+menuBox.width).toBeLessThanOrEqual(width+1);
+    expect(menuBox.x).toBe(0);
+    expect(menuBox.y).toBe(0);
+    expect(menuBox.height).toBeGreaterThanOrEqual(799);
+    expect(menuBox.width).toBeLessThanOrEqual(Math.min(328,width-48)+1);
+    expect(menuBox.x+menuBox.width).toBeLessThanOrEqual(width-47);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1);
     await page.keyboard.press('Escape');
     await expect(menu).toHaveCount(0);
