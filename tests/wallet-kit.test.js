@@ -77,7 +77,7 @@ test('WalletConnect is added with Testnet chain only, telemetry off and origin m
   const wc = h.calls.init[0].modules.at(-1);
   assert.equal(wc.productId, 'wallet_connect');
   assert.equal(wc.params.projectId, PROJECT_ID);
-  assert.deepEqual(wc.params.allowedChains, ['stellar:testnet']);
+  assert.deepEqual(wc.params.allowedChains, ['stellar:testnet','stellar:pubnet']);
   assert.equal(wc.params.signClientOptions.telemetryEnabled, false);
   assert.equal(wc.params.metadata.url, 'https://app.example');
 });

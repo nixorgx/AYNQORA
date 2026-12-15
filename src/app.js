@@ -9,6 +9,8 @@ import { readQrFromSource } from './qr-reader.js';
 import { getLanguage, setLanguage, applyLanguage, localeOptions, i18n, localeTag, errorMessage } from './locale.js';
 import { createDataService, REQUEST_AMOUNT_LIMIT_MESSAGE } from './data.js';
 import { createGuestStore } from './demo-store.js';
+import {renderMainnetPage} from './mainnet-view.js';
+import {connectPublicWallet,readPublicAccount,preparePublicPayment,signAndSubmitPublicPayment,checkPublicSubmission,mainnetReceiveUri,PUBLIC_EXPLORER} from './mainnet.js';
 import { connectTestnetWalletWithSelector, sendTestnetPayment, checkTestnetSubmission, enableUsdcTrustline, signServerBuiltTransaction } from './wallet.js';
 import { createEscrowController } from './escrow-controller.js';
 import { takeReturnHash } from './escrow.js';
@@ -62,7 +64,7 @@ const NAV = {
     ['send','Enviar','send'], ['transactions','Movimientos','activity']
   ],
   secondary: [
-    ['charge','Cobrar','keypad'],
+    ['mainnet','Stellar real','wallet'], ['charge','Cobrar','keypad'],
     ['wallet','Billetera','wallet'], ['card','Tarjeta virtual','card']
   ],
   business: [
@@ -93,11 +95,13 @@ const state = {
   paymentReceived:null,
   payId:'', pay:freshPayState(), escrowId:'',
   pos:freshPos(), onboarding:freshOnboarding(),
+  mainnet:{address:'',snapshot:null,busy:false,error:'',networkUnverified:false,review:null,pending:null},
   virtualCard:null,cardLoading:false,cardIssueBusy:false,cardError:'',cardTheme:'original',cardThemeBusy:false,cardThemePickerOpen:false,
   cardResolveId:'',cardResolveBusy:false,cardResolveError:'',resolvedCard:null,cardPayAmount:'',sendCardId:'',recipientCard:null,recipientPhoto:'',recipientName:'',recipientLookupBusy:false,
   businessRequests:[],businessLoaded:false,businessLoadError:'',businessPeriod:'all',businessStatus:'all',businessQuery:'',businessSearchDraft:'',businessDraft:{amount:'',concept:''},businessProfileOpen:false,businessBusy:false,businessProfileDraft:null,businessRefreshBusy:false,businessAutoId:'',
   requestBusy:false,avatarUrl:'',avatarBusy:false,avatarError:'',avatarSharing:false,avatarSharingLoaded:false,avatarSharingBusy:false,publicName:'',profileNameDraft:null,profileNameBusy:false,profileError:'',profileLoading:false,
 };
+let mainnetWalletApi=null,mainnetPlan=null;
 const WATCH_ROUTES=['overview','requests','charge'];
 // Values typed in these forms survive any re-render (polling, account refresh, watcher) until the form is submitted.
 const drafts=createDraftStore(['create-form','quick-receive-form','send-form','business-form','address-form','mainnet-lookup-form','qr-import-form']);
@@ -128,6 +132,89 @@ function notify(message) {
   toastNode.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {toastMessage='';toastNode.classList.remove('show');}, 3600);
+}
+function drawMainnetReceiveQr(){
+  if(state.route!=='mainnet'||!state.mainnet.address)return;
+  const target=document.querySelector('#mainnet-receive-qr');
+  if(!target)return;
+  if(typeof window.QRCode!=='function'){target.textContent='QR no disponible. Usa Copiar dirección.';return;}
+  try{
+    target.replaceChildren();
+    new window.QRCode(target,{text:mainnetReceiveUri(state.mainnet.address),width:190,height:190,colorDark:'#137d81',colorLight:'#ffffff',correctLevel:window.QRCode.CorrectLevel?.M});
+  }catch{target.textContent='QR no disponible. Usa Copiar dirección.';}
+}
+async function refreshMainnetAccount(){
+  const address=state.mainnet.address;
+  if(!address)return;
+  state.mainnet.busy=true;state.mainnet.error='';render();
+  try{
+    const snapshot=await readPublicAccount(address);
+    if(state.mainnet.address===address)state.mainnet.snapshot=snapshot;
+  }catch(err){if(state.mainnet.address===address){state.mainnet.snapshot=null;state.mainnet.error=errorMessage(err,'No se pudo consultar Stellar Mainnet.');}}
+  finally{if(state.mainnet.address===address){state.mainnet.busy=false;render();}}
+}
+async function connectMainnetAccount(){
+  if(state.mainnet.busy)return;
+  state.mainnet.busy=true;state.mainnet.error='';render();
+  try{
+    const result=await connectPublicWallet();
+    mainnetWalletApi=result.api;
+    state.mainnet={...state.mainnet,address:result.address,networkUnverified:result.networkUnverified,snapshot:null,review:null,pending:null};
+  }catch(err){state.mainnet.error=errorMessage(err,'No se pudo conectar la billetera real.');}
+  finally{state.mainnet.busy=false;render();}
+  if(state.mainnet.address)await refreshMainnetAccount();
+}
+async function disconnectMainnetAccount(){
+  if(state.mainnet.busy)return;
+  mainnetPlan=null;
+  const api=mainnetWalletApi;mainnetWalletApi=null;
+  state.mainnet={address:'',snapshot:null,busy:false,error:'',networkUnverified:false,review:null,pending:null};
+  render();
+  try{await api?.disconnect?.();}catch{}
+}
+async function prepareMainnetTransfer(data){
+  const m=state.mainnet,source=m.address;
+  if(!source||!mainnetWalletApi||m.busy||m.pending&&!m.pending.confirmed)return;
+  m.busy=true;m.error='';m.review=null;mainnetPlan=null;render();
+  try{
+    const plan=await preparePublicPayment({source,destination:String(data.get('destination')||'').trim().toUpperCase(),
+      amount:data.get('amount'),asset:String(data.get('asset')||'XLM'),memo:data.get('memo')});
+    if(state.mainnet.address!==source)return;
+    mainnetPlan=plan;
+    m.review={params:plan.params,feeXlm:plan.feeXlm,expiresAt:plan.expiresAt};
+  }catch(err){if(state.mainnet.address===source)m.error=errorMessage(err,'No se pudo preparar la transferencia.');}
+  finally{if(state.mainnet.address===source){m.busy=false;render();}}
+}
+async function confirmMainnetTransfer(){
+  const plan=mainnetPlan,api=mainnetWalletApi,m=state.mainnet;
+  if(!plan||!api||!m.review||m.busy||m.pending&&!m.pending.confirmed)return;
+  const p=plan.params;
+  if(!confirm(`STELLAR MAINNET · FONDOS REALES\n\nEnviar ${p.amount} ${p.asset} a ${p.destination} \nMemo: ${p.memo||'Ninguno'}\n\nEsta transferencia es irreversible. ¿Firmar en la billetera?`))return;
+  m.busy=true;m.error='';render();
+  try{
+    const receipt=await signAndSubmitPublicPayment(plan,api,{onBroadcast:item=>{m.pending={...item,confirmed:false};}});
+    m.pending=receipt;
+    m.review=null;mainnetPlan=null;
+    if(receipt.confirmed)notify('Transferencia confirmada en Stellar Mainnet.');
+    else notify('Resultado pendiente: consulta el hash antes de repetir.');
+  }catch(err){m.error=errorMessage(err,'No se pudo completar la transferencia.');}
+  finally{m.busy=false;render();}
+  if(m.pending?.confirmed)await refreshMainnetAccount();
+}
+async function checkMainnetTransfer(){
+  const m=state.mainnet,hash=m.pending?.hash;
+  if(!hash||m.busy)return;
+  m.busy=true;m.error='';render();
+  try{
+    const result=await checkPublicSubmission(hash);
+    if(m.pending?.hash===hash){
+      if(result.status==='confirmed')m.pending={...m.pending,confirmed:true};
+      if(result.status==='failed')m.error='Stellar rechazó esa transacción. Consulta su comprobante antes de volver a intentar.';
+      if(result.status==='pending')notify('La transferencia sigue pendiente de confirmación.');
+    }
+  }catch(err){m.error=errorMessage(err,'No se pudo verificar el pago.');}
+  finally{m.busy=false;render();}
+  if(m.pending?.confirmed)await refreshMainnetAccount();
 }
 async function loadVirtualCard(user) {
   try {
@@ -464,7 +551,7 @@ desktop?.addEventListener('change',()=>refreshNavigation());
 
 function footer() {
   return `<footer class="footer"><div class="container footer-inner">
-    ${state.route==='charge'?'':`<p class="network-note">${TESTNET_NOTICE}</p>`}
+    ${['charge','mainnet'].includes(state.route)?'':`<p class="network-note">${TESTNET_NOTICE}</p>`}
     <div class="footer-links">
       ${state.route==='landing'?`<a href="https://developers.stellar.org/" target="_blank" rel="noopener noreferrer">Documentacion Stellar ${icon('external',14)}</a>`:''}
       <a href="#/terms?privacy">Privacidad</a>
@@ -475,7 +562,7 @@ function footer() {
 const termsSections=[
   [
     "Alcance y red de prueba",
-    "AYNQORA es un prototipo de cobros, pagos y consulta de operaciones sobre Stellar. Las transferencias, solicitudes, tarjetas virtuales y fondos de prueba operan en Stellar Testnet. Los activos de Testnet no tienen valor monetario y la red puede reiniciarse. La consulta de Stellar Mainnet es de solo lectura: no habilita pagos ni vincula una billetera para transferencias en esa red."
+    "AYNQORA es un prototipo de cobros, pagos y consulta de operaciones sobre Stellar. Las transferencias, solicitudes, tarjetas virtuales y fondos de prueba operan en Stellar Testnet. Los activos de Testnet no tienen valor monetario y la red puede reiniciarse. El espacio Stellar Mainnet es un módulo independiente en versión preliminar: permite conectar una billetera externa, consultar saldos y preparar transferencias reales XLM y USDC de Circle con firma explícita. Las funciones de Testnet no operan con fondos Mainnet y el módulo real aún requiere revisión de seguridad antes de su lanzamiento público."
   ],
   [
     "Billeteras y seguridad",
@@ -495,7 +582,7 @@ const termsSections=[
   ],
   [
     "Acceso público y herramientas",
-    "Los datos del modo de exploración se conservan en el navegador y pueden perderse al borrar su almacenamiento. Las imágenes de QR se procesan en el dispositivo y la cámara requiere autorización. Friendbot permite activar cuentas nuevas en Testnet; no recarga cuentas ya activas. AYNQORA depende de servicios externos, incluida la red Stellar, y su disponibilidad puede variar. Utiliza este prototipo únicamente para pruebas y no para pagos de bienes o servicios con valor real."
+    "Los datos del modo de exploración se conservan en el navegador y pueden perderse al borrar su almacenamiento. Las imágenes de QR se procesan en el dispositivo y la cámara requiere autorización. Friendbot permite activar cuentas nuevas en Testnet; no recarga cuentas ya activas. AYNQORA depende de servicios externos, incluida la red Stellar, y su disponibilidad puede variar. Las funciones de Testnet están destinadas únicamente a pruebas sin fondos de valor. El módulo Mainnet puede mover activos reales, pero permanece en revisión y no debe utilizarse para pagar bienes o servicios hasta completar su validación de seguridad y obligaciones regulatorias."
   ]
 ];
 function termsPage(){
@@ -1594,7 +1681,7 @@ function render({discardInput=false}={}) {
   escrow.syncRoute();
   refreshOnboardingView();
   if(state.businessAutoId&&(state.route!=='business'||state.activeRequest!==state.businessAutoId||!state.businessRequests.some(r=>r.id===state.businessAutoId&&businessStatus(r)==='pending')))stopBusinessWatch();
-  const views={landing,terms:termsPage,overview,receive:receivePage,charge:chargePage,requests,send:sendPage,scan:scanPage,transactions,wallet:walletPage,business:businessPage,card:virtualCardPage,profile:profilePage,'pay-card':publicCardPaymentPage,'pay-wallet':publicWalletPaymentPage,
+  const views={landing,terms:termsPage,overview,receive:receivePage,charge:chargePage,requests,mainnet:()=>renderMainnetPage(state.mainnet),send:sendPage,scan:scanPage,transactions,wallet:walletPage,business:businessPage,card:virtualCardPage,profile:profilePage,'pay-card':publicCardPaymentPage,'pay-wallet':publicWalletPaymentPage,
     login:()=>authPage('login'),register:()=>authPage('register'),forgot:()=>authPage('forgot'),reset:()=>authPage('reset'),
     'auth-loading':authLoading,pay:payPage,escrow:escrowPage};
   const currentPage=(views[state.route]||landing)();
@@ -1622,6 +1709,7 @@ function render({discardInput=false}={}) {
   syncPaymentWatcher();
   drawVirtualCardQr();
   drawReceiveQr();
+  drawMainnetReceiveQr();
   if(state.route==='scan')drawSmartExample();
   applyLanguage(app,state.locale);
   if(toastMessage)toastNode.textContent=i18n(toastMessage,state.locale);
@@ -2140,6 +2228,12 @@ document.addEventListener('click',async event => {
   if (action==='share-qr') {try{await sharePaymentLink(button.dataset.payload||'');}catch(err){notify(errorMessage(err,'No se pudo compartir.'));}return;}
   if (action==='download-qr') {try{await downloadPaymentQr(button.dataset.qrTarget,button.dataset.qrName||'payment');}catch(err){notify(errorMessage(err,'No se pudo descargar el QR.'));}return;}
   if (action==='refresh') {await refreshAccount();return;}
+  if(action==='mainnet-connect'){await connectMainnetAccount();return;}
+  if(action==='mainnet-disconnect'){await disconnectMainnetAccount();return;}
+  if(action==='mainnet-refresh'){await refreshMainnetAccount();return;}
+  if(action==='mainnet-cancel'){mainnetPlan=null;state.mainnet.review=null;render();return;}
+  if(action==='mainnet-confirm'){await confirmMainnetTransfer();return;}
+  if(action==='mainnet-check'){await checkMainnetTransfer();return;}
   if (action==='wallet-connect') {await connectWallet();return;}
   if (action==='fund-testnet') {await fundTestnetAccount();return;}
   if (action==='enable-usdc') {await enableUsdc();return;}
@@ -2240,7 +2334,7 @@ document.addEventListener('keydown',event => {
 });
 document.addEventListener('submit',async event => {
   const form=event.target;
-  const privateForms=['address-form','create-form','quick-receive-form','send-form','business-form','qr-import-form','smart-quote-form','mainnet-lookup-form','pos-hash-form','escrow-dispute-form','card-payment-form','wallet-payment-form','business-charge-form','business-filter-form','profile-name-form'];
+  const privateForms=['address-form','create-form','quick-receive-form','send-form','business-form','qr-import-form','smart-quote-form','mainnet-lookup-form','mainnet-send-form','pos-hash-form','escrow-dispute-form','card-payment-form','wallet-payment-form','business-charge-form','business-filter-form','profile-name-form'];
   const authForms=['login-form','register-form','forgot-form','reset-form'];
   if (![...privateForms,...authForms].includes(form.id)) return;
   event.preventDefault();
@@ -2289,6 +2383,7 @@ document.addEventListener('submit',async event => {
     if(posPhase()==='waiting')await checkRequest(state.pos.requestId,hash.toLowerCase());
     return;
   }
+  if(form.id==='mainnet-send-form'){await prepareMainnetTransfer(data);return;}
   if(form.id==='mainnet-lookup-form') {
     const addr=String(data.get('address')||'').trim().toUpperCase();
     drafts.clear('mainnet-lookup-form');state.publicLoading=true;state.publicLookup=addr;state.publicError='';state.publicSnapshot=null;render();
@@ -2441,6 +2536,7 @@ window.addEventListener('hashchange',()=>{
   const wasExplorar=state.demo;
   const next=resolvePage(location.hash,Boolean(state.user),state.authStatus).page;
   if(next!=='scan')resetSmartQr();
+  if(next!=='mainnet'){mainnetPlan=null;state.mainnet.review=null;}
   if(next!=='send'&&next!=='pay-card'){clearRecipient();state.sendCardId='';}
   if(next==='pay-card'&&currentCardLink()!==state.recipientCard?.public_id)clearRecipient();
   if(next!=='pay-card')cardLinkEpoch++;
