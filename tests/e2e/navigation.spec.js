@@ -52,8 +52,16 @@ for(const width of [375,768,1024,1280,1440]){
     await expect(page.locator('.request-preview')).toHaveCount(1);
     await expect(page.locator('.request-preview')).toContainText('Gasto personal');
     const links=()=>page.locator(':is(.workspace-nav,.drawer) a').evaluateAll(els=>els.map(el=>el.hash));
-    if(width<960)await expect(nav.locator('a')).toHaveCount(5);
+    if(width<960){
+      await expect(nav.locator('a')).toHaveCount(4);
+      await expect(nav.locator('[data-page="transactions"]')).toHaveCount(0);
+    }
     await trigger.press('Enter');
+    if(width<960){
+      const order=await page.locator('.drawer-nav a').evaluateAll(els=>els.map(el=>el.dataset.page));
+      expect(order).toEqual(['charge','transactions','wallet','card']);
+      await expect(page.locator('.drawer-nav [data-action="signout"]')).toHaveCount(0);
+    }
     await expect(page.locator('.drawer a').first()).toBeFocused();
     await expect(page.locator('.drawer')).toHaveCount(1);
     await expect(page.locator('.drawer [href="#/terms"]')).toHaveCount(0);

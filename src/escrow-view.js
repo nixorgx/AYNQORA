@@ -3,12 +3,13 @@
 // i18n keys (translated by applyLanguage after render), so keep each sentence in its own text node.
 import { icon } from './icons.js';
 import {
-  escapeHtml as e, formatAmount, formatDate, shorten, explorerAccount, describeExpiry,
+  escapeHtml as e, formatAmount, formatDate, shorten, explorerAccount, describeExpiry, countLabel,
 } from './utils.js';
 import {
   STATUS_TAGS, effectiveEscrowStatus, escrowTimeline, explorerContract, pageActions, panelActions, MAX_DISPUTE_REASON,
 } from './escrow.js';
 
+const ESCROW_LIST_LIMIT = 20;
 const notice = (kind, body, ico = '') =>
   `<div class="notice${kind ? ' ' + kind : ''}" role="${kind === 'error' ? 'alert' : 'status'}">${ico}<span>${body}</span></div>`;
 
@@ -18,7 +19,7 @@ export const statusTag = (status, id = '') => {
 };
 
 function messageCard(title, text, kind = '', reload = false) {
-  return `<section class="pay-page escrow-page" aria-labelledby="escrow-heading"><div class="card pay-card"><span class="kicker">Cobro con garantía</span><h1 id="escrow-heading">${title}</h1>${notice(kind, text)}<div class="form-buttons">${reload ? '<button class="btn btn-primary" type="button" data-action="escrow-reload">Reintentar</button>' : ''}<a class="btn btn-outline" href="#/">Ir al inicio</a></div></div></section>`;
+  return `<section class="pay-page escrow-page" aria-labelledby="escrow-heading"><div class="card pay-card"><h1 id="escrow-heading">${title}</h1>${notice(kind, text)}<div class="form-buttons">${reload ? '<button class="btn btn-primary" type="button" data-action="escrow-reload">Reintentar</button>' : ''}<a class="btn btn-outline" href="#/">Ir al inicio</a></div></div></section>`;
 }
 
 // What the status means for whoever opens the link.
@@ -141,7 +142,10 @@ export function renderEscrowView(model) {
   const disabled = model.available === 'disabled';
   const actions = disabled ? [] : pageActions(status, role);
   const [msgKind, msgText] = STATUS_MESSAGES[status] || STATUS_MESSAGES.draft;
+  const businessAttr = r.businessName ? ' translate="no"' : '';
   const business = r.businessName ? e(r.businessName) : 'Comercio no indicado';
+  const accountLink = key => key ? `<a class="text-link" href="${e(explorerAccount(key))}" target="_blank" rel="noopener noreferrer">${e(shorten(key, 8, 6))}</a>` : '&mdash;';
+  const hasAmount = r.amount !== null && r.amount !== undefined && r.amount !== '';
   const verified = r.walletVerified
     ? '<span class="tag confirmed" id="escrow-verified">Billetera verificada</span>'
     : '<span class="tag gray" id="escrow-unverified">Billetera no verificada</span>';
@@ -154,17 +158,17 @@ export function renderEscrowView(model) {
   }[role] || '';
 
   const details = [
-    ['Concepto', r.concept ? e(r.concept) : '&mdash;'],
+    ['Concepto', r.concept ? `<span translate="no">${e(r.concept)}</span>` : '&mdash;'],
     status === 'draft' || status === 'expired' ? ['Vence', e(formatDate(r.expiresAt, lang))] : null,
     ['Red', 'Stellar Testnet'],
-    ['Comercio', `<a class="text-link" href="${e(explorerAccount(r.address))}" target="_blank" rel="noopener noreferrer">${e(shorten(r.address, 8, 6))}</a>`],
-    r.payerAddress ? ['Pagador', `<a class="text-link" href="${e(explorerAccount(r.payerAddress))}" target="_blank" rel="noopener noreferrer">${e(shorten(r.payerAddress, 8, 6))}</a>`] : null,
+    ['Comercio', accountLink(r.address)],
+    r.payerAddress ? ['Pagador', accountLink(r.payerAddress)] : null,
     r.contractId ? ['Garantía', `<a class="text-link" href="${e(explorerContract(r.contractId))}" target="_blank" rel="noopener noreferrer">${e(shorten(r.contractId, 8, 6))}</a>`] : null,
   ].filter(Boolean).map(([k, v]) => `<div><span>${k}</span><strong${k === 'Concepto' ? '' : ' class="memo"'}>${v}</strong></div>`).join('');
 
   return `<section class="pay-page escrow-page" aria-labelledby="escrow-heading"><div class="card pay-card escrow-card" data-status="${status}">
-    <div class="pay-head"><div><span class="kicker">Cobro con garantía</span><h1 id="escrow-heading">${business}</h1></div>${statusTag(status, 'escrow-status')}</div>
-    <p class="pay-amount" aria-label="Monto en garantía"><strong>${e(formatAmount(r.amount, 2, 7, lang))}</strong> <span>${e(r.assetCode)}</span></p>
+    <div class="pay-head"><div><h1 id="escrow-heading"${businessAttr}>${business}</h1></div>${statusTag(status, 'escrow-status')}</div>
+    <p class="pay-amount" aria-label="Monto en garantía">${hasAmount ? `<strong>${e(formatAmount(r.amount, 2, 7, lang))}</strong> <span>${e(r.assetCode || '—')}</span>` : '<strong>&mdash;</strong>'}</p>
     <div class="details pay-details">${details}</div>
     <div class="pay-trust">${verified}</div>
     ${r.walletVerified ? '' : notice('warning', 'Esta billetera no ha sido verificada por AYNQORA. Comprueba el nombre del comercio antes de fondear.')}
@@ -209,21 +213,22 @@ function escrowItem(r, { now, locale, busyId }) {
     cancel: `<button class="btn btn-soft btn-small" type="button" data-action="escrow-cancel" data-id="${e(r.id)}" ${off}>Cancelar borrador</button>`,
     deliver: `<button class="btn btn-primary btn-small" type="button" data-action="escrow-deliver" data-id="${e(r.id)}" ${off}>${busy ? '<span class="loader"></span>' : ''} Marcar como entregado</button>`,
   })[action]).join('');
-  return `<article class="request-item escrow-item${status === 'expired' ? ' expired' : ''}" data-escrow="${e(r.id)}"><div>${statusTag(status)}<h3>${e(formatAmount(r.amount, 2, 7, locale))} ${e(r.assetCode)}</h3><p>${e(r.concept || 'Cobro con garantía')}<br>${e(formatDate(r.createdAt, locale))}${expiry ? `<br><span class="expiry${expiry.expired ? ' is-expired' : ''}">${expiry.label}</span>` : ''}</p>${status === 'tampered' ? notice('error', 'Se detectaron cambios inesperados en la garantía. No operes con este cobro.') : ''}</div><div class="request-actions">${buttons}</div></article>`;
+  return `<article class="request-item escrow-item${status === 'expired' ? ' expired' : ''}" data-escrow="${e(r.id)}"><div>${statusTag(status)}<h3>${r.amount === null || r.amount === undefined || r.amount === '' ? '&mdash;' : `${e(formatAmount(r.amount, 2, 7, locale))} ${e(r.assetCode || 'USDC')}`}</h3><p>${r.concept ? `<span translate="no">${e(r.concept)}</span>` : 'Cobro con garantía'}<br>${e(formatDate(r.createdAt, locale))}${expiry ? `<br><span class="expiry${expiry.expired ? ' is-expired' : ''}">${expiry.label}</span>` : ''}</p>${status === 'tampered' ? notice('error', 'Se detectaron cambios inesperados en la garantía. No operes con este cobro.') : ''}</div><div class="request-actions">${buttons}</div></article>`;
 }
 
 /**
  * model: { list, available ('enabled'|'disabled'|'unknown'|'error'), loading, refreshing, busyId, now, locale, demo }
  */
 export function escrowPanel(model) {
-  const { list = [], available = 'unknown' } = model;
-  const header = `<div class="card-head"><div><span class="kicker">Con garantía</span><h3>Cobros con garantía</h3></div><span class="tag gray">${list.length} registrados</span></div>`;
+  const { available = 'unknown' } = model;
+  const list = (model.list || []).filter(r => r && r.id);
+  const header = `<div class="card-head"><div><h3>Cobros con garantía</h3></div><span class="tag gray">${e(countLabel(list.length, 'registrado', 'registrados'))}</span></div>`;
   if (model.demo) return `<div class="card panel escrow-panel" id="escrow-panel">${header}${notice('', 'El cobro con garantía mueve fondos de Testnet y necesita una cuenta. Inicia sesión para usarlo.', icon('info'))}</div>`;
   if (available === 'disabled' || available === 'error') {
     return `<div class="card panel escrow-panel" id="escrow-panel">${header}${notice('warning', available === 'disabled' ? 'El cobro con garantía no está disponible por ahora. El resto de la aplicación funciona con normalidad.' : 'No se pudieron cargar tus cobros con garantía. Inténtalo más tarde.', icon('info'))}</div>`;
   }
   const items = list.length
-    ? `<div class="request-list">${list.slice(0, 20).map(r => escrowItem(r, model)).join('')}</div>`
+    ? `<div class="request-list">${list.slice(0, ESCROW_LIST_LIMIT).map(r => escrowItem(r, model)).join('')}</div>${list.length > ESCROW_LIST_LIMIT ? `<p class="tiny">Mostrando ${ESCROW_LIST_LIMIT} de ${list.length}</p>` : ''}`
     : `<p class="tiny">Aún no tienes cobros con garantía. Crea uno con «Cobro con garantía» en el formulario.</p>`;
   return `<div class="card panel escrow-panel" id="escrow-panel">${header}${model.loading ? '<span class="loader"></span>' : items}
     <div class="form-buttons"><button class="btn btn-soft btn-small" type="button" data-action="escrow-refresh" ${model.refreshing ? 'disabled' : ''}>${icon('refresh', 14)} Actualizar estados</button></div></div>`;

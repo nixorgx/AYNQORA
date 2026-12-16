@@ -14,12 +14,18 @@ test('los accesos del panel llevan a pagar, recibir y consultar movimientos', as
   await expect(page.locator('.workspace-nav')).toBeInViewport();
   await expect(page.getByText('Movimientos recientes')).toBeInViewport();
   const nav = page.getByRole('navigation', { name: 'Acciones frecuentes' });
-  for (const route of ['receive', 'send', 'transactions', 'scan', 'overview']) {
+  await expect(nav.locator('[href="#/explore/transactions"]')).toHaveCount(0);
+  for (const route of ['receive', 'send', 'scan', 'overview']) {
     await nav.locator(`[href="#/explore/${route}"]`).click();
     await expect(page.locator('main')).toHaveAttribute('data-view', route);
     await expect(nav.locator('[aria-current]')).toHaveAttribute('href', '#/explore/' + route);
     if (route === 'receive') await expect(page.getByText('Listo para compartir')).toHaveCount(0);
   }
+  // Movimientos moved from the bottom bar into the menu on phones.
+  await page.locator('#menu-trigger').click();
+  await page.locator('.drawer [href="#/explore/transactions"]').click();
+  await expect(page.locator('main')).toHaveAttribute('data-view', 'transactions');
+  await expect(page.locator('.drawer')).toHaveCount(0);
 });
 
 test('la solicitud SEP-7 abre una revisión con el destino completo sin confirmar', async ({ page }) => {

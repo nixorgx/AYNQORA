@@ -66,10 +66,43 @@ export function normalizeExpiry(expiresAt,nowMs=Date.now()) {
   if(!Number.isFinite(ms)||ms<=nowMs) throw new Error('La caducidad de la solicitud no es válida.');
   return new Date(ms).toISOString();
 }
+/** Cuts by code points so surrogate pairs (emoji) are never split. */
+export function truncate(value, max) {
+  return Array.from(String(value ?? '')).slice(0, max).join('');
+}
 export function shorten(value, before = 7, after = 5) {
-  if (!value) return '\u2014';
-  if (value.length <= before + after + 3) return value;
-  return `${value.slice(0, before)}\u2026${value.slice(-after)}`;
+  const chars = Array.from(String(value ?? ''));
+  if (!chars.length) return '\u2014';
+  if (chars.length <= before + after + 3) return chars.join('');
+  return `${chars.slice(0, before).join('')}\u2026${after ? chars.slice(-after).join('') : ''}`;
+}
+const PLURALS = new Intl.PluralRules('es');
+/** "1 cobro" / "3 cobros": singular only when Intl says "one". */
+export function countLabel(count, one, other) {
+  return `${count} ${PLURALS.select(count) === 'one' ? one : other}`;
+}
+/** Texts present now that were not announced before (trimmed, unique, non-empty). */
+export function newAnnouncements(previous, current) {
+  const seen = new Set(previous);
+  const out = [];
+  for (const raw of current) {
+    const text = String(raw ?? '').trim();
+    if (text && !seen.has(text)) { seen.add(text); out.push(text); }
+  }
+  return out;
+}
+/** Adds an id to an aria-describedby token list without duplicating it. */
+export function mergeDescribedBy(existing, id) {
+  const tokens = String(existing ?? '').split(/\s+/).filter(Boolean);
+  return (tokens.includes(id) ? tokens : [...tokens, id]).join(' ');
+}
+export const TOAST_MIN_MS = 3600;
+export const TOAST_MAX_MS = 10000;
+const TOAST_MS_PER_CHAR = 60;
+/** Reading time grows with the message; long errors stay up to 10 s. */
+export function toastDuration(text) {
+  const length = String(text ?? '').length;
+  return Math.min(TOAST_MAX_MS, Math.max(TOAST_MIN_MS, length * TOAST_MS_PER_CHAR));
 }
 
 export function amountToUnits(value) {

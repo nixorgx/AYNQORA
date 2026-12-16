@@ -16,6 +16,7 @@ Target track: **Payments & Remittances** (general Build Your Bridge). Fystack/Ga
 | Usefulness and problem | Payments and invoices for small merchants | Documented | Add customer interviews / use cases |
 | Team builder profiles + GitHub | Must be completed on Stellar Passport | Not verified | Confirm each profile |
 | Submission materials | Below | In progress | Record evidence |
+| Trustless Work (escrow) | "Cobro con garantía": backend, UI, migración y 144 tests con mocks (README, docs/TRUSTLESS_WORK_PLAN.md) | Implemented; **not run against the real API** | Real API key + factory address; one full cycle (deploy, fund, deliver, release) on Testnet |
 | Fystack/Gaian special track | No integration | Not met | Only pursue if meaningful |
 
 ## Pitch deck (suggested, 7 slides)

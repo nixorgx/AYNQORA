@@ -91,7 +91,7 @@ export function onboardingPanel({ derived, mode = 'steps', ...ctx }) {
   }
   return `<section class="card onboarding" aria-labelledby="onboarding-title">
     <div class="ob-head">
-      <div><span class="kicker">Primeros pasos</span><h2 id="onboarding-title">Prepara tu primer cobro en 3 pasos</h2>
+      <div><h2 id="onboarding-title">Prepara tu primer cobro en 3 pasos</h2>
         <p class="tiny">Todo ocurre en Testnet, con activos sin valor monetario. Puedes omitir la guía y volver a abrirla cuando quieras.</p></div>
       <div class="ob-meta"><span class="ob-count">${derived.doneCount} de ${derived.total} pasos</span>
         <span class="ob-meter" data-done="${derived.doneCount}" aria-hidden="true"><span></span></span>
