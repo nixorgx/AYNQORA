@@ -147,7 +147,7 @@ function shell(inner) {
 }
 
 function messageCard(title, text, kind = '') {
-  return shell(`<div class="card pay-card"><span class="kicker">Solicitud de pago</span><h1 id="pay-heading">${title}</h1>${noticeBlock(kind, '', text)}<div class="form-buttons"><a class="btn btn-outline" href="#/">Ir al inicio</a></div></div>`);
+  return shell(`<div class="card pay-card"><h1 id="pay-heading">${title}</h1>${noticeBlock(kind, '', text)}<div class="form-buttons"><a class="btn btn-outline" href="#/">Ir al inicio</a></div></div>`);
 }
 
 const STATUS_TAG = {
@@ -206,7 +206,7 @@ export function renderPayView(model) {
   }
 
   return shell(`<div class="card pay-card">
-    <div class="pay-head"><div><span class="kicker">Solicitud de pago</span><h1 id="pay-heading">${business}</h1></div><span class="tag ${tagClass}" id="pay-status">${tagText}</span></div>
+    <div class="pay-head"><div><h1 id="pay-heading">${business}</h1></div><span class="tag ${tagClass}" id="pay-status">${tagText}</span></div>
     <p class="pay-amount" aria-label="Monto a pagar"><strong>${e(formatAmount(r.amount, 2, 7, lang))}</strong> <span>${e(r.assetCode)}</span></p>
     <div class="details pay-details">
       <div><span>Concepto</span><strong>${r.concept ? e(r.concept) : '&mdash;'}</strong></div>

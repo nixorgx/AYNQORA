@@ -42,10 +42,10 @@ test('changing the language translates every public and guest route and the card
     ['#/','Tus pagos,'],['#/login','Bienvenido de nuevo'],['#/register','Crea tu cuenta'],
     ['#/forgot','Recuperar contraseña'],['#/reset','Establecer nueva contraseña'],['#/terms','Términos y condiciones'],
     ['#/explore/overview','Tu espacio financiero'],['#/explore/receive','Recibir con QR'],
-    ['#/explore/requests','Solicitudes de pago'],['#/explore/send','Enviar un pago'],
+    ['#/explore/requests','Cobrar'],['#/explore/send','Enviar un pago'],
     ['#/explore/scan','Pagar con QR'],['#/explore/transactions','Movimientos'],
     ['#/explore/wallet','Tu cuenta en Stellar'],['#/explore/business','Mi comercio'],
-    ['#/explore/card','DECIDE TU DISEÑO'],['#/pay/INVALID','Este número AYNQORA no es válido.'],
+    ['#/explore/card','DECIDE TU DISEÑO'],['#/pay/INVALID','El enlace de pago no es válido'],['#/pay/AYN-INVALID','Este número AYNQORA no es válido.'],
     ['#/pay-wallet/INVALID','La dirección del QR no es válida.']
   ];
   for(const [route,phrase] of pages){
@@ -57,7 +57,10 @@ test('changing the language translates every public and guest route and the card
       assert.ok(nodes.includes(i18n(phrase,lang)),route+' '+lang+' '+phrase);
       assert.equal(globalThis.document.documentElement.lang,lang);
       const label=app.elements.find(el=>el.attrs['aria-label']===i18n('Abrir menú',lang));
-      assert.ok(label,route+' '+lang+' menu accessibility label');
+      if(['#/login','#/register','#/forgot','#/reset','#/explore/business'].includes(route)){
+        assert.equal(label,undefined);
+        assert.ok(nodes.includes(i18n('Términos y condiciones',lang)));
+      }else assert.ok(label,route+' '+lang+' menu accessibility label');
       if(route.endsWith('/scan')){
         for(const phrase of ['Conversión BOB / XLM','Pagar QR con XLM','Comprar XLM con BOB','Calcular conversión','Probar QR de ejemplo'])assert.ok(nodes.includes(i18n(phrase,lang)),lang+' '+phrase);
       }

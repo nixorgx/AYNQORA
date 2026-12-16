@@ -76,16 +76,17 @@ test.describe('AYNQORA E2E', () => {
     });
   });
 
-  test('el badge TESTNET es visible y accesible en la landing y en el panel', async ({ page }) => {
+  test('la advertencia de red es visible y traducible fuera de la cabecera', async ({ page }) => {
     for (const route of ['/', '/#/login', '/#/explore/overview']) {
       await page.goto(route);
-      const badge = page.locator('.site-header .testnet-badge');
-      await expect(badge).toBeVisible();
-      await expect(badge).toContainText('TESTNET');
-      await expect(badge.locator('.sr-only')).toContainText('los activos no tienen valor monetario');
+      await expect(page.locator('.site-header')).not.toContainText(/testnet/i);
+      const notice=page.locator('.network-note');
+      await expect(notice).toBeVisible();
+      await expect(notice).toContainText('Stellar Testnet');
+      await expect(notice).toContainText('los activos no tienen valor monetario');
     }
     await page.locator('#language-select').selectOption('en');
-    await expect(page.locator('.site-header .testnet-badge .sr-only')).toContainText('assets have no monetary value');
+    await expect(page.locator('.network-note')).toContainText('assets have no monetary value');
   });
 
   test.describe('guía de primeros pasos (modo explore)', () => {

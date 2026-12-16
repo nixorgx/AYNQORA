@@ -761,8 +761,15 @@ export const localeTag=(locale)=>LOCALE_TAGS[locale]||LOCALE_TAGS.es;
 const dynamicMessages=[
   [/^Hola, (.+)$/u, (m,l)=>({en:'Hello, ',pt:'Olá, ',fr:'Bonjour, '}[l]+m[1])],
   [/^Cuenta: (.+)$/u, (m,l)=>({en:'Account: ',pt:'Conta: ',fr:'Compte : '}[l]+m[1])],
-  [/^(\d+) registradas$/u,(m,l)=>m[1]+({en:' registered',pt:' registradas',fr:' enregistrées'}[l])],
-  [/^(\d+) movimientos consultados$/u,(m,l)=>m[1]+({en:' transactions retrieved',pt:' movimentações consultadas',fr:' transactions consultées'}[l])],
+  // Counts: [singular pattern, plural pattern, per-locale [one, other]]. "1 cobro" must not read "1 cobros".
+  ...[
+    ['registrada','registradas',{en:['registered','registered'],pt:['registrada','registradas'],fr:['enregistrée','enregistrées']}],
+    ['registrado','registrados',{en:['registered','registered'],pt:['registrado','registrados'],fr:['enregistré','enregistrés']}],
+    ['movimiento consultado','movimientos consultados',{en:['transaction retrieved','transactions retrieved'],pt:['movimentação consultada','movimentações consultadas'],fr:['transaction consultée','transactions consultées']}],
+    ['movimiento','movimientos',{en:['transaction','transactions'],pt:['movimentação','movimentações'],fr:['transaction','transactions']}],
+    ['solicitud','solicitudes',{en:['request','requests'],pt:['solicitação','solicitações'],fr:['demande','demandes']}],
+    ['cobro','cobros',{en:['payment','payments'],pt:['cobrança','cobranças'],fr:['encaissement','encaissements']}],
+  ].map(([one,other,words])=>[new RegExp(`^(\\d+) (${one}|${other})$`,'u'),(m,l)=>m[1]+' '+words[l][Number(m[1])===1?0:1]]),
   [/^Ver comprobante: (.+)$/u,(m,l)=>({en:'View receipt: ',pt:'Ver comprovante: ',fr:'Voir le justificatif : '}[l]+m[1])],
   [/^Emisor: (.+)$/u,(m,l)=>({en:'Issuer: ',pt:'Emissor: ',fr:'Émetteur : '}[l]+m[1])],
   [/^([A-Z0-9]{1,12})\s*·\s*activo emitido$/u,(m,l)=>m[1]+' · '+i18n('activo emitido',l)],
