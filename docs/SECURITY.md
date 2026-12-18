@@ -95,7 +95,7 @@ Server-only environment variables (Vercel → Settings → Environment Variables
 
 | Variable | Secret | Purpose |
 | --- | --- | --- |
-| `TRUSTLESS_WORK_API_KEY` | **yes** | v2 API key (`x-api-key`). Feature flag: unset → `/api/escrow-*` answer 503 `escrow_disabled`. |
+| `TRUSTLESS_WORK_API_KEY` | **yes** | v2 API key (`x-api-key`). If unset, the three payment endpoints return 503 `escrow_disabled`. |
 | `TRUSTLESS_WORK_API_URL` | no | Optional; only `https://beta.api.trustlesswork.com` is accepted (allowlist; v1 hosts and Mainnet are refused). |
 | `AYNQORA_ESCROW_PLATFORM_ADDRESS` | no | `roles.platform` (receives the 0 % fee). |
 | `AYNQORA_ESCROW_ADMIN_ADDRESS` | no | `roles.admin`: can call `update`/`manage_milestones`/`extend_ttl`. Cold wallet, never used in normal flows. |
@@ -105,6 +105,23 @@ Server-only environment variables (Vercel → Settings → Environment Variables
 | `USDC_ISSUER` | no | Optional override of Circle's Testnet USDC issuer (must also match `public.ayn_escrow_usdc_issuer()`). |
 
 The three AYNQORA addresses must be valid and distinct, otherwise the endpoints fail closed (503). No private key of AYNQORA is stored in Vercel or Supabase. `scripts/public-config.mjs` aborts the build if the TW key would end up in `window.AYNQORA_CONFIG`. **Do not rotate** platform/admin/resolver while escrows are open: each linked escrow stores the roles it was deployed with, and a mismatch with the environment blocks its actions (`config_drift`, 409) until reviewed.
+
+### Diagnosing a disabled escrow
+
+After deploying the updated Production variables, open `GET /api/escrow-health`. A disabled response uses HTTP 200 and reports only the first failed check, for example `{"ok":false,"status":"disabled","reason":"invalid_role_address"}`. Fix that check and repeat. The payment endpoints keep their generic 503 response.
+
+| Reason | What to check in Vercel |
+| --- | --- |
+| `missing_api_key` or `invalid_api_key` | Check the presence and local format of the Trustless Work key. |
+| `invalid_api_url` | Use the default Testnet URL. |
+| `invalid_role_address` or `overlapping_roles` | Supply three distinct, valid public addresses for platform, admin and resolver. |
+| `invalid_usdc_issuer` | Check the Testnet issuer override. |
+| `invalid_factory_allowlist` or `invalid_wasm_allowlist` | Check the required factory list and the optional 64-digit hexadecimal hashes. |
+| `invalid_supabase_config` | Check `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and the separate server secret `SUPABASE_SERVICE_ROLE_KEY`. |
+| `invalid_app_domain` | Set `AYNQORA_APP_DOMAIN` to the production hostname without a URL scheme or path. |
+| `invalid_config` | Review the configuration validator for an unmapped error. |
+
+The endpoint checks local configuration before querying Soroban. An `ok` result confirms the factory check. It does not authenticate with Trustless Work or Supabase, sign a transaction or confirm payment. Test the complete flow with separate merchant and payer wallets on Testnet.
 
 ### Dependency decision: `@stellar/stellar-sdk` 16.4.1 in the backend
 

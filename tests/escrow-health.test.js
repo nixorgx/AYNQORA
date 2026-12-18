@@ -104,7 +104,7 @@ test('GET /api/escrow-health expone solo el estado, nunca direcciones ni hashes'
   const handler = createEscrowHealthHandler({ env: { ...ENV, AYNQORA_ESCROW_WASM_HASHES: HASH_OK }, fetchImpl, now: () => 1 });
   const out = await call(handler);
   assert.equal(out.status, 200);
-  assert.equal(out.json.ok, true);
+  assert.deepEqual(out.json, { ok: true, status: 'ok', factories: 1, factoriesOk: 1, wasmChecked: true });
   const text = JSON.stringify(out.json);
   assert.ok(!text.includes(FACTORY) && !text.includes(HASH_OK));
   assert.equal(out.headers['cache-control'], 'no-store');
@@ -115,15 +115,48 @@ test('GET /api/escrow-health responde stale con 200 y el flujo de pagos sigue in
   const handler = createEscrowHealthHandler({ env: { ...ENV, AYNQORA_ESCROW_WASM_HASHES: HASH_OK }, fetchImpl, now: () => 1 });
   const out = await call(handler);
   assert.equal(out.status, 200);
-  assert.equal(out.json.status, 'stale');
+  assert.deepEqual(out.json, { ok: false, status: 'stale', factories: 1, factoriesOk: 0, wasmChecked: true });
 });
 
-test('GET /api/escrow-health con escrow desactivado informa disabled sin llamar a la red', async () => {
-  const { fetchImpl, calls } = rpc({ entries: [] });
-  const handler = createEscrowHealthHandler({ env: {}, fetchImpl, now: () => 1 });
-  const out = await call(handler);
-  assert.deepEqual(out.json, { ok: false, status: 'disabled' });
-  assert.equal(calls.length, 0);
+for (const [reason, overrides] of [
+  ['missing_api_key', { TRUSTLESS_WORK_API_KEY: '' }],
+  ['invalid_api_key', { TRUSTLESS_WORK_API_KEY: 'bad key' }],
+  ['invalid_api_url', { TRUSTLESS_WORK_API_URL: 'https://example.invalid/private' }],
+  ['invalid_role_address', { AYNQORA_ESCROW_ADMIN_ADDRESS: '' }],
+  ['invalid_role_address', { AYNQORA_ESCROW_RESOLVER_ADDRESS: 'bad-address' }],
+  ['overlapping_roles', { AYNQORA_ESCROW_ADMIN_ADDRESS: ENV.AYNQORA_ESCROW_PLATFORM_ADDRESS }],
+  ['invalid_usdc_issuer', { USDC_ISSUER: 'bad-issuer' }],
+  ['invalid_factory_allowlist', { AYNQORA_ESCROW_FACTORY_CONTRACTS: '' }],
+  ['invalid_factory_allowlist', { AYNQORA_ESCROW_FACTORY_CONTRACTS: FACTORY + ',bad-contract' }],
+  ['invalid_wasm_allowlist', { AYNQORA_ESCROW_WASM_HASHES: '0x' + HASH_OK }],
+  ['invalid_supabase_config', { SUPABASE_SERVICE_ROLE_KEY: '' }],
+  ['invalid_supabase_config', { SUPABASE_SERVICE_ROLE_KEY: ENV.SUPABASE_PUBLISHABLE_KEY }],
+  ['invalid_app_domain', { VERCEL_ENV: 'production', AYNQORA_APP_DOMAIN: 'https://example.invalid' }],
+]) {
+  const field = Object.keys(overrides).at(-1);
+  const problem = overrides[field] === '' ? 'ausente' : 'inválido';
+  test(`GET /api/escrow-health devuelve ${reason} para el campo ${field} ${problem}`, async () => {
+    const { fetchImpl, calls } = rpc();
+    const handler = createEscrowHealthHandler({ env: { ...ENV, ...overrides }, fetchImpl, now: () => 1 });
+    const out = await call(handler);
+    assert.equal(out.status, 200);
+    assert.equal(out.headers['cache-control'], 'no-store');
+    assert.deepEqual(out.json, { ok: false, status: 'disabled', reason });
+    assert.equal(calls.length, 0);
+  });
+}
+
+test('GET /api/escrow-health prioriza el primer bloqueo aunque haya una respuesta válida en caché', async () => {
+  const { fetchImpl, calls } = rpc({ entries: [{ xdr: instanceEntryXdr(FACTORY, HASH_OK) }] });
+  const env = { ...ENV, VERCEL_ENV: 'production', AYNQORA_APP_DOMAIN: 'aynqora.vercel.app' };
+  const handler = createEscrowHealthHandler({ env, fetchImpl, now: () => 42 });
+  assert.equal((await call(handler)).json.status, 'ok');
+  delete env.AYNQORA_ESCROW_PLATFORM_ADDRESS;
+  delete env.SUPABASE_SERVICE_ROLE_KEY;
+  assert.deepEqual((await call(handler)).json, { ok: false, status: 'disabled', reason: 'invalid_role_address' });
+  env.AYNQORA_ESCROW_PLATFORM_ADDRESS = ENV.AYNQORA_ESCROW_PLATFORM_ADDRESS;
+  assert.equal((await call(handler)).json.reason, 'invalid_supabase_config');
+  assert.equal(calls.length, 1);
 });
 
 test('GET /api/escrow-health solo acepta GET y cachea la consulta al RPC', async () => {
