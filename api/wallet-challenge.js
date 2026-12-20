@@ -63,12 +63,12 @@ export default async function handler(req, res) {
       businessQuery.searchParams.set('wallet_address', 'eq.' + address);
       businessQuery.searchParams.set('limit', '1');
       const businessResponse = await checkedFetch(businessQuery.toString(), { headers: userHeaders(config, authorization) });
-      if (!businessResponse.ok) return reply(res, 502, { message: 'No se pudo comprobar la billetera comercial.' });
+      if (!businessResponse.ok) return reply(res, 502, { message: 'No se pudo comprobar la billetera vinculada.' });
       const businesses = await businessResponse.json();
-      if (!Array.isArray(businesses)) return reply(res, 502, { message: 'No se pudo comprobar la billetera comercial.' });
+      if (!Array.isArray(businesses)) return reply(res, 502, { message: 'No se pudo comprobar la billetera vinculada.' });
       linked = businesses[0] || null;
     }
-    if (!linked) return reply(res, 403, { message: 'Vincula esta direccion a tu cuenta o negocio antes de verificarla.' });
+    if (!linked) return reply(res, 403, { message: 'Vincula esta direccion a tu cuenta antes de verificarla.' });
     if (linked.verified_at) return reply(res, 200, { status: 'verified', message: 'Esta billetera ya esta verificada.' });
 
     // An address can be verified by one account only (partial unique index); fail early with a clear error.
