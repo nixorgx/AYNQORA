@@ -19,7 +19,6 @@ export const WALLET_KIT_URLS = Object.freeze({
   walletConnect: `${KIT_BASE}/modules/wallet-connect${KIT_DEPS}`,
 });
 const WALLET_CONNECT_TESTNET_CHAIN = 'stellar:testnet';
-const WALLET_CONNECT_PUBLIC_CHAIN = 'stellar:pubnet';
 const PROJECT_ID_PATTERN = /^[a-f0-9]{32}$/i;
 const UNSUPPORTED_CODE = -3;
 // Módulos del kit 2.8.0 cuyo signMessage rechaza siempre con code -3 (Albedo; el módulo xBull local de este archivo).
@@ -86,12 +85,12 @@ function walletConnectParams(projectId, origin) {
     projectId,
     metadata: {
       name: 'AYNQORA',
-      description: 'Pagos en Stellar Mainnet y Testnet',
+      description: 'Pagos Stellar Testnet',
       url: origin,
       icons: [`${origin}/assets/aynqora-original-mark.png`],
     },
     // Testnet obligatoria: el valor por defecto del módulo es pubnet.
-    allowedChains: [WALLET_CONNECT_TESTNET_CHAIN, WALLET_CONNECT_PUBLIC_CHAIN],
+    allowedChains: [WALLET_CONNECT_TESTNET_CHAIN],
     signClientOptions: { telemetryEnabled: false },
     appKitOptions: {
       enableWalletGuide: false,
@@ -102,13 +101,8 @@ function walletConnectParams(projectId, origin) {
 
 let kitPromise = null;
 
-export async function loadWalletKit({ importer = url => import(url), config, origin = globalThis.location?.origin || '', networkPassphrase = PASS_PHRASE } = {}) {
-  if (kitPromise) {
-    const loaded = await kitPromise;
-    if(typeof loaded.kit.setNetwork==='function')loaded.kit.setNetwork(networkPassphrase);
-    else if(networkPassphrase!==PASS_PHRASE)throw new Error('Este selector no admite cambiar a Mainnet.');
-    return loaded;
-  }
+export async function loadWalletKit({ importer = url => import(url), config, origin = globalThis.location?.origin || '' } = {}) {
+  if (kitPromise) return kitPromise;
   const attempt = (async () => {
     let sdk, varial, xbullConnect, albedo, lobstr;
     try {
@@ -138,7 +132,7 @@ export async function loadWalletKit({ importer = url => import(url), config, ori
       } catch { /* WalletConnect es opcional: el resto de billeteras sigue disponible. */ }
     }
     const kit = sdk.StellarWalletsKit;
-    kit.init({ modules, network: networkPassphrase, authModal: { showInstallLabel: true, hideUnsupportedWallets: false } });
+    kit.init({ modules, network: PASS_PHRASE, authModal: { showInstallLabel: true, hideUnsupportedWallets: false } });
     return { kit, walletConnect };
   })();
   kitPromise = attempt;
@@ -186,13 +180,13 @@ export function createKitWalletApi(kit, { passphrase = PASS_PHRASE } = {}) {
         if (err?.code !== UNSUPPORTED_CODE) return { error: { message: normalizeError(err, 'No se pudo comprobar la red de la billetera.').message } };
         // xBull, Albedo, LOBSTR y WalletConnect no exponen su red: la red se impone en cada firma
         // (passphrase de Testnet, cadena stellar:testnet) y Horizon Testnet rechaza firmas de otra red.
-        return { network: passphrase === PASS_PHRASE ? 'TESTNET' : 'PUBLIC', networkPassphrase: passphrase, unverified: true };
+        return { network: 'TESTNET', networkPassphrase: passphrase, unverified: true };
       }
     },
     async signTransaction(xdr, opts = {}) {
       const signer = opts.address || address;
       let result;
-      try { if(typeof kit.setNetwork==='function')kit.setNetwork(passphrase); else if(passphrase!==PASS_PHRASE)throw new Error('Selector incompatible con Mainnet.'); result = await kit.signTransaction(xdr, { networkPassphrase: passphrase, address: signer }); } catch (err) { throw normalizeError(err, 'La firma fue rechazada.'); }
+      try { result = await kit.signTransaction(xdr, { networkPassphrase: passphrase, address: signer }); } catch (err) { throw normalizeError(err, 'La firma fue rechazada.'); }
       if (result?.signerAddress && result.signerAddress !== signer) throw new Error('La cuenta que firmó no coincide con el remitente seleccionado.');
       return { signedTxXdr: result?.signedTxXdr, signerAddress: result?.signerAddress };
     },
@@ -220,9 +214,8 @@ export const getActiveWalletApi = () => activeApi || globalThis.freighterApi;
 export const setActiveWalletApi = api => { activeApi = api || null; };
 
 export async function openWalletSelector(opts = {}) {
-  const passphrase = opts.passphrase || PASS_PHRASE;
-  const { kit } = await loadWalletKit({...opts,networkPassphrase:passphrase});
-  const api = createKitWalletApi(kit,{passphrase});
+  const { kit } = await loadWalletKit(opts);
+  const api = createKitWalletApi(kit);
   await api.connect();
   return api;
 }

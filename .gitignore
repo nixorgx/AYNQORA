@@ -13,3 +13,7 @@ config.js
 # Playwright
 test-results/
 playwright-report/
+
+# Local tooling
+.claude/
+supabase/.temp/

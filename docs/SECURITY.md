@@ -1,6 +1,6 @@
 # AYNQORA | Security and network boundaries
 
-Network model: **Testnet** for the existing invoices, escrow, cards and verification backend; an **independent noncustodial Mainnet preview** supports public wallet balances, receipt address/QR and wallet-authorized XLM/Circle USDC payment transactions. The browser must never label Testnet assets as real-value funds. Mainnet payment flows require independent security and wallet compatibility review before a production release.
+Network model: **Testnet** for noncustodial transfers and settlement receipts; **Mainnet read-only** for public address inspection. The browser must not label Testnet assets as real-value funds.
 
 ## Implemented controls
 
@@ -11,7 +11,7 @@ Network model: **Testnet** for the existing invoices, escrow, cards and verifica
 - The deployed `verify-payment` Edge Function requires a valid user JWT, checks ownership and rate limits, fetches a successful transaction from **Testnet Horizon**, validates memo/destination/amount/asset/issuer/expiry, then records the receipt via server privileges.
 - Noncustodial transfer requires a wallet session on Testnet (Varial, xBull, Albedo, LOBSTR or WalletConnect via Stellar Wallets Kit; legacy Varial extension as fallback), a matching source address, sufficient displayed balance, user approval, matching signed and unsigned transaction hashes and an on-chain submission success.
 - SEP-7 QR scan checks scheme and network passphrase. Card-ID and wallet-link parsing validates exact first-party origins and Testnet address shapes. Local camera frames and imported images are parsed on the device, not uploaded to a server. Image-based QR download uses a locally rendered canvas.
-- Mainnet preview uses the public Horizon API, wallet-mediated signing with the PUBLIC network passphrase, verifies signed transaction hashes, amounts, source signatures and fees, and does not store private keys. Mainnet payments are **not** entered in the Supabase Testnet invoice, merchant, virtual-card or escrow ledgers.
+- Public Mainnet lookup reads Horizon account data only; it has no signing or submission endpoint.
 - `ayn_virtual_cards` is restricted by owner RLS. Authenticated users have SELECT on their own row; INSERT privileges only for `user_id`, `wallet_address`, and `theme`; UPDATE privileges only for `theme` under an owner-only UPDATE policy with both USING and WITH CHECK. Primary key `user_id` still guarantees one card per user. There are no DELETE privileges or permissions to update the public ID, address, network or issuance date. The alias is generated inside PostgreSQL.
 - `resolve_ayn_virtual_card(text)` intentionally permits unauthenticated lookup of a high-entropy public card identifier for receiving payments. It returns ONLY the public ID, public Stellar Testnet address and network; it exposes no owner UUID, email, secret or write capability. It has a fixed search path and a strict identifier format. Supabase security advisors warn about its intentional public SECURITY DEFINER access: review this exposure, usage limits and abuse monitoring before introducing real-value payments.
 - Public exploration pages use local browser persistence only; that storage is not a trusted financial ledger or authenticated account.
@@ -23,7 +23,7 @@ Network model: **Testnet** for the existing invoices, escrow, cards and verifica
 - Additional live two-user RLS authorization tests and password reset/confirmation flow tests are required before production financial deployment.
 - Backend verification has a bounded Horizon operation page and rate limit but requires ongoing review of operational failure modes, retention and concurrency. A multi-part native payment with multiple operations should be checked more deeply before financial production use.
 - CDN scripts (`@supabase/supabase-js`, `qrcodejs`, `jsQR`, `@stellar/varial-sdk`) are pinned to exact versions and carry Subresource Integrity (`integrity="sha384-..."` with `crossorigin="anonymous"`) in `index.html`. SRI only detects changes to those exact bytes: a hash mismatch blocks the script, so any version bump requires recomputing the hash. The scripts are still not self-hosted, and the Google Fonts stylesheet has no SRI (its content varies by user agent). CSP currently allows inline styles. A fully independently audited build should bundle dependencies and restrict CSP further.
-- Stellar Wallets Kit (`@creit.tech/stellar-wallets-kit@2.8.0`) and `xbull-wallet-connect@0.4.0` are loaded on demand from esm.sh with exact versions as dynamic `import()`, so they carry no SRI (SRI cannot be applied to dynamic modules); esm.sh serves immutable builds per URL. Varial and xBull use `?bundle` because esm.sh cannot resolve their CommonJS/UMD dependencies otherwise; all kit modules that share state use the same `?deps=preact@10.29.8`. Wallet network cannot be queried for xBull, Albedo, LOBSTR or WalletConnect: Testnet is enforced by always passing the Testnet passphrase (WalletConnect chains `stellar:testnet` and `stellar:pubnet`; each transaction must use the explicitly selected network passphrase), by building the transaction with the Testnet passphrase and by Horizon Testnet rejecting signatures from another network. The signed hash must equal the reviewed hash and, when the SDK can verify it, a signature must be valid for the sender key.
+- Stellar Wallets Kit (`@creit.tech/stellar-wallets-kit@2.8.0`) and `xbull-wallet-connect@0.4.0` are loaded on demand from esm.sh with exact versions as dynamic `import()`, so they carry no SRI (SRI cannot be applied to dynamic modules); esm.sh serves immutable builds per URL. Varial and xBull use `?bundle` because esm.sh cannot resolve their CommonJS/UMD dependencies otherwise; all kit modules that share state use the same `?deps=preact@10.29.8`. Wallet network cannot be queried for xBull, Albedo, LOBSTR or WalletConnect: Testnet is enforced by always passing the Testnet passphrase (WalletConnect chain `stellar:testnet` only), by building the transaction with the Testnet passphrase and by Horizon Testnet rejecting signatures from another network. The signed hash must equal the reviewed hash and, when the SDK can verify it, a signature must be valid for the sender key.
 - WalletConnect is enabled only if `WALLETCONNECT_PROJECT_ID` (public, 32 hex chars, restrict it by domain in Reown) is set at build time. CSP additions for it: `connect-src wss://relay.walletconnect.org` (relay), `connect-src https://api.web3modal.org` (AppKit wallet list), `frame-src https://verify.walletconnect.org` (hidden attestation iframe created by `verify.register`). Telemetry (`pulse.walletconnect.org`) is intentionally not allowed.
 - Hash procedure (re-run whenever a CDN URL changes):
   1. Download the exact URL: `curl -sSL -o file "<url>"`. Check that it does not redirect (`-w '%{num_redirects}'` must be `0`) and that the URL names an exact version or file.
@@ -34,7 +34,7 @@ Network model: **Testnet** for the existing invoices, escrow, cards and verifica
 - Wallet ownership proof (below) depends on migration `20261211010000_wallet_ownership.sql` and `SUPABASE_SERVICE_ROLE_KEY` being configured; until both are in place, the ownership endpoints answer 503 and `/api/fund-testnet` refuses every wallet (fails closed).
 - A virtual card can be issued only for an address the user linked **and verified** (SEP-53, below; `ayn_wallets.verified_at` not null). The `ayn_virtual_card_issue_once` INSERT policy, redefined in `20261211050000_card_requires_verified_wallet.sql`, enforces this in the database; the client also hides the issue button and points to **Verificar propiedad** when the wallet is unverified, and translates the policy rejection. The explore/demo workspace does not issue cards. Cards issued before that migration to still-unverified wallets are **not revoked**: they keep resolving publicly (`resolve_ayn_virtual_card`) and receiving payments, because third parties may already hold their QR or link; only new issuance is blocked until the wallet is verified. Rebinding a card is not supported.
 - No secret code/PIN is stored, collected or used to authorize card transactions. Future PIN validation must be designed server-side with appropriate slow hashes, rate limits, session checks and wallet signing; never authorize a transfer using a short code alone.
-- No fiat bank rails, local banking QR provider, interchange, withdrawal or custody functionality is implemented. Mainnet transfers exist only in the isolated feature preview until independently reviewed. Testnet payment requests, merchant tools and escrow are **not** Mainnet-ready. Mainnet wallet compatibility, multi-signature accounts, fee handling, domain/CSP restrictions, and user-facing transaction disclosures require additional testing.
+- No fiat bank rails, local banking QR provider, interchange, withdrawal, custody, or Mainnet transfer functionality is implemented.
 - Free-tier resource limits, email delivery quotas and fraud/abuse controls require monitoring. Finance production requires external security review and legal/regulatory due diligence.
 
 ## Wallet ownership proof (SEP-53)
@@ -95,7 +95,7 @@ Server-only environment variables (Vercel → Settings → Environment Variables
 
 | Variable | Secret | Purpose |
 | --- | --- | --- |
-| `TRUSTLESS_WORK_API_KEY` | **yes** | v2 API key (`x-api-key`). Feature flag: unset → `/api/escrow-*` answer 503 `escrow_disabled`. |
+| `TRUSTLESS_WORK_API_KEY` | **yes** | v2 API key (`x-api-key`). If unset, the three payment endpoints return 503 `escrow_disabled`. |
 | `TRUSTLESS_WORK_API_URL` | no | Optional; only `https://beta.api.trustlesswork.com` is accepted (allowlist; v1 hosts and Mainnet are refused). |
 | `AYNQORA_ESCROW_PLATFORM_ADDRESS` | no | `roles.platform` (receives the 0 % fee). |
 | `AYNQORA_ESCROW_ADMIN_ADDRESS` | no | `roles.admin`: can call `update`/`manage_milestones`/`extend_ttl`. Cold wallet, never used in normal flows. |
@@ -105,6 +105,23 @@ Server-only environment variables (Vercel → Settings → Environment Variables
 | `USDC_ISSUER` | no | Optional override of Circle's Testnet USDC issuer (must also match `public.ayn_escrow_usdc_issuer()`). |
 
 The three AYNQORA addresses must be valid and distinct, otherwise the endpoints fail closed (503). No private key of AYNQORA is stored in Vercel or Supabase. `scripts/public-config.mjs` aborts the build if the TW key would end up in `window.AYNQORA_CONFIG`. **Do not rotate** platform/admin/resolver while escrows are open: each linked escrow stores the roles it was deployed with, and a mismatch with the environment blocks its actions (`config_drift`, 409) until reviewed.
+
+### Diagnosing a disabled escrow
+
+After deploying the updated Production variables, open `GET /api/escrow-health`. A disabled response uses HTTP 200 and reports only the first failed check, for example `{"ok":false,"status":"disabled","reason":"invalid_role_address"}`. Fix that check and repeat. The payment endpoints keep their generic 503 response.
+
+| Reason | What to check in Vercel |
+| --- | --- |
+| `missing_api_key` or `invalid_api_key` | Check the presence and local format of the Trustless Work key. |
+| `invalid_api_url` | Use the default Testnet URL. |
+| `invalid_role_address` or `overlapping_roles` | Supply three distinct, valid public addresses for platform, admin and resolver. |
+| `invalid_usdc_issuer` | Check the Testnet issuer override. |
+| `invalid_factory_allowlist` or `invalid_wasm_allowlist` | Check the required factory list and the optional 64-digit hexadecimal hashes. |
+| `invalid_supabase_config` | Check `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and the separate server secret `SUPABASE_SERVICE_ROLE_KEY`. |
+| `invalid_app_domain` | Set `AYNQORA_APP_DOMAIN` to the production hostname without a URL scheme or path. |
+| `invalid_config` | Review the configuration validator for an unmapped error. |
+
+The endpoint checks local configuration before querying Soroban. An `ok` result confirms the factory check. It does not authenticate with Trustless Work or Supabase, sign a transaction or confirm payment. Test the complete flow with separate merchant and payer wallets on Testnet.
 
 ### Dependency decision: `@stellar/stellar-sdk` 16.4.1 in the backend
 

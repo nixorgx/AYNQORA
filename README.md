@@ -42,6 +42,37 @@ Issuing a virtual card requires a wallet verified by the same SEP-53 proof (`ayn
 
 **Network clarification:** Transfers supported by the current release use Stellar Testnet, whose assets have **no monetary value**. Friendbot is a one-time activation faucet for **new** accounts on Testnet; it does not top up existing accounts or provide money. Actual Mainnet funds can be **viewed**, not transferred. This release does not provide fiat deposits/withdrawals, bank QR integration, custody, card processing or Mainnet settlement. Do not mistake the public exploration workspace for an authenticated bank account.
 
+## Try it in 2 minutes
+
+1. Open **https://aynqora.vercel.app/#/explore/overview** (no account needed; data stays in your browser, Stellar Testnet only).
+2. **Cobrar** (`#/explore/charge`): type an amount, generate the full-screen SEP-7 QR and wait for it to be detected on Horizon.
+3. **Recibir QR** (`#/explore/receive`): a reusable payment QR with a unique reference.
+4. Switch language (es / en / pt / fr) from the header.
+5. **Cobro con garantía (escrow)** needs a signed-in account (Supabase) and a Testnet wallet, so it is not available in explore mode. See below.
+
+## Trustless Work: "Cobro con garantía" (escrow)
+
+A merchant creates a charge held in a **Trustless Work escrow** (API v2 beta, single-release, USDC on Testnet). The customer funds it and only releases it when the goods or service arrive.
+
+**Flow:** `create (draft)` → payer opens `#/escrow/<id>` and **deploys + funds** (2 wallet signatures) → merchant marks **delivered** → payer **approves and releases** to the merchant. Either side can open a **dispute**, which freezes the funds.
+
+| Role in Trustless Work | Who |
+| --- | --- |
+| serviceProvider / receiver | The merchant |
+| approver / releaseSigner | The payer |
+| disputeResolver | A dedicated resolver address (manual arbitration from the Trustless Work back office; there is no in-app resolve screen yet) |
+| platform / admin | Distinct server-configured addresses (platform fee 0 %) |
+
+**Why it is trustworthy**
+- AYNQORA never signs. Trustless Work returns an unsigned XDR; our server **inspects it** (a single `invokeHostFunction`, the expected contract, function, arguments, authorization tree, fee and time bounds) before the user's wallet is asked to sign, and again before submitting.
+- The escrow status shown in the app is **derived from the chain** (Soroban RPC balance, Horizon funding transaction, contract flags), not trusted from the API or the client.
+- Endpoints require the user's Supabase session; the payload sent to Trustless Work is built only from the database row and server configuration; row-level security and column grants stop clients from editing status, contract or payer fields.
+
+**Honest status**
+- Implemented and covered by unit and mock-based tests (144 escrow tests). **Not yet exercised end to end against the real Trustless Work API** (needs `TRUSTLESS_WORK_API_KEY` and the factory contract address). The feature disables itself when that configuration is missing.
+- Testnet only. One milestone per escrow. No in-app dispute resolution, expiry or refund yet.
+- Details: [docs/TRUSTLESS_WORK_PLAN.md](docs/TRUSTLESS_WORK_PLAN.md) and [docs/SECURITY.md](docs/SECURITY.md).
+
 ## Architecture
 
 | Layer | Implementation |
@@ -69,7 +100,8 @@ All usage is on **Stellar Testnet** unless stated otherwise; nothing here moves 
 | SEP-7 | Payment requests are shared as `web+stellar:pay` links and QR codes; the QR scanner parses them back and rejects wrong networks. |
 | Friendbot | The `POST /api/fund-testnet` function calls the official Friendbot to activate **new** Testnet accounts, after checking the user session, wallet ownership and that the account does not exist yet. |
 | `@stellar/stellar-sdk` | Pinned in-browser build (v16.4.1, loaded from esm.sh) to build transactions, encode and decode XDR, and call Soroban RPC. |
-| Wallet: Varial (formerly Freighter) | The user reviews and signs transactions in the extension; the site never sees a secret key. A multi-wallet kit is not part of this release. |
+| Wallet: Varial (formerly Freighter) | The user reviews and signs transactions in the extension; the site never sees a secret key. Stellar Wallets Kit also offers xBull, Albedo, LOBSTR and WalletConnect (Albedo and xBull cannot sign messages, so they cannot prove wallet ownership). |
+| Trustless Work (escrow API v2 beta) | "Cobro con garantía": deploy, fund, deliver, approve and release, dispute. The XDR it returns is inspected before signing; status is derived on-chain. See the section above. |
 | Soroban RPC (`soroban-testnet.stellar.org`) + Reflector | Optional price conversion in the payment-request form. The browser **simulates** read-only `lastprice` and `decimals` calls on a Reflector oracle contract; nothing is signed or submitted. See below. |
 
 ### Reflector price conversion

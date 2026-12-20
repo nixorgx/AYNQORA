@@ -45,13 +45,16 @@
       "maxDuration": 15
     },
     "api/escrow-action.js": {
-      "maxDuration": 30
+      "maxDuration": 60
     },
     "api/escrow-submit.js": {
       "maxDuration": 60
     },
     "api/escrow-sync.js": {
       "maxDuration": 30
+    },
+    "api/escrow-health.js": {
+      "maxDuration": 15
     },
     "api/smart-quote.js": {
       "maxDuration": 10

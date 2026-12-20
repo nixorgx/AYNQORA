@@ -1,0 +1,36 @@
+name: Escrow health
+# Trustless Work redeploys its Testnet factory (new address and WASM hash) on every beta release. When that
+# happens the escrow allowlist in Vercel goes stale and every deploy fails closed. This job asks the live
+# /api/escrow-health endpoint, which compares the configured factories with Soroban RPC, and fails when stale
+# so GitHub notifies the repository owner. A flaky RPC ('unknown') or an unconfigured escrow ('disabled') only warns.
+on:
+  schedule:
+    - cron: '17 13 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the escrow configuration against Testnet
+        env:
+          BASE_URL: ${{ vars.AYNQORA_URL || 'https://aynqora.vercel.app' }}
+        run: |
+          set -euo pipefail
+          body=$(curl --fail --silent --show-error --max-time 30 "${BASE_URL%/}/api/escrow-health")
+          echo "$body"
+          status=$(printf '%s' "$body" | jq -r '.status')
+          case "$status" in
+            ok)
+              echo "Escrow configuration matches Testnet."
+              ;;
+            stale)
+              echo "::error title=Escrow configuration is stale::The configured Trustless Work factory no longer exists or runs a different WASM. Update AYNQORA_ESCROW_FACTORY_CONTRACTS and AYNQORA_ESCROW_WASM_HASHES in Vercel and redeploy."
+              exit 1
+              ;;
+            *)
+              echo "::warning title=Escrow health is '$status'::Not verified this run (disabled configuration or Soroban RPC unreachable)."
+              ;;
+          esac
