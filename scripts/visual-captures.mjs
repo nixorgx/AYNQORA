@@ -91,6 +91,9 @@ try {
     await page.locator('[data-charge-mode="quick"]').waitFor();
     for(const mode of ['quick','requests']){
       await page.locator('[data-charge-mode="'+mode+'"]').click();
+      await page.locator('main[data-view="'+(mode==='quick'?'charge':'requests')+'"]').waitFor();
+      await page.locator('[data-charge-mode="'+mode+'"][aria-current="page"]').waitFor();
+      await page.evaluate(async()=>{await document.fonts.ready;});
       const bounds=await page.evaluate(()=>{
         const rect=selector=>{const r=document.querySelector(selector).getBoundingClientRect();return [r.x,r.y,r.width,r.height].map(x=>Math.round(x*100)/100)};
         return {title:rect('main h1'),nav:rect('.charge-mode-nav'),main:rect('main .container'),scroll:document.documentElement.scrollWidth-innerWidth};
