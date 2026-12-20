@@ -40,7 +40,7 @@ async function reachable(control){
     return el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
   })).toBe(true);
 }
-for(const width of [375,768,1024,1280,1440]){
+for(const width of [320,375,390,768,1024,1280,1440]){
   test('una sola navegación y dos espacios a '+width+' px',async({page})=>{
     await fixture(page);
     await page.setViewportSize({width,height:812});
