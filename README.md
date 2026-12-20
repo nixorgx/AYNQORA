@@ -35,7 +35,7 @@ AYNQORA brings these workflows together in a multilingual web application. Users
 | Invoices and requests | Create a request with an amount and concept; share the link or QR; reconcile it against Stellar. |
 | Business | Separate merchant identity and verified Testnet wallet; requests, confirmed-payment totals, recent revenue, filters and CSV export. |
 | Escrow | Trustless Work single-release USDC escrow: deployment, funding, delivery workflow, approval/release and dispute initiation. |
-| Reflector | Read-only oracle pricing for supported XLM/USD conversions; an explicitly manual reference is used for BOB. |
+| Reflector | Read-only oracle pricing for supported XLM/USD conversions; explicitly manual references are used for BOB and CLP. |
 | Smart QR | Scan AYNQORA, SEP-7 and supported EMV QR formats; preview BOB reference or sandbox conversions. No bank settlement. |
 | Virtual payment card | A public AYNQORA payment ID and QR linked to a verified Testnet address; six selectable card designs. Not a debit/credit card. |
 | User experience | Responsive Personal and Business workspaces, Google/email sign-in, profile settings and four languages (ES, EN, PT, FR). |
@@ -123,7 +123,7 @@ AYNQORA never asks for seed phrases or private keys. The server checks the retur
 | Stellar Wallets Kit | Wallet selection, including Varial (formerly Freighter); the user authorizes transactions in the wallet. |
 | Circle test USDC | Testnet stablecoin; the configured issuer and destination trustline are checked before use. |
 
-The [Reflector production browser check](https://github.com/nixorgx/AYNQORA/actions/runs/50643855352) recorded live Testnet oracle reads. AYNQORA rejects unavailable or stale prices; BOB conversion is derived from a clearly labeled manual reference, not a BOB pair supplied by Reflector. Smart QR quotes are separate and do not execute fiat or bank transfers.
+The [Reflector production browser check](https://github.com/nixorgx/AYNQORA/actions/runs/50643855352) recorded live Testnet oracle reads. AYNQORA rejects unavailable or stale prices; BOB conversion is derived from a clearly labeled manual reference, not a BOB pair supplied by Reflector. Quick charge and direct payment requests also accept whole Chilean pesos (CLP) using the dated Banco Central de Chile observed-dollar reference (1 USD = 1,012.70 CLP, 2026-12-18). This is a fixed demo reference, not live FX: the user receives XLM or test USDC, not CLP. Smart QR quotes are separate and do not execute fiat or bank transfers.
 
 **Track:** general Build Your Bridge — Payments & Remittances. The Fystack/Gaian sponsored track is not claimed.
 
