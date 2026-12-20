@@ -1,6 +1,25 @@
 # AYNQORA
 
-**Secure, noncustodial payments and QR requests on Stellar.**
+**Cobros por enlace o QR y conciliación sobre Stellar Testnet para comercios y profesionales de Latinoamérica.** El comercio verifica cada pago contra la red. Para encargos, un contrato de garantía permite separar el depósito de la aceptación de la entrega. Cada parte conserva su billetera.
+
+## Demostración y evidencia · Build Your Bridge 2026
+
+- [Aplicación pública](https://aynqora.vercel.app) y [diagnóstico de garantía](https://aynqora.vercel.app/api/escrow-health). Production sirve la web. Todos los pagos de la demo utilizan activos de Testnet sin valor económico.
+- [Pruebas de la corrección Business](https://github.com/nixorgx/AYNQORA/actions/runs/50643855351) en `3f68e90`. Pasaron 534 casos Node y 52 Playwright. Los escenarios de garantía usan dobles de prueba. [Fallo reproducido antes del cambio](https://github.com/nixorgx/AYNQORA/actions/runs/50643637348).
+- [Lectura real de Reflector y formulario en producción](https://github.com/nixorgx/AYNQORA/actions/runs/50643855352). El navegador consultó Soroban Testnet sin enviar transacciones. La equivalencia en BOB combina el precio XLM/USD con una referencia manual. No existe liquidación bancaria.
+- La lectura de la factory y la prueba de interfaz no prueban un depósito. Para declarar la garantía completada se necesitan el ID del contrato, hashes de las operaciones confirmadas y saldos conciliados. No hay evidencia de un ciclo firmado completo en esta revisión.
+
+### Recorrido de dos minutos
+
+1. En dos perfiles con usuarios distintos, conecta las billeteras Testnet del comercio y del cliente. Verifica la comercial desde Business mediante SEP-53. Nunca uses los roles de plataforma, administración o arbitraje para pagar. Para USDC ambos necesitan una línea del emisor de Testnet y el cliente necesita saldo.
+2. En Cobrar crea una solicitud por 1 XLM y comparte el QR. Antes de autorizarla, el cliente comprueba destino, red, importe y memo. El comercio verifica el comprobante en Horizon y vuelve a abrir el historial.
+3. En Business crea un encargo de 1 USDC de prueba. Abre su enlace en el perfil del cliente. Revisa y firma por separado despliegue y depósito. Comprueba el contrato y espera a que el saldo esté retenido. El comercio marca la entrega. Espera a `delivered` y revisa el trabajo antes de aprobar, aunque la aplicación permita confirmar antes.
+4. El cliente libera el importe. Contrasta el abono al comercio, el saldo final del contrato, las comisiones de red y ambas sesiones tras recargar. Si algo tarda, consulta el hash y sincroniza antes de reintentar. Una disputa suspende la liberación ordinaria y requiere arbitraje manual.
+
+### Configuración del servidor
+
+Vercel Production usa `AYNQORA_ESCROW_PLATFORM_ADDRESS`, `AYNQORA_ESCROW_ADMIN_ADDRESS` y `AYNQORA_ESCROW_RESOLVER_ADDRESS` para roles separados, `AYNQORA_ESCROW_FACTORY_CONTRACTS` y `AYNQORA_ESCROW_WASM_HASHES` para verificar el contrato. `TRUSTLESS_WORK_API_KEY` y `SUPABASE_SERVICE_ROLE_KEY` son secretos exclusivos del servidor. Consulta la configuración pública y la arquitectura más abajo. No descargues secretos de producción para pruebas.
+
 
 ![AYNQORA original logomark](./assets/aynqora-original-mark.png)
 
@@ -69,7 +88,7 @@ A merchant creates a charge held in a **Trustless Work escrow** (API v2 beta, si
 - Endpoints require the user's Supabase session; the payload sent to Trustless Work is built only from the database row and server configuration; row-level security and column grants stop clients from editing status, contract or payer fields.
 
 **Honest status**
-- Implemented and covered by unit and mock-based tests (144 escrow tests). **Not yet exercised end to end against the real Trustless Work API** (needs `TRUSTLESS_WORK_API_KEY` and the factory contract address). The feature disables itself when that configuration is missing.
+- The escrow API checks the exact owner and address in either verified personal Testnet wallets or verified Business profiles. A matching address under a different owner does not qualify. The two records stay separate. Real signing and settlement require independent verification.
 - Testnet only. One milestone per escrow. No in-app dispute resolution, expiry or refund yet.
 - Details: [docs/TRUSTLESS_WORK_PLAN.md](docs/TRUSTLESS_WORK_PLAN.md) and [docs/SECURITY.md](docs/SECURITY.md).
 
@@ -108,7 +127,7 @@ All usage is on **Stellar Testnet** unless stated otherwise; nothing here moves 
 
 [Reflector](https://reflector.network) is a price oracle deployed as Soroban contracts. The payment-request form can take an amount in USD or BOB and shows the equivalent in the request asset (XLM) before the request is created. The request is stored in the asset amount only, so the database and `verify-payment` are unchanged.
 
-- **Contract:** the Testnet "External CEXs & DEXs" feed, `CCYOZJCOPG34LLQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63`, from the Stellar Developer Docs list of [oracle providers](https://developers.stellar.org/docs/data/oracles/oracle-providers). The same page lists a fiat feed (`CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W`) and a Stellar DEX feed. On Soroban Testnet RPC the crypto feed answered `decimals()` = 14, `resolution()` = 300 s and `lastprice` for XLM and USDC, quoted in USD. Testnet contracts can change after a network reset; override the address with `REFLECTOR_CONTRACT` at build time (emitted as `window.AYNQORA_CONFIG.reflectorContract`). If the oracle address is wrong or the oracle does not answer, the USD/BOB options are disabled with a message and the amount must be entered directly in the asset.
+- **Contract:** the Testnet "External CEXs & DEXs" feed, `CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63`, from the Stellar Developer Docs list of [oracle providers](https://developers.stellar.org/docs/data/oracles/oracle-providers). The same page lists a fiat feed (`CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W`) and a Stellar DEX feed. On Soroban Testnet RPC the crypto feed answered `decimals()` = 14, `resolution()` = 300 s and `lastprice` for XLM and USDC, quoted in USD. Testnet contracts can change after a network reset; override the address with `REFLECTOR_CONTRACT` at build time (emitted as `window.AYNQORA_CONFIG.reflectorContract`). If the oracle address is wrong or the oracle does not answer, the USD/BOB options are disabled with a message and the amount must be entered directly in the asset.
 - **Calls:** `lastprice(Asset::Other(Symbol))` returns `Option<{price: i128, timestamp: u64}>` and `decimals()` returns `u32`. The price is divided by `10^decimals`; AYNQORA keeps it as an integer and converts with BigInt arithmetic in 7-decimal units (round half up), never with floats.
 - **Safeguards:** 8 s timeout, 30 s in-memory cache, and prices older than 15 minutes are refused.
 - **BOB is not an oracle value.** The Reflector fiat feed has no BOB pair (checked on Testnet). BOB uses a manual reference constant, `USD_BOB_REFERENCE = 6.96` in `src/pricing.js` (Bolivia's official fixed rate). The market rate may differ; review it and override with `USD_BOB_RATE` at build time if needed. The form states that this rate does not come from the oracle.
@@ -137,6 +156,26 @@ Create a Google Cloud OAuth 2.0 web client and allow:
 Set Client ID/Secret in **Supabase Dashboard → Authentication → Sign In / Providers → Google**. Verify **Authentication → URL Configuration** site URL `https://aynqora.vercel.app` and redirect allowlist `https://aynqora.vercel.app/**`. Do not paste OAuth secrets in GitHub or ChatGPT.
 
 ## Running locally
+
+Windows PowerShell with Node 22 and a separate development Supabase project. Stop on any nonzero exit code. Use only public settings in the local web build.
+
+```powershell
+if (!(Test-Path .env.local)) { Copy-Item .env.example .env.local }
+# Configure the public development URL and publishable key before building.
+npm.cmd ci
+npm.cmd run check
+npm.cmd test
+npm.cmd run build
+npx.cmd playwright install chromium
+npm.cmd run test:e2e
+# Optional live read-only check of Testnet and the production guest form
+node scripts/check-reflector.mjs
+npm.cmd run dev
+```
+
+The local static server does not provide the Vercel wallet or escrow endpoints. Use an isolated Preview for those tests.
+
+### Unix-like shells
 
 Node.js 22.x required. Frontend modules use pinned CDN packages; internet is required for auth SDK, QR libraries and wallet adapter.
 
