@@ -2481,7 +2481,7 @@ document.addEventListener('submit',async event => {
     if(commercial&&!isBusinessConfigured(state.business)){notify('Configura tu negocio antes de cobrar.');return;}
     const address=commercial?state.business.wallet_address:state.demo?state.account:(state.virtualCard?.wallet_address||state.account);
     if(!isPublicKey(address)){notify('Vincula una cuenta Stellar antes de generar un cobro.');return;}
-    if(commercial ? !Boolean(state.business?.verified_at) : needsVerifiedWallet()){notify(i18n('Verifica la propiedad de tu billetera antes de cobrar.',state.locale));return;}
+    if(commercial ? (!state.demo && !Boolean(state.business?.verified_at)) : needsVerifiedWallet()){notify(i18n('Verifica la propiedad de tu billetera antes de cobrar.',state.locale));return;}
     const amount=cleanAmount(commercial?String(data.get('amount')||'').replace(',','.'):data.get('amount'));
     if(!amount){flagInvalid(form,'amount','Introduce un importe válido con hasta siete decimales.');return;}
     const concept=truncate(String(data.get('concept')||'').trim(),90);
