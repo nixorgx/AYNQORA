@@ -20,8 +20,12 @@ try {
   ];
   const sizes=[[320,568],[375,812],[390,844],[430,932],[768,1024],[1024,768],[1440,900],[1920,1080]];
   const observed=[];
+  const overrides=await readFile(new URL('./candidate-interface.css',import.meta.url),'utf8');
   const evidence='visual-review';
   await mkdir(evidence,{recursive:true});
+  for(const version of ['antes','despues']) {
+  const folder=evidence+'/'+version;
+  await mkdir(folder,{recursive:true});
   for(const [width,height] of sizes){
     const page=await browser.newPage({viewport:{width,height},locale:'es-BO',reducedMotion:'reduce'});
     const errors=[];
@@ -29,6 +33,9 @@ try {
     const address=makeTestPublicKey(),payer=makeTestPublicKey(2);
     const user={id:'visual-test-user',email:'visual@example.invalid',email_confirmed_at:'2026-12-20T00:00:00Z'};
     await mockPlatform(page,{user});
+    if(version==='despues')await page.route('**/src/interface.css',r=>r.fulfill({contentType:'text/css',body:overrides}));
+    await page.unroute(/https:\/\/(cdn\.jsdelivr\.net|unpkg\.com)\/.*/);
+    await page.route(/https:\/\/(cdn\.jsdelivr\.net|unpkg\.com)\/.*/,r=>/\/qrcodejs@/.test(r.request().url())?r.continue():r.abort());
     await page.route('**/config.js', route=>route.fulfill({contentType:'text/javascript',body:`
       window.AYNQORA_CONFIG={supabaseUrl:'https://e2e-project.supabase.co',supabasePublishableKey:'sb_publishable_${'e'.repeat(30)}'};
       const create=window.supabase.createClient;
@@ -46,7 +53,12 @@ try {
             key==='maybeSingle'?async()=>({data:rows[0],error:null}):()=>chain});
           return chain;
         };
-        client.rpc=(name,...params)=>name==='resolve_ayn_virtual_card'?Promise.resolve({data:[card],error:null}):rpc(name,...params);
+        client.rpc=(name,...params)=>{
+          if(name==='resolve_ayn_virtual_card')return Promise.resolve({data:[card],error:null});
+          if(name==='ayn_public_request')return Promise.resolve({data:[{business_name:'Café Andino',wallet_address:business,
+            wallet_verified:true,asset_code:'XLM',asset_issuer:'',amount:'12345.1234567',memo:'PRUEBA-42',concept:'Pedido de impresión para la demostración de AYNQORA',status:'pending',expires_at:'2099-01-01T00:00:00Z',network:'testnet'}],error:null});
+          return rpc(name,...params);
+        };
         return client;
       };
     `}));
@@ -54,6 +66,7 @@ try {
     await mockPayerAccount(page,payer,{usdc:'100.0000000'});
     const authPage=await browser.newPage({viewport:{width,height},locale:'es-BO',reducedMotion:'reduce'});
     await mockPlatform(authPage);
+    if(version==='despues')await authPage.route('**/src/interface.css',r=>r.fulfill({contentType:'text/css',body:overrides}));
     await escrowServer(page,address,payer,{amount:'123456.1234567',concept:'Pedido comercial de impresión con entrega coordinada y aceptación explícita del cliente',status:'delivered',contract_id:'C'+'D'.repeat(55),payer_address:payer});
     for(const [name,hash] of cases){
       const view=['landing','terms','login','register','forgot','reset'].includes(name)?authPage:page;
@@ -63,10 +76,12 @@ try {
       if(hash.startsWith('#/app/'))await page.locator('main[data-view="'+name+'"]').waitFor();
       await view.evaluate(async()=>{await document.fonts.ready;});
       if(name==='business')await view.locator('#business-escrow-form').waitFor({timeout:5000});
+      if(name==='pay-link')await view.locator('.pay-amount').waitFor({timeout:5000});
+      if(name==='card' && width===390)await view.locator('#ayn-card-theme-trigger').click();
       const widthInfo=await view.evaluate(()=>({w:innerWidth,scroll:document.documentElement.scrollWidth}));
-      observed.push({name,width,height,overflow:widthInfo.scroll-widthInfo.w,errors:errors.splice(0)});
+      observed.push({version,name,width,height,overflow:widthInfo.scroll-widthInfo.w,errors:errors.splice(0)});
       if([390,1440].includes(width)||name==='escrow'||name==='landing'){
-        await view.screenshot({path:evidence+'/'+width+'-'+name+'.png',animations:'disabled',fullPage:true});
+        await view.screenshot({path:folder+'/'+width+'-'+name+'.png',animations:'disabled',fullPage:true});
       }
     }
     await page.close();
@@ -77,6 +92,7 @@ try {
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     await mockPlatform(page);
+    if(version==='despues')await page.route('**/src/interface.css',r=>r.fulfill({contentType:'text/css',body:overrides}));
     const address=makeTestPublicKey(),payer=makeTestPublicKey(2);
     await escrowServer(page,address,payer,{status:'disputed',concept:'Pedido comercial de impresión con entrega coordinada y aceptación explícita',contract_id:'C'+'D'.repeat(55),payer_address:payer});
     await page.goto(root+'/#/');
@@ -89,16 +105,17 @@ try {
       if(name==='escrow')await page.locator('.escrow-timeline').waitFor();
       await page.evaluate(async()=>{await document.fonts.ready;});
       const result=await page.evaluate(()=>({lang:document.documentElement.lang,overflow:document.documentElement.scrollWidth-innerWidth}));
-      observed.push({name,width:320,height:568,locale,...result,errors:errors.splice(0)});
-      await page.screenshot({path:evidence+'/'+locale+'-'+name+'.png',animations:'disabled',fullPage:true});
+      observed.push({version,name,width:320,height:568,locale,...result,errors:errors.splice(0)});
+      await page.screenshot({path:folder+'/'+locale+'-'+name+'.png',animations:'disabled',fullPage:true});
     }
     await page.close();
+  }
   }
   await writeFile(evidence+'/measurements.json',JSON.stringify(observed,null,2));
   for(const record of observed.filter(r=>r.overflow>1||r.errors.length||r.locale&&r.lang!==r.locale))console.log('REVIEW',JSON.stringify(record));
   console.log('MEASURED',observed.length);
   const gallery=await browser.newPage();
-  for(const file of ['1440-landing','390-landing','390-escrow','1440-overview','390-business','390-card']){
+  for(const file of ['1440-landing','390-landing','390-escrow','1440-escrow','1440-overview','390-business','390-card','390-pay-link'].map(name=>'despues/'+name)){
     const content=(await readFile(evidence+'/'+file+'.png')).toString('base64');
     const thumbnail=await gallery.evaluate(async ({content,file})=>{
       const img=new Image();
@@ -111,7 +128,7 @@ try {
       canvas.getContext('2d').drawImage(img,0,0,img.width*scale,img.height*scale);
       return canvas.toDataURL('image/jpeg',.62).split(',')[1];
     },{content,file});
-    for(const [i,chunk] of thumbnail.match(/.{1,7000}/g).entries())console.log('SCREEN '+file+' '+i+' '+chunk);
+    for(const [i,chunk] of thumbnail.match(/.{1,7000}/g).entries())console.log('SCREEN '+file.split('/').pop()+' '+i+' '+chunk);
   }
   await gallery.close();
 } finally {
