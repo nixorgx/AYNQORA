@@ -89,6 +89,12 @@ function supabase(state, u, method, options) {
     row.last_synced_at = JSON.parse(options.body).last_synced_at;
     return jsonResponse(200, [{ id: row.id }]);
   }
+  if (path === '/rest/v1/ayn_businesses') {
+    const business = state.business;
+    const matches = business && eq('user_id', business.owner) && eq('wallet_address', business.address)
+      && q('verified_at') === 'not.is.null' && business.verified && q('select') === 'verified_at';
+    return jsonResponse(200, matches ? [{ verified_at: '2026-12-20T01:00:00Z' }] : []);
+  }
   if (path === '/rest/v1/ayn_wallets') return jsonResponse(200, state.verified ? [{ verified_at: '2026-12-01T00:00:00Z' }] : []);
   if (path === '/rest/v1/ayn_escrow_intents' && method === 'POST') {
     if (state.intentInsert) return state.intentInsert();
@@ -415,4 +421,22 @@ test('upstream failures are reported generically', async () => {
   const res = await sync(state, { body: { escrowId: ESCROW_ID }, user: MERCHANT_USER });
   assert.equal(res.statusCode, 422);
   assert.doesNotMatch(JSON.stringify(res.body), /secret upstream detail|ESCROW_NOT_FOUND/);
+});
+
+test('a verified Business wallet can deploy without a personal wallet link', async () => {
+  const state = world({ verified: false });
+  state.business = { owner: MERCHANT_USER, address: merchant.address, verified: true };
+  const res = await action(state, { body: { escrowId: ESCROW_ID, action: 'deploy', signer: payer.address }, user: PAYER_USER });
+  assert.equal(res.statusCode, 201);
+  assert.equal(state.lastPayload.roles.receiver, merchant.address);
+});
+
+test('Business proof must match the merchant owner and exact verified address', async () => {
+  for (const change of [{owner: OTHER_USER}, {address: payer.address}, {verified: false}]) {
+    const state = world({ verified: false });
+    state.business = { owner: MERCHANT_USER, address: merchant.address, verified: true, ...change };
+    const res = await action(state, { body: { escrowId: ESCROW_ID, action: 'deploy', signer: payer.address }, user: PAYER_USER });
+    assert.equal(res.statusCode, 409);
+    assert.equal(state.intents.length, 0);
+  }
 });

@@ -1,4 +1,11 @@
 export const extraEntries = [
+  ["Propiedad de la billetera comercial","Business wallet ownership","Propriedade da carteira comercial","Propriété du portefeuille professionnel"],
+  ["Habilitar USDC comercial","Enable business USDC","Ativar USDC comercial","Activer les USDC professionnels"],
+  ["Cobro con garantía · USDC Testnet","Escrow payment · USDC Testnet","Cobrança com garantia · USDC Testnet","Paiement sous séquestre · USDC Testnet"],
+  ["Verifica primero la billetera comercial en el panel superior.","Verify your business wallet in the panel above first.","Primeiro verifique a carteira comercial no painel acima.","Vérifiez d’abord le portefeuille professionnel dans le panneau ci-dessus."],
+  ["La firma SEP-53 de esta dirección quedó registrada para este negocio.","The SEP-53 signature for this address was recorded for this business.","A assinatura SEP-53 deste endereço foi registrada para este negócio.","La signature SEP-53 de cette adresse a été enregistrée pour cette entreprise."],
+  ["Verifica la propiedad firmando únicamente un mensaje de aynqora.vercel.app en Testnet. No mueve fondos.","Sign only a message from aynqora.vercel.app on Testnet to verify ownership. No funds move.","Assine apenas uma mensagem de aynqora.vercel.app na Testnet para verificar a propriedade. Nenhum valor será transferido.","Signez uniquement un message de aynqora.vercel.app sur Testnet pour confirmer la propriété. Aucun fonds ne sera transféré."],
+  ["El cliente deposita USDC en una garantía. Solo se libera cuando confirma la entrega.","The customer deposits USDC in escrow and releases it by accepting the delivery.","O cliente deposita USDC em garantia e libera o valor ao aceitar a entrega.","Le client dépose les USDC sous séquestre et les libère en acceptant la livraison."],
   ["Privacidad","Privacy","Privacidade","Confidentialité"],
   ["Menú","Menu","Menu","Menu"],
   ["Recibir en","Receive in","Receber em","Recevoir en"],

@@ -52,17 +52,23 @@ export function createEscrowStore(config, fetchImpl = globalThis.fetch) {
       return rows[0] || null;
     },
     async isMerchantWalletVerified(row) {
-      const url = rest('ayn_wallets');
-      url.searchParams.set('select', 'verified_at');
-      url.searchParams.set('user_id', 'eq.' + row.user_id);
-      url.searchParams.set('public_key', 'eq.' + row.merchant_address);
-      url.searchParams.set('network', 'eq.testnet');
-      url.searchParams.set('verified_at', 'not.is.null');
-      url.searchParams.set('limit', '1');
-      const response = await request(url.toString(), { headers: service() });
-      if (!response.ok) throw new StoreError('read_failed', response.status);
-      const rows = await json(response);
-      return Array.isArray(rows) && rows.length === 1 && Boolean(rows[0]?.verified_at);
+      // Mirror ayn_escrow_insert. Never borrow another user's proof or change either wallet.
+      if (!row.user_id || !row.merchant_address || row.network !== 'testnet') return false;
+      for (const [table, column] of [['ayn_wallets', 'public_key'], ['ayn_businesses', 'wallet_address']]) {
+        const url = rest(table);
+        url.searchParams.set('select', 'verified_at');
+        url.searchParams.set('user_id', 'eq.' + row.user_id);
+        url.searchParams.set(column, 'eq.' + row.merchant_address);
+        if (table === 'ayn_wallets') url.searchParams.set('network', 'eq.testnet');
+        url.searchParams.set('verified_at', 'not.is.null');
+        url.searchParams.set('limit', '1');
+        const response = await request(url.toString(), { headers: service() });
+        if (!response.ok) throw new StoreError('read_failed', response.status);
+        const rows = await json(response);
+        if (!Array.isArray(rows) || rows.length > 1) throw new StoreError('malformed');
+        if (rows.length) return Boolean(rows[0]?.verified_at);
+      }
+      return false;
     },
     /** Inserts an intent. Returns { ok: true } or { ok: false, rateLimited }. The DB trigger enforces limits. */
     async insertIntent(intent) {
