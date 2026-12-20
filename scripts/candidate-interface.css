@@ -933,14 +933,32 @@ h1,h2,h3 { word-spacing:.04em; }
   gap:8px;
 }
 .charge-workspace #request-history .empty p { margin-inline:0; }
-.charge-workspace #receive-address {
-  min-height:50px;
-  padding-block:8px;
-  height:auto;
-  resize:none;
-  overflow-wrap:anywhere;
+.charge-address {
+  display:grid;
+  min-width:0;
   font:500 .78rem/1.42 ui-monospace,monospace;
+}
+.charge-workspace .charge-address input {
+  grid-area:1 / 1;
+  min-width:0;
+  min-height:50px;
+  padding:8px 12px;
+  font:inherit;
   background:var(--surface-tint);
+}
+.charge-address-wrap {
+  grid-area:1 / 1;
+  z-index:1;
+  align-self:center;
+  padding:9px 13px;
+  overflow-wrap:anywhere;
+  pointer-events:none;
+}
+.charge-address:has(.charge-address-wrap) input:not(:focus) { color:transparent; }
+.charge-address:focus-within .charge-address-wrap { visibility:hidden; }
+@media (forced-colors: active) {
+  .charge-address:has(.charge-address-wrap) input:not(:focus) { color:CanvasText; }
+  .charge-address-wrap { display:none; }
 }
 .charge-workspace .request-workspace .form-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
 .charge-workspace .request-workspace .field :is(input,select) { min-height:44px; }

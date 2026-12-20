@@ -3,9 +3,9 @@ on: pull_request
 permissions:
   contents: read
 jobs:
-  diagnose:
+  captures:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -14,10 +14,11 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci
-      - run: |
-          ls tests/*test.js
-          cp scripts/candidate-app.js src/app.js
-          cp scripts/candidate-pos.js src/pos-view.js
-          cp scripts/candidate-styles.css src/styles.css
-          cp scripts/candidate-interface.css src/interface.css
-          node --test --test-timeout=12000 --test-reporter=spec tests/*.test.js
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/visual-captures.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: aynqora-visual-review
+          path: visual-review/
+          retention-days: 14

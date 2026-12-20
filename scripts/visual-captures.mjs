@@ -125,6 +125,7 @@ try {
       await authPage.evaluate(address=>localStorage.setItem('aynqora.testnet.workspace.v1',
         JSON.stringify({address,requests:[],business:null})),address);
       await authPage.goto(root+'/#/explore/charge');
+      await authPage.reload();
       await authPage.locator('[data-key="1"]').click();
       await authPage.locator('[data-action="pos-generate"]').click();
       await authPage.locator('#pos-overlay').waitFor();
