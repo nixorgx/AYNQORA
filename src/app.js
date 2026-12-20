@@ -1257,16 +1257,16 @@ function businessPage(){
     </section>
 
     <section class="card panel ownership-panel" aria-label="Propiedad de la billetera comercial">
-      <div class="card-head"><div><h3 role="heading" aria-level="2">Propiedad de la billetera comercial</h3></div>\${verified?'<span class="tag confirmed">Verificada</span>':'<span class="tag pending">Sin verificar</span>'}</div>
-      <p class="tiny">Cuenta comercial Stellar Testnet: <code>\${e(address)}</code>. Independiente de tu billetera personal.</p>
-      \${state.demo?'<div class="notice">Inicia sesión para verificar una billetera real.</div>':verified?'<p class="tiny">La firma SEP-53 de esta dirección quedó registrada para este negocio.</p>':\`
+      <div class="card-head"><div><h3 role="heading" aria-level="2">Propiedad de la billetera comercial</h3></div>${verified?'<span class="tag confirmed">Verificada</span>':'<span class="tag pending">Sin verificar</span>'}</div>
+      <p class="tiny">Cuenta comercial Stellar Testnet: <code>${e(address)}</code>. Independiente de tu billetera personal.</p>
+      ${state.demo?'<div class="notice">Inicia sesión para verificar una billetera real.</div>':verified?'<p class="tiny">La firma SEP-53 de esta dirección quedó registrada para este negocio.</p>':`
         <p class="tiny">Verifica la propiedad firmando únicamente un mensaje de aynqora.vercel.app en Testnet. No mueve fondos.</p>
-        <div class="form-buttons"><button class="btn btn-primary" type="button" data-action="business-verify-ownership" \${state.businessVerifyBusy?'disabled':''}>\${icon('shield',17)} \${state.businessVerifyBusy?'Esperando firma...':'Verificar propiedad'}</button></div>\`}
-      \${state.businessVerifyMessage?'<p class="funding-feedback" role="status">'+e(state.businessVerifyMessage)+'</p>':''}
-      \${state.businessVerifyError?'<p class="funding-feedback funding-error" role="alert">'+e(state.businessVerifyError)+'</p>':''}
-      \${!state.demo?'<div class="form-buttons"><button class="btn btn-outline btn-small" type="button" data-action="business-enable-usdc" '+(state.businessTrustBusy?'disabled':'')+'>'+icon('wallet',16)+' '+(state.businessTrustBusy?'Esperando firma...':'Habilitar USDC comercial')+'</button></div>':''}
-      \${state.businessTrustMessage?'<p class="funding-feedback" role="status">'+e(state.businessTrustMessage)+'</p>':''}
-      \${state.businessTrustError?'<p class="funding-feedback funding-error" role="alert">'+e(state.businessTrustError)+'</p>':''}
+        <div class="form-buttons"><button class="btn btn-primary" type="button" data-action="business-verify-ownership" ${state.businessVerifyBusy?'disabled':''}>${icon('shield',17)} ${state.businessVerifyBusy?'Esperando firma...':'Verificar propiedad'}</button></div>`}
+      ${state.businessVerifyMessage?'<p class="funding-feedback" role="status">'+e(state.businessVerifyMessage)+'</p>':''}
+      ${state.businessVerifyError?'<p class="funding-feedback funding-error" role="alert">'+e(state.businessVerifyError)+'</p>':''}
+      ${!state.demo?'<div class="form-buttons"><button class="btn btn-outline btn-small" type="button" data-action="business-enable-usdc" '+(state.businessTrustBusy?'disabled':'')+'>'+icon('wallet',16)+' '+(state.businessTrustBusy?'Esperando firma...':'Habilitar USDC comercial')+'</button></div>':''}
+      ${state.businessTrustMessage?'<p class="funding-feedback" role="status">'+e(state.businessTrustMessage)+'</p>':''}
+      ${state.businessTrustError?'<p class="funding-feedback funding-error" role="alert">'+e(state.businessTrustError)+'</p>':''}
     </section>
     <div class="business-toolbar"><div><h3 role="heading" aria-level="2">Resumen de ventas</h3><p class="tiny">Solo solicitudes conciliadas. Los filtros de búsqueda y estado se aplican al historial.</p></div><div class="field business-period"><label for="business-period">Período</label><select id="business-period">${BUSINESS_PERIODS.map(key=>`<option value="${key}" ${state.businessPeriod===key?'selected':''}>${periodLabels[key]}</option>`).join('')}</select></div></div>
     <div class="business-metrics">
@@ -1288,10 +1288,10 @@ function businessPage(){
         <form id="business-escrow-form" class="escrow-business-form">
           <h3>Cobro con garantía · USDC Testnet</h3>
           <p class="tiny">El cliente deposita USDC en una garantía. Solo se libera cuando confirma la entrega.</p>
-          <div class="field"><label for="business-escrow-amount">Monto en USDC</label><input id="business-escrow-amount" name="amount" inputmode="decimal" placeholder="1.00" required maxlength="20" \${!ready||!verified||state.requestBusy?'disabled':''}/></div>
+          <div class="field"><label for="business-escrow-amount">Monto en USDC</label><input id="business-escrow-amount" name="amount" inputmode="decimal" placeholder="1.00" required maxlength="20" ${!ready||!verified||state.requestBusy?'disabled':''}/></div>
           <div class="field"><label for="business-escrow-concept">Concepto</label><input id="business-escrow-concept" name="concept" maxlength="90" placeholder="Ej. Pedido 001"/></div>
-          <button type="submit" class="btn btn-primary full" \${!ready||!verified||state.requestBusy?'disabled':''}>\${icon('shield',17)} Crear cobro con garantía</button>
-          \${!verified?'<div class="notice warning">Verifica primero la billetera comercial en el panel superior.</div>':''}
+          <button type="submit" class="btn btn-primary full" ${!ready||!verified||state.requestBusy?'disabled':''}>${icon('shield',17)} Crear cobro con garantía</button>
+          ${!verified?'<div class="notice warning">Verifica primero la billetera comercial en el panel superior.</div>':''}
         </form>
       </section>
       <section class="card panel business-chart"><div class="card-head"><div><h3 role="heading" aria-level="2">Ingresos de los últimos 7 días</h3></div><span class="tag gray">XLM</span></div>
