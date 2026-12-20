@@ -97,12 +97,12 @@ const state = {
   pos:freshPos(), onboarding:freshOnboarding(),
   virtualCard:null,cardLoading:false,cardIssueBusy:false,cardError:'',cardTheme:'original',cardThemeBusy:false,cardThemePickerOpen:false,
   cardResolveId:'',cardResolveBusy:false,cardResolveError:'',resolvedCard:null,cardPayAmount:'',sendCardId:'',recipientCard:null,recipientPhoto:'',recipientName:'',recipientLookupBusy:false,
-  businessRequests:[],businessLoaded:false,businessLoadError:'',businessPeriod:'all',businessStatus:'all',businessQuery:'',businessSearchDraft:'',businessDraft:{amount:'',concept:''},businessProfileOpen:false,businessBusy:false,businessProfileDraft:null,businessRefreshBusy:false,businessAutoId:'',
+  businessRequests:[],businessLoaded:false,businessLoadError:'',businessPeriod:'all',businessStatus:'all',businessQuery:'',businessSearchDraft:'',businessDraft:{amount:'',concept:''},businessProfileOpen:false,businessBusy:false,businessProfileDraft:null,businessRefreshBusy:false,businessAutoId:'',businessVerifyBusy:false,businessVerifyMessage:'',businessVerifyError:'',businessTrustBusy:false,businessTrustMessage:'',businessTrustError:'',
   requestBusy:false,avatarUrl:'',avatarBusy:false,avatarError:'',avatarSharing:false,avatarSharingLoaded:false,avatarSharingBusy:false,publicName:'',profileNameDraft:null,profileNameBusy:false,profileError:'',profileLoading:false,
 };
 const WATCH_ROUTES=['overview','requests','charge'];
 // Values typed in these forms survive any re-render (polling, account refresh, watcher) until the form is submitted.
-const drafts=createDraftStore(['create-form','quick-receive-form','send-form','business-form','address-form','mainnet-lookup-form','qr-import-form']);
+const drafts=createDraftStore(['create-form','quick-receive-form','send-form','business-form','business-escrow-form','address-form','mainnet-lookup-form','qr-import-form']);
 // Keep only a public transaction hash and its time bound, not signed XDR or keys.
 // Scoped by source wallet; survives a reload in the same tab.
 const pendingTransfers=new Map();
@@ -366,7 +366,7 @@ function forgetUserData() {
   escrow.reset();
   state.paymentReceived = null;
   resetSmartQr();
-  stopBusinessWatch();state.businessPeriod='all';state.businessStatus='all';state.businessQuery='';state.businessSearchDraft='';state.businessDraft={amount:'',concept:''};state.businessProfileDraft=null;state.businessProfileOpen=false;state.businessBusy=false;state.businessRefreshBusy=false;state.businessRequests=[];state.businessLoaded=false;state.businessLoadError='';
+  stopBusinessWatch();state.businessPeriod='all';state.businessStatus='all';state.businessQuery='';state.businessSearchDraft='';state.businessDraft={amount:'',concept:''};state.businessProfileDraft=null;state.businessProfileOpen=false;state.businessBusy=false;state.businessRefreshBusy=false;state.businessRequests=[];state.businessLoaded=false;state.businessLoadError='';state.businessVerifyBusy=false;state.businessVerifyMessage='';state.businessVerifyError='';state.businessTrustBusy=false;state.businessTrustMessage='';state.businessTrustError='';
   ++avatarGeneration;clearAvatar();state.avatarBusy=false;state.avatarError='';state.avatarSharing=false;state.avatarSharingLoaded=false;state.avatarSharingBusy=false;state.publicName='';state.profileNameDraft=null;state.profileNameBusy=false;state.profileError='';state.profileLoading=false;clearRecipient();state.sendCardId='';
   state.account = ''; state.requests = []; state.snapshot = null;state.isVerifying='';
   state.error = ''; state.sendUri = ''; state.activeRequest = null; state.business=null; state.sendConfirmed=null; state.trustlineMessage=''; state.trustlineError='';state.sendError='';
@@ -1240,7 +1240,7 @@ function businessPage(){
   const rows=businessRows(state.businessRequests,{period:state.businessPeriod,status:state.businessStatus,query:state.businessQuery,now});
   const metrics=businessMetrics(periodRows,now),days=businessWeek(state.businessRequests,now);
   const max=days.reduce((m,d)=>d.total>m?d.total:m,0n);
-  const address=state.business.wallet_address,ready=isPublicKey(address)&&!state.dataLoading;
+  const address=state.business.wallet_address,verified=Boolean(state.business.verified_at),ready=isPublicKey(address)&&!state.dataLoading;
   const money=value=>formatUnits(value,locale);
   const number=value=>new Intl.NumberFormat(locale).format(value);
   const metric=(label,value,extra='')=>`<div class="business-metric ${extra}"><span>${label}</span><strong>${value}</strong></div>`;
@@ -1254,6 +1254,19 @@ function businessPage(){
       </div>
       <button type="button" class="btn btn-outline btn-small" data-action="business-profile" aria-expanded="${state.businessProfileOpen}" aria-controls="business-profile-editor" ${state.dataLoading||state.businessBusy?'disabled':''}>${state.businessProfileOpen?'Cerrar perfil':'Editar perfil'}</button>
       ${state.businessProfileOpen?businessProfileForm(false):''}
+    </section>
+
+    <section class="card panel ownership-panel" aria-label="Propiedad de la billetera comercial">
+      <div class="card-head"><div><h3 role="heading" aria-level="2">Propiedad de la billetera comercial</h3></div>\${verified?'<span class="tag confirmed">Verificada</span>':'<span class="tag pending">Sin verificar</span>'}</div>
+      <p class="tiny">Cuenta comercial Stellar Testnet: <code>\${e(address)}</code>. Independiente de tu billetera personal.</p>
+      \${state.demo?'<div class="notice">Inicia sesión para verificar una billetera real.</div>':verified?'<p class="tiny">La firma SEP-53 de esta dirección quedó registrada para este negocio.</p>':\`
+        <p class="tiny">Verifica la propiedad firmando únicamente un mensaje de aynqora.vercel.app en Testnet. No mueve fondos.</p>
+        <div class="form-buttons"><button class="btn btn-primary" type="button" data-action="business-verify-ownership" \${state.businessVerifyBusy?'disabled':''}>\${icon('shield',17)} \${state.businessVerifyBusy?'Esperando firma...':'Verificar propiedad'}</button></div>\`}
+      \${state.businessVerifyMessage?'<p class="funding-feedback" role="status">'+e(state.businessVerifyMessage)+'</p>':''}
+      \${state.businessVerifyError?'<p class="funding-feedback funding-error" role="alert">'+e(state.businessVerifyError)+'</p>':''}
+      \${!state.demo?'<div class="form-buttons"><button class="btn btn-outline btn-small" type="button" data-action="business-enable-usdc" '+(state.businessTrustBusy?'disabled':'')+'>'+icon('wallet',16)+' '+(state.businessTrustBusy?'Esperando firma...':'Habilitar USDC comercial')+'</button></div>':''}
+      \${state.businessTrustMessage?'<p class="funding-feedback" role="status">'+e(state.businessTrustMessage)+'</p>':''}
+      \${state.businessTrustError?'<p class="funding-feedback funding-error" role="alert">'+e(state.businessTrustError)+'</p>':''}
     </section>
     <div class="business-toolbar"><div><h3 role="heading" aria-level="2">Resumen de ventas</h3><p class="tiny">Solo solicitudes conciliadas. Los filtros de búsqueda y estado se aplican al historial.</p></div><div class="field business-period"><label for="business-period">Período</label><select id="business-period">${BUSINESS_PERIODS.map(key=>`<option value="${key}" ${state.businessPeriod===key?'selected':''}>${periodLabels[key]}</option>`).join('')}</select></div></div>
     <div class="business-metrics">
@@ -1270,6 +1283,15 @@ function businessPage(){
           <div class="field"><label for="business-amount">Monto en XLM de Testnet</label><div class="business-amount"><input id="business-amount" name="amount" value="${e(state.businessDraft.amount)}" inputmode="decimal" enterkeyhint="done" placeholder="0.00" maxlength="20" required autocomplete="off" ${!ready||state.requestBusy?'disabled':''}/><span>XLM</span></div></div>
           <div class="field"><label for="business-concept">Concepto (opcional)</label><input id="business-concept" name="concept" value="${e(state.businessDraft.concept)}" placeholder="Ej. Pago de pedido" maxlength="90" autocomplete="off" ${!ready||state.requestBusy?'disabled':''}/></div>
           <button type="submit" class="btn btn-primary full" ${!ready||state.requestBusy||state.businessRefreshBusy||state.isVerifying?'disabled':''}>${icon('request',18)} ${state.requestBusy?'Creando solicitud...':'Generar QR de cobro'}</button>
+        </form>
+
+        <form id="business-escrow-form" class="escrow-business-form">
+          <h3>Cobro con garantía · USDC Testnet</h3>
+          <p class="tiny">El cliente deposita USDC en una garantía. Solo se libera cuando confirma la entrega.</p>
+          <div class="field"><label for="business-escrow-amount">Monto en USDC</label><input id="business-escrow-amount" name="amount" inputmode="decimal" placeholder="1.00" required maxlength="20" \${!ready||!verified||state.requestBusy?'disabled':''}/></div>
+          <div class="field"><label for="business-escrow-concept">Concepto</label><input id="business-escrow-concept" name="concept" maxlength="90" placeholder="Ej. Pedido 001"/></div>
+          <button type="submit" class="btn btn-primary full" \${!ready||!verified||state.requestBusy?'disabled':''}>\${icon('shield',17)} Crear cobro con garantía</button>
+          \${!verified?'<div class="notice warning">Verifica primero la billetera comercial en el panel superior.</div>':''}
         </form>
       </section>
       <section class="card panel business-chart"><div class="card-head"><div><h3 role="heading" aria-level="2">Ingresos de los últimos 7 días</h3></div><span class="tag gray">XLM</span></div>
@@ -1737,6 +1759,46 @@ async function currentAccessToken() {
   if(error || !data?.session?.access_token) throw new Error('Tu sesión expiró. Vuelve a iniciar sesión.');
   return data.session.access_token;
 }
+
+async function verifyBusinessOwnership() {
+  if(state.businessVerifyBusy||state.demo||!state.user||state.route!=='business'||!isBusinessConfigured(state.business)||state.business.verified_at)return;
+  const address=state.business.wallet_address,userId=state.user.id;
+  state.businessVerifyBusy=true;state.businessVerifyError='';state.businessVerifyMessage='';render();
+  try {
+    const token=await currentAccessToken();
+    const selected=await connectTestnetWalletWithSelector();
+    if(selected!==address)throw new Error('Selecciona en tu extensión la cuenta comercial que muestra Business; no la cuenta personal ni la plataforma.');
+    const api=getActiveWalletApi(),problem=signMessageProblem(api);
+    if(problem)throw new Error(problem);
+    await proveWalletOwnership({address,token,api,expectedDomain:globalThis.location?.host||''});
+    if(state.user?.id!==userId||state.business?.wallet_address!==address||state.demo)return;
+    const business=await database.getBusiness(userId);
+    if(state.user?.id!==userId||state.business?.wallet_address!==address||state.demo)return;
+    if(!business?.verified_at)throw new Error('La firma se recibió, pero el negocio aún no aparece verificado. Actualiza e inténtalo nuevamente.');
+    state.business=business;
+    state.businessVerifyMessage='Propiedad comercial verificada. Puedes crear cobros con garantía.';
+    notify('Billetera comercial verificada.');
+  }catch(err){
+    if(state.user?.id===userId&&state.business?.wallet_address===address&&!state.demo)
+      state.businessVerifyError=err?.message||'No se pudo verificar la billetera comercial.';
+  }finally{state.businessVerifyBusy=false;render();}
+}
+async function enableBusinessUsdc() {
+  if(state.businessTrustBusy||state.demo||!state.user||state.route!=='business'||!isBusinessConfigured(state.business))return;
+  const address=state.business.wallet_address,userId=state.user.id;
+  state.businessTrustBusy=true;state.businessTrustError='';state.businessTrustMessage='';render();
+  try {
+    const selected=await connectTestnetWalletWithSelector();
+    if(selected!==address)throw new Error('Selecciona la dirección comercial antes de firmar la línea USDC.');
+    const result=await enableUsdcTrustline({source:address});
+    if(state.user?.id!==userId||state.business?.wallet_address!==address||state.demo)return;
+    state.businessTrustMessage=result.alreadyEnabled?'USDC ya estaba habilitado.':'Línea USDC de Testnet habilitada en la billetera comercial.';
+  }catch(err){
+    if(state.user?.id===userId&&state.business?.wallet_address===address&&!state.demo)
+      state.businessTrustError=err?.message||'No se pudo habilitar USDC comercial.';
+  }finally{state.businessTrustBusy=false;render();}
+}
+
 async function verifyWalletOwnership() {
   if (state.ownershipBusy || state.demo || !state.user || !isPublicKey(state.account) || state.walletVerified) return;
   const address=state.account;
@@ -2213,6 +2275,8 @@ document.addEventListener('click',async event => {
   if (action==='download-qr') {try{await downloadPaymentQr(button.dataset.qrTarget,button.dataset.qrName||'payment');}catch(err){notify(errorMessage(err,'No se pudo descargar el QR.'));}return;}
   if (action==='refresh') {await refreshAccount();return;}
   if (action==='wallet-connect') {await connectWallet();return;}
+  if (action==='business-verify-ownership') {await verifyBusinessOwnership();return;}
+  if (action==='business-enable-usdc') {await enableBusinessUsdc();return;}
   if (action==='fund-testnet') {await fundTestnetAccount();return;}
   if (action==='enable-usdc') {await enableUsdc();return;}
   if (action==='verify-ownership') {await verifyWalletOwnership();return;}
@@ -2312,7 +2376,7 @@ document.addEventListener('keydown',event => {
 });
 document.addEventListener('submit',async event => {
   const form=event.target;
-  const privateForms=['address-form','create-form','quick-receive-form','send-form','business-form','qr-import-form','smart-quote-form','mainnet-lookup-form','pos-hash-form','escrow-dispute-form','card-payment-form','wallet-payment-form','business-charge-form','business-filter-form','profile-name-form'];
+  const privateForms=['address-form','create-form','quick-receive-form','send-form','business-form','qr-import-form','smart-quote-form','mainnet-lookup-form','pos-hash-form','escrow-dispute-form','card-payment-form','wallet-payment-form','business-charge-form','business-escrow-form','business-filter-form','profile-name-form'];
   const authForms=['login-form','register-form','forgot-form','reset-form'];
   if (![...privateForms,...authForms].includes(form.id)) return;
   event.preventDefault();
@@ -2397,6 +2461,18 @@ document.addEventListener('submit',async event => {
     catch(err){notify(errorMessage(err,'No se pudo guardar la dirección.'));}
     return;
   }
+  if(form.id==='business-escrow-form') {
+    if(state.route!=='business'||state.requestBusy||!isBusinessConfigured(state.business))return;
+    if(!state.business.verified_at){notify('Verifica la propiedad de tu billetera comercial antes de cobrar.');return;}
+    const amount=cleanAmount(String(data.get('amount')||'').replace(',','.'));
+    if(!amount){flagInvalid(form,'amount','Introduce un importe válido en USDC.');return;}
+    state.requestBusy=true;render();
+    try {
+      const created=await escrow.create({address:state.business.wallet_address,amount,concept:String(data.get('concept')||'').trim(),verified:Boolean(state.business.verified_at)});
+      if(created) {drafts.clear('business-escrow-form');location.hash='#/app/requests';}
+    } finally {state.requestBusy=false;render();}
+    return;
+  }
   if(form.id==='business-filter-form'){if(state.route==='business'&&canUseTools()){state.businessQuery=String(data.get('query')||'').slice(0,100);state.businessSearchDraft=state.businessQuery;render();}return;}
   if(form.id==='quick-receive-form'||form.id==='business-charge-form') {
     const commercial=form.id==='business-charge-form';
@@ -2405,7 +2481,7 @@ document.addEventListener('submit',async event => {
     if(commercial&&!isBusinessConfigured(state.business)){notify('Configura tu negocio antes de cobrar.');return;}
     const address=commercial?state.business.wallet_address:state.demo?state.account:(state.virtualCard?.wallet_address||state.account);
     if(!isPublicKey(address)){notify('Vincula una cuenta Stellar antes de generar un cobro.');return;}
-    if(needsVerifiedWallet()){notify(i18n('Verifica la propiedad de tu billetera antes de cobrar.',state.locale));return;}
+    if(commercial ? !Boolean(state.business?.verified_at) : needsVerifiedWallet()){notify(i18n('Verifica la propiedad de tu billetera antes de cobrar.',state.locale));return;}
     const amount=cleanAmount(commercial?String(data.get('amount')||'').replace(',','.'):data.get('amount'));
     if(!amount){flagInvalid(form,'amount','Introduce un importe válido con hasta siete decimales.');return;}
     const concept=truncate(String(data.get('concept')||'').trim(),90);
