@@ -1218,7 +1218,15 @@ async function checkPublicConnection(){
 }
 window.addEventListener('focus',checkPublicConnection);
 document.addEventListener('visibilitychange',checkPublicConnection);
-window.setInterval(checkPublicConnection,15000);
+let publicTimer;
+function syncPublicTimer(){
+  if(publicView?.connected && publicView.snapshot){
+    publicTimer ??= window.setInterval(checkPublicConnection,15000);
+  } else if(publicTimer!=null){
+    window.clearInterval(publicTimer);
+    publicTimer=null;
+  }
+}
 function walletPage() {
   if(publicView)return networkPicker(true,state.locale)+renderPublic(publicView,state.locale);
   const balances=state.snapshot?.balances||[];
@@ -1673,6 +1681,7 @@ let lastRenderedRoute='';
 function render({discardInput=false}={}) {
   state.route=route();
   if(state.route!=='wallet'||publicView?.scope!==walletScope())publicView=null;
+  syncPublicTimer();
   // A finished or abandoned sale must not come back when the merchant returns to Cobrar later.
   if(lastRenderedRoute==='charge'&&state.route!=='charge') {
     clearTimeout(posPreviewTimer);posPreviewSeq++;
