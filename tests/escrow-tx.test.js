@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { Address, xdr, nativeToScVal } from '@stellar/stellar-sdk';
 import { escrowConfig } from '../api/_lib/escrow-rules.js';
-import { inspectEscrowTransaction, predictContractId, MAX_VALIDITY_SECONDS } from '../api/_lib/escrow-tx.js';
+import { inspectEscrowTransaction, predictContractId, MAX_VALIDITY_SECONDS, TW_TESTNET_LEGACY_FEE_ADDRESS } from '../api/_lib/escrow-tx.js';
 import { verifySignedXdr } from '../api/_lib/stellar-xdr.js';
 import { encodeStellarPublicKey } from '../api/_lib/wallet-ownership.js';
 import {
@@ -140,4 +140,18 @@ test('a signed copy of an inspected transaction verifies; any other body does no
   const other = buildTwTx('fund', payer.address, { fee: 600000 });
   assert.equal(verifySignedXdr(signXdr(other, payer), intent).reason, 'hash_mismatch');
   assert.equal(verifySignedXdr(signXdr(tx, merchant), intent).reason, 'missing_signer_signature');
+});
+
+test('legacy Testnet release uses only the verified protocol fee recipient and milestone zero', () => {
+  const addr = a => Address.fromString(a).toScVal();
+  const vec = (...indices) => xdr.ScVal.scvVec(indices.map(i => xdr.ScVal.scvU32(i)));
+  const honest = [addr(payer.address), addr(TW_TESTNET_LEGACY_FEE_ADDRESS), vec(0)];
+  assert.equal(inspect('approve_release', buildTwTx('approve_release', payer.address, { call: { args: honest } })).ok, true);
+  assert.equal(reasonOf('approve_release', { call: { args: [addr(payer.address), addr(stranger.address), vec(0)] } }), 'fee_recipient_mismatch');
+  assert.equal(reasonOf('approve_release', { call: { args: [addr(payer.address), addr(TW_TESTNET_LEGACY_FEE_ADDRESS), vec(1)] } }), 'bad_args');
+  assert.equal(reasonOf('approve_release', { call: { args: [addr(payer.address), addr(TW_TESTNET_LEGACY_FEE_ADDRESS), vec(0, 1)] } }), 'bad_args');
+  assert.equal(reasonOf('approve_release', { call: { args: [addr(payer.address), addr(TW_TESTNET_LEGACY_FEE_ADDRESS), xdr.ScVal.scvVec([xdr.ScVal.scvI32(0)])] } }), 'bad_args');
+  assert.equal(reasonOf('approve_release', { call: { args: [addr(stranger.address), addr(TW_TESTNET_LEGACY_FEE_ADDRESS), vec(0)] } }), 'bad_args');
+  assert.equal(reasonOf('approve_release', { call: { contract: FACTORY, args: honest } }), 'bad_args');
+  assert.equal(reasonOf('approve_release', { call: { args: honest, subs: honestCall('fund', { signer: payer.address }).subs } }), 'auth_tree_mismatch');
 });
