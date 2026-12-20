@@ -88,22 +88,18 @@ export default async function handler(req, res) {
       return reply(res, 400, { message: 'La firma no es valida para esta direccion. Solicita un nuevo desafio.' });
     }
 
-    const walletQuery = new URL(config.url + '/rest/v1/ayn_wallets');
-    walletQuery.searchParams.set('user_id', 'eq.' + userId);
-    walletQuery.searchParams.set('public_key', 'eq.' + address);
-    walletQuery.searchParams.set('network', 'eq.testnet');
-    const mark = await checkedFetch(walletQuery.toString(), {
-      method: 'PATCH',
-      headers: serviceHeaders(config, { 'Content-Type': 'application/json', Prefer: 'return=representation' }),
-      body: JSON.stringify({ verified_at: nowIso }),
+    // Atomic server-only address claim. The SQL RPC serializes cross-table personal/business
+    // claims and is callable by service_role only. It never accepts a caller-provided user id.
+    const claimResponse = await checkedFetch(config.url + '/rest/v1/rpc/ayn_record_wallet_ownership', {
+      method: 'POST',
+      headers: serviceHeaders(config, { 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ p_user_id: userId, p_address: address }),
     });
-    // 409 = partial unique index ayn_wallets_verified_public_key: another account verified it first.
-    if (mark.status === 409) return reply(res, 409, { message: 'Esta direccion ya esta verificada en otra cuenta.' });
-    if (!mark.ok) return reply(res, 502, { message: 'No se pudo registrar la verificacion.' });
-    const updated = await mark.json();
-    if (!Array.isArray(updated) || updated.length !== 1) {
+    if (!claimResponse.ok) return reply(res, 502, { message: 'No se pudo registrar la verificacion.' });
+    const kind = await claimResponse.json();
+    if (kind === 'claimed') return reply(res, 409, { message: 'Esta direccion ya esta verificada en otra cuenta.' });
+    if (kind !== 'personal' && kind !== 'business')
       return reply(res, 409, { message: 'La billetera ya no esta vinculada a tu cuenta.' });
-    }
     return reply(res, 200, { status: 'verified', verifiedAt: nowIso, message: 'Propiedad de la billetera verificada.' });
   } catch {
     return reply(res, 502, { message: 'No se pudo conectar con el servicio de cuentas. Intenta nuevamente.' });
