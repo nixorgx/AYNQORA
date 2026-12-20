@@ -903,6 +903,13 @@ h1,h2,h3 { word-spacing:.04em; }
   gap:12px;
 }
 .charge-workspace .pos-choice legend { line-height:1.25; }
+/* Six currency chips (asset, USD, BOB, CLP, CNY, KRW): two rows of three on phones, one row of six above. */
+.charge-workspace #pos-currency-chips { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:3px; }
+.charge-workspace #pos-currency-chips .pos-chip span { min-height:40px; }
+@media (min-width:701px) {
+  .charge-workspace #pos-currency-chips { grid-template-columns:repeat(6,minmax(0,1fr)); }
+  .charge-workspace #pos-currency-chips .pos-chip span { min-height:44px; }
+}
 .charge-workspace .pos-chip span { min-height:44px; font-size:.82rem; }
 .charge-workspace .pos-keypad { align-content:start; gap:8px; }
 .charge-workspace .pos-key { min-height:clamp(44px,5.5dvh,54px); border-radius:8px; font-size:1.23rem; }

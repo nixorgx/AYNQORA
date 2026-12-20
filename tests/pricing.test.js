@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   createPricing, convertToAssetUnits, parseRate, unitsToAmount, formatScaled,
   PricingError, REFLECTOR_CONTRACT, REFLECTOR_TESTNET_FEEDS, USD_BOB_REFERENCE, ORACLE_FAILURE_CODES,
+  USD_CNY_REFERENCE, USD_KRW_REFERENCE, FIAT_INPUTS,
 } from '../src/pricing.js';
 
 const NOW_MS = 1_800_000_000_000;
@@ -107,6 +108,28 @@ test('CLP quotes use a dated manual reference and reject fractional pesos before
     assert.equal(q.usdToClp, '1012.70');
     assert.equal(q.usdToClpDate, '2026-12-18');
   }
+});
+
+test('CNY and KRW quote with dated manual references; KRW refuses fractional won', async () => {
+  const { pricing, calls } = make({ last: fresh(10n ** 14n) }); // 1 XLM = 1 USD
+  await assert.rejects(pricing.quote({ amount: '1.5', currency: 'KRW' }), e => e.code === 'krw_amount');
+  assert.equal(calls.length, 0);
+  assert.equal(USD_CNY_REFERENCE, '6.7038');
+  assert.equal(USD_KRW_REFERENCE, '1345.05');
+  const cny = await pricing.quote({ amount: '67.038', currency: 'CNY' });
+  assert.equal(cny.amount, '10');
+  assert.equal(cny.reference.rate, '6.7038');
+  assert.equal(cny.reference.date, '2026-12-18');
+  assert.equal(cny.usdToClp, null);
+  const cnyCents = await pricing.quote({ amount: '6.70', currency: 'CNY' });
+  assert.equal(cnyCents.amount, '0.9994332');
+  const krw = await pricing.quote({ amount: '134505', currency: 'KRW', asset: 'USDC' });
+  assert.equal(krw.amount, '100');
+  assert.equal(krw.asset, 'USDC');
+  assert.equal(krw.reference.currency, 'KRW');
+  assert.equal(krw.usdToBob, null);
+  assert.equal((await pricing.quote({ amount: '5', currency: 'USD' })).reference, null);
+  assert.deepEqual([...FIAT_INPUTS], ['USD', 'BOB', 'CLP', 'CNY', 'KRW']);
 });
 
 test('quote returns exact string, rate used, and caps invalid input', async () => {

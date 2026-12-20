@@ -170,6 +170,29 @@ test.describe('AYNQORA E2E', () => {
       await expect(page.locator('#price-preview-text')).toContainText('1012.70 CLP');
     });
 
+    test('CNY y KRW aparecen en las dos modalidades y muestran su referencia fechada', async ({ page }) => {
+      await page.setViewportSize({width:320,height:568});
+      await page.goto('/#/explore/charge');
+      const chip = code => page.locator('label.pos-chip').filter({has:page.locator(`input[name="pos-currency"][value="${code}"]`)});
+      await chip('KRW').click();
+      await expect(page.locator('#pos-unit')).toHaveText('KRW');
+      await expect(page.locator('#pos-equivalent')).toContainText('1345.05 KRW');
+      await page.getByRole('button', { name: '1', exact: true }).click();
+      await page.keyboard.press('.');
+      await expect(page.locator('#pos-amount')).toHaveText('1');
+      await chip('CNY').click();
+      await expect(page.locator('#pos-unit')).toHaveText('CNY');
+      await expect(page.locator('#pos-equivalent')).toContainText('6.7038 CNY');
+      await expect(page.locator('#pos-equivalent')).toContainText('2026-12-18');
+      await page.locator('[data-charge-mode="requests"]').click();
+      await page.locator('#request-currency').selectOption('KRW');
+      await expect(page.locator('#request-amount')).toHaveAttribute('inputmode','numeric');
+      await expect(page.locator('#price-preview-text')).toContainText('1345.05 KRW');
+      await page.locator('#request-currency').selectOption('CNY');
+      await expect(page.locator('#request-amount')).toHaveAttribute('inputmode','decimal');
+      await expect(page.locator('#price-preview-text')).toContainText('6.7038 CNY');
+    });
+
     test('el teclado en pantalla y el físico escriben el monto', async ({ page }) => {
       await page.goto('/#/explore/charge');
       const amount = page.locator('#pos-amount');

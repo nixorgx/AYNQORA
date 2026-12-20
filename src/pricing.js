@@ -25,7 +25,23 @@ export const USD_BOB_REFERENCE = '6.96';
 export const USD_CLP_REFERENCE = '1012.70';
 export const USD_CLP_REFERENCE_DATE = '2026-12-18';
 
-export const FIAT_INPUTS = Object.freeze(['USD', 'BOB', 'CLP']);
+// Dated manual references for the Chinese yuan and the Korean won: central-bank reference rates observed through
+// the Frankfurter API (https://frankfurter.dev, 2026-12-18). Demo references only; not live FX rates or settlement assets.
+export const USD_CNY_REFERENCE = '6.7038';
+export const USD_KRW_REFERENCE = '1345.05';
+export const USD_CNY_REFERENCE_DATE = '2026-12-18';
+export const USD_KRW_REFERENCE_DATE = '2026-12-18';
+
+// Fiat currencies converted with a dated manual USD rate (BOB has its own, overridable one).
+export const DATED_REFERENCES = Object.freeze({
+  CLP: Object.freeze({ rate: USD_CLP_REFERENCE, date: USD_CLP_REFERENCE_DATE, source: 'chile' }),
+  CNY: Object.freeze({ rate: USD_CNY_REFERENCE, date: USD_CNY_REFERENCE_DATE, source: 'central-banks' }),
+  KRW: Object.freeze({ rate: USD_KRW_REFERENCE, date: USD_KRW_REFERENCE_DATE, source: 'central-banks' }),
+});
+// Currencies whose smallest unit is the whole peso/won: fractions are refused.
+export const WHOLE_AMOUNT_FIAT = Object.freeze(['CLP', 'KRW']);
+
+export const FIAT_INPUTS = Object.freeze(['USD', 'BOB', 'CLP', 'CNY', 'KRW']);
 export const ORACLE_ASSETS = Object.freeze(['XLM', 'USDC']);
 export const MAX_PRICE_AGE_SECONDS = 900; // Reflector resolution is 300 s; allow 3 missed rounds.
 export const PRICE_CACHE_MS = 30000;
@@ -47,6 +63,7 @@ export const PRICING_MESSAGES = Object.freeze({
   unsupported: 'Esta moneda o activo no admite conversión.',
   rate: 'El tipo de cambio de referencia USD/BOB no es válido.',
   clp_amount: 'Ingresa un importe entero en CLP.',
+  krw_amount: 'Ingresa un importe entero en KRW.',
 });
 export const ORACLE_FAILURE_CODES = Object.freeze(['unavailable', 'timeout', 'no_price', 'stale', 'invalid']);
 
@@ -106,9 +123,15 @@ function toBigInt(value) {
   return null;
 }
 
+function assertWholeAmount(currency, amountUnits) {
+  if (WHOLE_AMOUNT_FIAT.includes(currency) && amountUnits % 10000000n !== 0n) {
+    throw new PricingError(`${currency.toLowerCase()}_amount`);
+  }
+}
+
 /**
  * Pure conversion: fiat/USD amount (7-decimal units) -> asset units (7 decimals).
- * asset = usd / priceUsd; BOB and CLP are first divided by their manual USD rates.
+ * asset = usd / priceUsd; BOB, CLP, CNY and KRW are first divided by their manual USD rates.
  * Rounds half up; all BigInt.
  */
 export function convertToAssetUnits({ amountUnits, currency, price, localPerUsd }) {
@@ -116,9 +139,10 @@ export function convertToAssetUnits({ amountUnits, currency, price, localPerUsd 
   if (!(price?.price > 0n) || !Number.isInteger(price.decimals)) throw new PricingError('invalid');
   let numerator = amountUnits * 10n ** BigInt(price.decimals);
   let denominator = price.price;
-  if (currency === 'CLP' && amountUnits % 10000000n !== 0n) throw new PricingError('clp_amount');
-  if (currency === 'BOB' || currency === 'CLP') {
-    const rate = currency === 'CLP' ? parseRate(USD_CLP_REFERENCE) : localPerUsd || parseRate(USD_BOB_REFERENCE);
+  assertWholeAmount(currency, amountUnits);
+  const dated = DATED_REFERENCES[currency];
+  if (currency === 'BOB' || dated) {
+    const rate = dated ? parseRate(dated.rate) : localPerUsd || parseRate(USD_BOB_REFERENCE);
     numerator *= rate.den;
     denominator *= rate.num;
   } else if (currency !== 'USD') {
@@ -194,14 +218,15 @@ export function createPricing(options = {}) {
     return checkFresh(await promise);
   }
 
-  /** Convert a USD/BOB/CLP amount into asset units, returning an exact decimal string. */
+  /** Convert a USD/BOB/CLP/CNY/KRW amount into asset units, returning an exact decimal string. */
   async function quote({ amount, currency, asset = 'XLM' }) {
     const clean = cleanAmount(amount);
     if (!clean) throw new PricingError('amount');
     const code = String(currency || '').toUpperCase();
     if (!FIAT_INPUTS.includes(code)) throw new PricingError('unsupported');
     const amountUnits = amountToUnits(clean);
-    if (code === 'CLP' && amountUnits % 10000000n !== 0n) throw new PricingError('clp_amount');
+    assertWholeAmount(code, amountUnits);
+    const dated = DATED_REFERENCES[code];
     const rate = code === 'BOB' ? localPerUsd() : null;
     const price = await getUsdPrice(asset);
     const units = convertToAssetUnits({ amountUnits, currency: code, price, localPerUsd: rate });
@@ -210,6 +235,7 @@ export function createPricing(options = {}) {
       price, usdToBob: rate ? options.usdToBob || USD_BOB_REFERENCE : null,
       usdToClp: code === 'CLP' ? USD_CLP_REFERENCE : null,
       usdToClpDate: code === 'CLP' ? USD_CLP_REFERENCE_DATE : null,
+      reference: dated ? { currency: code, ...dated } : null,
     };
   }
 

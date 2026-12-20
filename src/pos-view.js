@@ -41,7 +41,7 @@ export function chargeWorkspace({ quickUrl, requestsUrl, active = 'quick', descr
 }
 
 export function posEntry({ quickUrl = '#/app/charge', requestsUrl = '#/app/requests', networkNotice = 'Stellar Testnet', blocked = '', inactive = false, amount = '', unitLabel = 'XLM', assetKey = 'XLM:', assetOptions = [], currency = '', pricingDown = false, pricingMessage = '', equivalent = '', canGenerate = false, busy = false }) {
-  const fiat = [['USD', 'USD'], ['BOB', 'BOB'], ['CLP', 'CLP']];
+  const fiat = [['USD', 'USD'], ['BOB', 'BOB'], ['CLP', 'CLP'], ['CNY', 'CNY'], ['KRW', 'KRW']];
   return chargeWorkspace({
     quickUrl, requestsUrl,
     content: `${blockedNotice(blocked)}

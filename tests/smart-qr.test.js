@@ -13,6 +13,7 @@ test('Smart QR identifies BOB and amount, validates checksum, and handles open a
  assert.equal(parseMerchantQr(make({amount:null})).amount,null);
  assert.equal(parseMerchantQr(make({currency:'152'})).currency,'CLP');
  assert.equal(parseMerchantQr(make({currency:'410'})).currency,'KRW');
+ assert.equal(parseMerchantQr(make({currency:'156'})).currency,'CNY');
  assert.equal(parseMerchantQr(make({extra:'550202'})).hasSurcharge,true);
  assert.equal(parseMerchantQr('https://example.invalid/qr'),null);
  assert.throws(()=>parseMerchantQr(sampleMerchantQr().replace('50.00','99.00')),/integridad/);
