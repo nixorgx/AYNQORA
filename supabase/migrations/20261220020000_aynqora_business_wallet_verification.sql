@@ -1,8 +1,25 @@
 -- Business wallet SEP-53 verification. Apply BEFORE deploying API/frontend updates.
 -- Business stays separate from ayn_wallets personal records and can never modify its locked wallet address.
 alter table public.ayn_businesses add column if not exists verified_at timestamptz;
--- Only the privileged verification RPC may set verified_at. Authenticated has no UPDATE grant for this column.
-revoke update (verified_at) on public.ayn_businesses from authenticated;
+-- Only the privileged verification RPC may set verified_at.
+-- Revoke table-level INSERT/UPDATE, then grant only legitimate client columns.
+revoke insert, update on public.ayn_businesses from public, anon, authenticated;
+revoke insert (verified_at), update (verified_at) on public.ayn_businesses from public, anon, authenticated;
+grant insert (id, user_id, business_name, description, created_at, category, wallet_address)
+  on public.ayn_businesses to authenticated;
+grant update (business_name, description, category, wallet_address)
+  on public.ayn_businesses to authenticated;
+-- Fail the migration if any inherited privileges allow self-verification.
+do $
+begin
+  if has_column_privilege('authenticated','public.ayn_businesses','verified_at','INSERT')
+     or has_column_privilege('authenticated','public.ayn_businesses','verified_at','UPDATE')
+     or has_column_privilege('anon','public.ayn_businesses','verified_at','INSERT')
+     or has_column_privilege('anon','public.ayn_businesses','verified_at','UPDATE') then
+    raise exception 'Business verification column must be server-only';
+  end if;
+end;
+$;
 create unique index if not exists ayn_business_verified_address_unique
   on public.ayn_businesses(wallet_address) where verified_at is not null;
 
