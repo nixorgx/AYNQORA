@@ -26,12 +26,25 @@ function blockedNotice(blocked) {
   return '';
 }
 
+/** Shared heading and mode navigation for quick charges and saved requests. */
+export function chargeWorkspace({ quickUrl, requestsUrl, active = 'quick', description = '', action = '', content }) {
+  const titleId = active === 'quick' ? 'pos-title' : 'charge-requests-title';
+  return `<section class="charge-workspace${active === 'quick' ? ' pos' : ''}" aria-labelledby="${titleId}">
+    <div class="page-header charge-heading">
+      <div>${active === 'requests' ? '<span class="eyebrow">Cobros</span>' : ''}<h1 id="${titleId}">Cobrar</h1></div>
+      ${action}
+    </div>
+    ${chargeModeNav({quickUrl, requestsUrl, active})}
+    ${description ? `<p class="charge-description">${description}</p>` : ''}
+    ${content}
+  </section>`;
+}
+
 export function posEntry({ quickUrl = '#/app/charge', requestsUrl = '#/app/requests', networkNotice = 'Stellar Testnet', blocked = '', inactive = false, amount = '', unitLabel = 'XLM', assetKey = 'XLM:', assetOptions = [], currency = '', pricingDown = false, pricingMessage = '', equivalent = '', canGenerate = false, busy = false }) {
   const fiat = [['USD', 'USD'], ['BOB', 'BOB']];
-  return `<section class="pos" aria-labelledby="pos-title">
-    <div class="page-header"><h1 id="pos-title">Cobrar</h1></div>
-    ${chargeModeNav({quickUrl,requestsUrl,active:'quick'})}
-    ${blockedNotice(blocked)}
+  return chargeWorkspace({
+    quickUrl, requestsUrl,
+    content: `${blockedNotice(blocked)}
     ${!blocked && inactive ? `<div class="notice warning pos-notice">${icon('info')} <span>Tu cuenta todavía no está activa en Testnet, así que no podrá recibir pagos. <a class="text-link" href="#/app/overview?guide">Actívala desde la guía de inicio</a></span></div>` : ''}
     <div class="pos-panel">
       <div class="pos-screen">
@@ -53,8 +66,8 @@ export function posEntry({ quickUrl = '#/app/charge', requestsUrl = '#/app/reque
       <div class="pos-keypad" role="group" aria-label="Teclado numérico">${POS_KEYS.map(keyButton).join('')}</div>
       <button type="button" class="btn btn-primary pos-generate" data-action="pos-generate" ${canGenerate && !busy ? '' : 'disabled'}>${busy ? '<span class="loader"></span>' : icon('scan', 22)} ${busy ? 'Generando...' : 'Generar QR'}</button>
     </div>
-    <p class="pos-network network-note">${e(networkNotice)}</p>
-  </section>`;
+    <p class="pos-network network-note">${e(networkNotice)}</p>`,
+  });
 }
 
 export function posWaiting({ amountText, assetCode, memo, uri, requestId, equivalent = '', checking = false, helpOpen = false, hashDraft = '' }) {

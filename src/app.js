@@ -27,7 +27,7 @@ import { snapshotActiveInput, restoreActiveInput, createDraftStore } from './inp
 import { onboardingScope, loadOnboarding, saveOnboarding, deriveOnboarding, planOnboarding } from './onboarding.js';
 import { onboardingPanel, onboardingReopenButton } from './onboarding-view.js';
 import { applyKey, clampDecimals, keyFromEvent, normalizeAmount, posDecimals } from './pos.js';
-import { posEntry, posWaiting, posPaid, chargeModeNav } from './pos-view.js';
+import { posEntry, posWaiting, posPaid, chargeWorkspace } from './pos-view.js';
 import {parseMerchantQr,normalizeBob,requestSmartQuote,sampleMerchantQr,QR_ERRORS,QUOTE_ERROR} from './smart-qr.js';
 import { walletPaymentUrl, parseWalletPaymentQr, receiveQrPayload, safeQrFilename } from './qr-flow.js';
 import {
@@ -788,16 +788,18 @@ function assetOptions() {
 }
 function requests() {
   const list=state.requests.filter(r=>r.address===state.account);
-  return `${pageHeader('Cobros','Cobrar','Consulta el estado de tus cobros o crea una solicitud con importe y concepto.',list.length?'<button type="button" class="btn btn-outline btn-small" data-action="section-jump" aria-controls="request-history">Ver historial</button>':'')}
-  ${chargeModeNav({quickUrl:workspaceUrl('charge'),requestsUrl:workspaceUrl('requests'),active:'requests'})}
-  ${paymentBanner()}
+  return chargeWorkspace({
+    quickUrl:workspaceUrl('charge'), requestsUrl:workspaceUrl('requests'), active:'requests',
+    description:'Consulta el estado de tus cobros o crea una solicitud con importe y concepto.',
+    action:list.length?'<button type="button" class="btn btn-outline btn-small" data-action="section-jump" aria-controls="request-history">Ver historial</button>':'',
+    content:`${paymentBanner()}
   <div class="dashboard-bottom request-workspace">
     <div class="card form-panel"><div class="card-head"><h3>Nueva solicitud</h3><span class="tag">SEP-7</span></div>
       ${!state.account?`<div class="notice warning" style="margin-bottom:22px">${icon('info')} <span>Primero <a class="text-link" href="#/app/wallet">vincula tu direcci&oacute;n p&uacute;blica</a> para indicar d&oacute;nde recibir los pagos.</span></div>`:''}
       ${state.account&&needsVerifiedWallet()?`<div class="notice warning" style="margin-bottom:22px">${icon('info')} <span>Antes de cobrar, <a class="text-link" href="#/app/wallet">verifica la propiedad de tu billetera</a>.</span></div>`:''}
       <form id="create-form" data-kind="${escrow.kind}">
         ${escrow.kindSwitchHtml()}
-        <div class="field"><label for="receive-address">Direcci&oacute;n de destino</label><input id="receive-address" name="address" value="${e(state.account)}" readonly placeholder="Vincula una dirección primero" required /></div>
+        <div class="field"><label for="receive-address">Direcci&oacute;n de destino</label><div class="charge-address"><input id="receive-address" name="address" value="${e(state.account)}" readonly placeholder="Vincula una dirección primero" required />${state.account?`<span class="charge-address-wrap" aria-hidden="true">${e(state.account)}</span>`:''}</div></div>
         <div class="form-grid"><div class="field"><label for="request-amount">Monto</label><input id="request-amount" name="amount" inputmode="decimal" enterkeyhint="done" placeholder="Ej. 25.50" required maxlength="20" aria-describedby="price-preview" /></div><div class="field" data-direct-only><label for="request-asset">Activo</label><select id="request-asset" name="asset">${assetOptions()}</select></div></div>
         <div class="field" data-direct-only><label for="request-currency">Ingresar el monto en</label><select id="request-currency" name="currency">${currencyOptions()}</select><small>El equivalente en el activo se calcula con el oráculo Reflector (Testnet) y la solicitud se guarda en el activo.</small></div>
         <div class="notice price-preview${pricingDown()?' warning':''}" id="price-preview" data-direct-only data-keep-live role="status" aria-live="polite" ${pricingDown()?'':'hidden'}>${icon('info')}<span id="price-preview-text">${pricingDown()?e(state.pricingMessage):''}</span></div>
@@ -809,7 +811,8 @@ function requests() {
       ${list.length?`<div class="request-list">${list.slice(0,15).map(r=>`<article class="request-item${isExpiredPending(r)?' expired':''}" style="border:1px solid var(--line);border-radius:16px"><div>${requestTag(r,'Pago verificado')}<h3>${e(formatAmount(r.amount,2,7,state.locale))} ${e(r.assetCode)}</h3><p><span ${r.concept?'translate="no"':''}>${e(r.concept||'Solicitud de pago')}</span><br>${e(formatDate(r.createdAt,state.locale))}${expiryLine(r)}</p></div><div class="request-actions"><button class="btn btn-outline btn-small" data-action="details" data-id="${e(r.id)}">${icon('external',14)} Ver</button>${state.demo?'':`<button class="btn btn-outline btn-small" data-action="share" data-id="${e(r.id)}">${icon('send',14)} Compartir enlace</button>`}<button class="btn btn-soft btn-small" data-action="verify" data-id="${e(r.id)}" ${state.isVerifying===r.id?'disabled':''}>${state.isVerifying===r.id?'<span class="loader"></span>':icon('refresh',14)} Verificar</button></div></article>`).join('')}</div>`:empty(state.demo?'Crea una solicitud; se guardará en este navegador.':'Crea una solicitud y quedará guardada de forma privada en tu cuenta.','Sin solicitudes todav\u00eda')}
     </div>
   </div>
-  <div class="escrow-section">${escrow.panelHtml()}</div>`;
+  <div class="escrow-section">${escrow.panelHtml()}</div>`,
+  });
 }
 function sendAssetOptions() {
   const options=['XLM'];
