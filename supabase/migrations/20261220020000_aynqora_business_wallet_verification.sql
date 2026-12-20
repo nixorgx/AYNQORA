@@ -57,7 +57,7 @@ with check (
     ))
     or (workspace = 'business' and exists (
       select 1 from public.ayn_businesses b
-      where b.user_id = (select auth.uid()) and b.wallet_address = wallet_address
+      where b.user_id = (select auth.uid()) and b.wallet_address = ayn_payment_requests.wallet_address
         and b.verified_at is not null
     ))
   )
