@@ -30,7 +30,10 @@ function blockedNotice(blocked) {
 export function chargeWorkspace({ quickUrl, requestsUrl, active = 'quick', description = '', action = '', content }) {
   const titleId = active === 'quick' ? 'pos-title' : 'charge-requests-title';
   return `<section class="charge-workspace${active === 'quick' ? ' pos' : ''}" aria-labelledby="${titleId}">
-    <div class="page-header charge-heading"><h1 id="${titleId}">Cobrar</h1>${action}</div>
+    <div class="page-header charge-heading">
+      <div>${active === 'requests' ? '<span class="eyebrow">Cobros</span>' : ''}<h1 id="${titleId}">Cobrar</h1></div>
+      ${action}
+    </div>
     ${chargeModeNav({quickUrl, requestsUrl, active})}
     ${description ? `<p class="charge-description">${description}</p>` : ''}
     ${content}

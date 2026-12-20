@@ -2,7 +2,7 @@ import {spawn} from 'node:child_process';
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {chromium} from '@playwright/test';
 import {mockPlatform,mockPayerAccount,escrowServer,ESCROW_ID} from '../tests/e2e/escrow-helpers.js';
-import {makeTestPublicKey} from '../tests/e2e/helpers.js';
+import {makeTestPublicKey,stubHorizon} from '../tests/e2e/helpers.js';
 
 const root='http://127.0.0.1:5173';
 const mainSelector=mode=>'main[data-view="'+(mode==='quick'?'charge':'requests')+'"]';
@@ -113,6 +113,24 @@ try {
       }
       if([390,1440].includes(width))await page.screenshot({path:folder+'/'+width+'-'+mode+'-switch.png',animations:'disabled',fullPage:true});
     }
+    if([390,1440].includes(width)){
+      await page.locator('#menu-trigger').click();
+      await page.locator('.drawer').waitFor();
+      await page.screenshot({path:folder+'/'+width+'-menu.png',animations:'disabled'});
+      await page.keyboard.press('Escape');
+      await page.locator('.drawer').waitFor({state:'detached'});
+      await stubHorizon(authPage);
+      await authPage.unroute(/https:\/\/(cdn\.jsdelivr\.net|unpkg\.com)\/.*/);
+      await authPage.route(/https:\/\/(cdn\.jsdelivr\.net|unpkg\.com)\/.*/,r=>/\/qrcodejs@/.test(r.request().url())?r.continue():r.abort());
+      await authPage.evaluate(address=>localStorage.setItem('aynqora.testnet.workspace.v1',
+        JSON.stringify({address,requests:[],business:null})),address);
+      await authPage.goto(root+'/#/explore/charge');
+      await authPage.locator('[data-key="1"]').click();
+      await authPage.locator('[data-action="pos-generate"]').click();
+      await authPage.locator('#pos-overlay').waitFor();
+      await authPage.locator('#pos-qr :is(img,canvas)').first().waitFor({timeout:10000});
+      await authPage.screenshot({path:folder+'/'+width+'-qr-overlay.png',animations:'disabled'});
+    }
     await page.close();
     await authPage.close();
   }
@@ -151,7 +169,7 @@ try {
   for(const record of observed.filter(r=>r.overflow>1||r.errors.length||r.locale&&r.lang!==r.locale))console.log('REVIEW',JSON.stringify(record));
   console.log('MEASURED',observed.length);
   const gallery=await browser.newPage();
-  for(const file of ['1440-quick-switch','1440-requests-switch','390-quick-switch','390-requests-switch','1440-landing','390-landing','390-escrow','1440-escrow','1440-overview','390-business','390-card','390-pay-link'].map(name=>(overrides?'despues/':'antes/')+name)){
+  for(const file of ['1440-quick-switch','1440-requests-switch','390-quick-switch','390-requests-switch','1440-landing','390-landing','390-escrow','1440-escrow','1440-overview','390-business','390-card','390-pay-link','390-menu','390-qr-overlay'].map(name=>(overrides?'despues/':'antes/')+name)){
     const content=(await readFile(evidence+'/'+file+'.png')).toString('base64');
     const thumbnail=await gallery.evaluate(async ({content,file})=>{
       const img=new Image();
