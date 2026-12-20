@@ -83,7 +83,7 @@ On December 20, 2026, the project exercised a 1 USDC Testnet escrow through actu
 
 The settlement reconciliation recorded **0.997 USDC to the merchant** and **0.003 USDC to the Trustless Work protocol** (0.3%); the configured AYNQORA platform fee was 0%. The application stored the final status `released`, the on-chain snapshot recorded `released: true`, and the contract balance was zero. The production record and ledger references were rechecked while preparing this README.
 
-**Evidence boundary:** deployment, funding and release are evidenced by the above transaction hashes and synchronized states. The records inspected do not establish a separate confirmed delivery-marking transaction; the delivery milestone is not independently validated by this example. The demo does not establish the dispute resolution or refund path, Mainnet settlement, or a security audit. Testnet data may become unavailable after a network reset.
+**Evidence boundary:** deployment, funding and release are evidenced by the above transaction hashes and synchronized states. The records inspected do not establish a separate confirmed delivery-marking transaction; the stored snapshot reports a pending milestone, despite the released contract and zero balance. The delivery-marking step is therefore not independently validated by this example. The demo does not establish the dispute resolution or refund path, Mainnet settlement, or a security audit. Testnet data may become unavailable after a network reset.
 
 - [Released example in AYNQORA](https://aynqora.vercel.app/#/escrow/3c8145f7-0f11-4968-971a-e03fe7a60235)
 - [Live escrow configuration health](https://aynqora.vercel.app/api/escrow-health)
