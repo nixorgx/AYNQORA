@@ -22,7 +22,7 @@ import { createPaymentWatcher } from './payment-watcher.js';
 import {
   createPublicClient, loadPublicRequest, effectiveStatus, renderPayView, drawPayQr, createPayWatcher, payLinkFor,
 } from './pay.js';
-import { createPricing, formatScaled, ORACLE_FAILURE_CODES, PRICING_MESSAGES, USD_CLP_REFERENCE, USD_CLP_REFERENCE_DATE } from './pricing.js';
+import { createPricing, DATED_REFERENCES, formatScaled, ORACLE_FAILURE_CODES, PRICING_MESSAGES, WHOLE_AMOUNT_FIAT } from './pricing.js';
 import { snapshotActiveInput, restoreActiveInput, createDraftStore } from './input-keeper.js';
 import { onboardingScope, loadOnboarding, saveOnboarding, deriveOnboarding, planOnboarding } from './onboarding.js';
 import { onboardingPanel, onboardingReopenButton } from './onboarding-view.js';
@@ -775,7 +775,7 @@ const pricingDown=()=>Date.now()<state.pricingDownUntil;
 const tr=text=>i18n(text,state.locale);
 function currencyOptions() {
   const off=pricingDown()?' disabled':'';
-  return `<option value="">Mismo activo de la solicitud</option><option value="USD"${off}>USD (dólares)</option><option value="BOB"${off}>BOB (bolivianos)</option><option value="CLP"${off}>CLP (pesos chilenos)</option>`;
+  return `<option value="">Mismo activo de la solicitud</option><option value="USD"${off}>USD (dólares)</option><option value="BOB"${off}>BOB (bolivianos)</option><option value="CLP"${off}>CLP (pesos chilenos)</option><option value="CNY"${off}>CNY (yuanes)</option><option value="KRW"${off}>KRW (wones)</option>`;
 }
 // XLM plus USDC when the issuer is configured and valid (getUsdcIssuer throws otherwise).
 function usdcIssuerOrEmpty() {try {return getUsdcIssuer();} catch {return '';}}
@@ -1495,20 +1495,24 @@ function posAssetChoices() {
   if(issuer)choices.push({key:`${USDC_CODE}:${issuer}`,code:USDC_CODE});
   return choices;
 }
-function clpReferenceText() {
-  return `${tr('Referencia fija del Banco Central de Chile:')} 1 USD = ${USD_CLP_REFERENCE} CLP (${USD_CLP_REFERENCE_DATE})`;
+// Dated manual reference for CLP/CNY/KRW; '' for currencies that have none.
+function referenceText(currency) {
+  const ref=DATED_REFERENCES[currency];
+  if(!ref)return '';
+  const label=ref.source==='chile'?'Referencia fija del Banco Central de Chile:':'Referencia manual de bancos centrales (Frankfurter):';
+  return `${tr(label)} 1 USD = ${ref.rate} ${currency} (${ref.date})`;
 }
 function posEquivalentText() {
   const {quote,message,currency}=state.pos;
   const equivalent=quote?tr(`Equivale a ≈ ${quote.amount} ${quote.asset}`):message?tr(message):'';
-  return currency==='CLP'?[equivalent,clpReferenceText()].filter(Boolean).join(' · '):equivalent;
+  return [equivalent,referenceText(currency)].filter(Boolean).join(' · ');
 }
-// "Equals 12 USD · quote from 14:32" while the QR waits, when the amount was typed in USD/BOB/CLP (Reflector).
+// "Equals 12 USD · quote from 14:32" while the QR waits, when the amount was typed in USD/BOB/CLP/CNY/KRW (Reflector).
 function posOriginText() {
   const origin=state.pos.origin;
   if(!origin)return '';
   const equivalent=tr(`Equivale a ${origin.amount} ${origin.currency} · cotización de ${localizedTime(origin.quotedAtMs,state.locale)}`);
-  return origin.currency==='CLP'?`${equivalent} · ${clpReferenceText()}`:equivalent;
+  return [equivalent,referenceText(origin.currency)].filter(Boolean).join(' · ');
 }
 function chargePage() {
   const pos=state.pos;
@@ -2050,7 +2054,7 @@ function syncAmountLabel() {
   const currency=document.querySelector('#request-currency')?.value;
   if(label)label.textContent=currency?`${tr('Monto en')} ${currency}`:tr('Monto');
   const input=document.querySelector('#request-amount');
-  if(input)input.inputMode=currency==='CLP'?'numeric':'decimal';
+  if(input)input.inputMode=WHOLE_AMOUNT_FIAT.includes(currency)?'numeric':'decimal';
 }
 function markPricingDown(message) {
   state.pricingDownUntil=Date.now()+PRICING_DOWN_MS;state.pricingMessage=message;
@@ -2073,7 +2077,7 @@ async function refreshPricePreview() {
   const seq=++priceSeq;
   if(!currency){showPriceNote('');return;}
   const amount=cleanAmount(document.querySelector('#request-amount')?.value);
-  if(!amount){showPriceNote([tr('Ingresa un monto para ver el equivalente.'),currency==='CLP'?clpReferenceText():''].filter(Boolean).join('\n'));return;}
+  if(!amount){showPriceNote([tr('Ingresa un monto para ver el equivalente.'),referenceText(currency)].filter(Boolean).join('\n'));return;}
   const asset=String(document.querySelector('#request-asset')?.value||'XLM:').split(':')[0];
   showPriceNote(tr('Consultando precio en Reflector...'));
   try {
@@ -2084,7 +2088,7 @@ async function refreshPricePreview() {
       `${tr('Equivale a')} ≈ ${q.amount} ${q.asset}`,
       `${tr('Precio del oráculo Reflector:')} 1 ${q.asset} = ${formatScaled(q.price.price,q.price.decimals,4)} USD · ${tr('antigüedad')} ${age<60?`${age} s`:`${Math.round(age/60)} min`}`,
     ];
-    if(q.usdToClp)lines.push(clpReferenceText());
+    if(q.reference)lines.push(referenceText(q.currency));
     if(q.usdToBob)lines.push(`${tr('Referencia manual, no proviene del oráculo:')} 1 USD = ${q.usdToBob} BOB`);
     lines.push(tr('La solicitud se guardará por este monto en el activo.'));
     showPriceNote(lines.join('\n'));

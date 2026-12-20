@@ -1,5 +1,5 @@
 // EMV merchant-presented QR reader. Recognition is not bank authorization.
-const currencies=Object.freeze({'068':'BOB','840':'USD','152':'CLP','986':'BRL','484':'MXN','032':'ARS','604':'PEN','978':'EUR','410':'KRW','392':'JPY','826':'GBP','356':'INR'});
+const currencies=Object.freeze({'068':'BOB','840':'USD','152':'CLP','986':'BRL','484':'MXN','032':'ARS','604':'PEN','978':'EUR','410':'KRW','156':'CNY','392':'JPY','826':'GBP','356':'INR'});
 export const QR_ERRORS={
  invalid:'El QR de pago tiene un formato o código de integridad inválido.',
  unsupported:'Este formato QR todavía no es compatible. Puedes introducir el importe manualmente para una prueba.',

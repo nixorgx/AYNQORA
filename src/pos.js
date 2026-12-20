@@ -1,13 +1,14 @@
 // "Cobrar" point-of-sale: pure keypad logic (no DOM). The amount is kept as the string being typed.
 import { exceedsMaxAmount } from './utils.js';
+import { WHOLE_AMOUNT_FIAT } from './pricing.js';
 
 export const POS_MAX_INTEGER_DIGITS = 10;
 export const POS_ASSET_DECIMALS = 7;
 export const POS_FIAT_DECIMALS = 2;
 export const POS_KEYS = Object.freeze(['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'backspace']);
 
-/** Decimal places allowed while typing: zero for CLP, two for USD/BOB, seven for the asset itself. */
-export const posDecimals = currency => (currency === 'CLP' ? 0 : currency ? POS_FIAT_DECIMALS : POS_ASSET_DECIMALS);
+/** Decimal places allowed while typing: zero for CLP/KRW, two for USD/BOB/CNY, seven for the asset itself. */
+export const posDecimals = currency => (WHOLE_AMOUNT_FIAT.includes(currency) ? 0 : currency ? POS_FIAT_DECIMALS : POS_ASSET_DECIMALS);
 
 /** Cuts the decimals that no longer fit (for example after switching from an asset to USD). */
 export function clampDecimals(amount, maxDecimals) {

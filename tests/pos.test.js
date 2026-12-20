@@ -33,6 +33,10 @@ test('decimals are limited by mode: seven for assets, two for fiat, none when ze
   assert.equal(posDecimals('BOB'), 2);
   assert.equal(posDecimals('CLP'), 0);
   assert.equal(type('10.25', { maxDecimals: posDecimals('CLP') }), '1025');
+  assert.equal(posDecimals('KRW'), 0);
+  assert.equal(posDecimals('CNY'), 2);
+  assert.equal(type('10.25', { maxDecimals: posDecimals('KRW') }), '1025');
+  assert.equal(type('1.999', { maxDecimals: posDecimals('CNY') }), '1.99');
   assert.equal(clampDecimals('1.23456', 2), '1.23');
   assert.equal(clampDecimals('12', 2), '12');
   assert.equal(clampDecimals('3.5', 0), '3');
