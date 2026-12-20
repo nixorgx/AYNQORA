@@ -1,6 +1,35 @@
 # AYNQORA
 
-**Secure, noncustodial payments and QR requests on Stellar.**
+**Cobros por enlace o QR y conciliación en Stellar Testnet.** Un pequeño comercio puede identificar qué pedido pagó su cliente sin depender de una captura. Cada usuario conserva su billetera. Para encargos, la garantía requiere configuración de servidor y comprobación de extremo a extremo.
+
+[Guion de 2:30 para comercio y cliente](./docs/TESTNET-DEMO.md) · [Requisitos de la candidatura](./docs/HACKATHON.md)
+
+## Inicio rápido en Windows
+
+Desde la raíz del repositorio con Node.js 22 y PowerShell, ejecuta cada comando por separado. Detente si el código de salida es distinto de cero.
+
+```powershell
+npm.cmd ci
+npm.cmd run check
+npm.cmd test
+npm.cmd run build
+npx.cmd playwright install chromium
+npm.cmd run test:e2e
+npm.cmd run dev
+```
+
+Abre http://127.0.0.1:5173. Para probar las funciones usa Vercel Dev o un Preview aislado con configuración propia. El servidor local estático no implementa todas las rutas. Las pruebas con servicios simulados no acreditan una firma real.
+
+| Ámbito en Vercel | Variables | Uso |
+| --- | --- | --- |
+| Configuración pública por entorno | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Mismo proyecto para Auth y datos. |
+| Servidor de Production | `AYNQORA_APP_DOMAIN` | `aynqora.vercel.app` sin protocolo ni ruta. |
+| Secretos de servidor de Production | `SUPABASE_SERVICE_ROLE_KEY`, `TRUSTLESS_WORK_API_KEY` | Solo funciones. Nunca incluir en el cliente o en Git. |
+| Garantía en Production sobre Testnet | `AYNQORA_ESCROW_PLATFORM_ADDRESS`, `AYNQORA_ESCROW_ADMIN_ADDRESS`, `AYNQORA_ESCROW_RESOLVER_ADDRESS` | Tres cuentas públicas independientes del comercio y del cliente. |
+| Contrato autorizado en Production | `AYNQORA_ESCROW_FACTORY_CONTRACTS`, `AYNQORA_ESCROW_WASM_HASHES` | Contrastar con Soroban RPC antes de cambiar. |
+
+Tras cambiar variables, desplegar de nuevo la revisión aprobada y comprobar el alias. El diagnóstico no valida por sí solo el acceso a los proveedores. Mantener Mainnet en solo lectura y la liquidación bancaria deshabilitada.
+
 
 ![AYNQORA original logomark](./assets/aynqora-original-mark.png)
 
@@ -187,3 +216,4 @@ The public `#/terms` document consolidates recurring Testnet, non-custodial wall
 ### Smart QR / BOB pilot
 
 Open `#/app/scan` (or `#/explore/scan`). Existing AYNQORA and SEP-7 routes are unchanged. EMV merchant-presented QR codes with a valid CRC, recognized currency and amount can populate the quote form; dynamic-amount QR codes require manual entry. Unsupported or proprietary QR formats are not treated as verified bank instructions; never open URLs embedded in unknown codes. The sample QR is synthetic, contains no usable bank account, and quotes 50 BOB. The initial API `GET /api/smart-quote?currency=BOB&amount=50&direction=pay&mode=sandbox` returns an illustrative quote at **2 BOB/XLM**, not a real FX rate. Direction `buy` estimates XLM received for a BOB amount. Mode `reference` queries Coinbase's public XLM exchange rates and returns a BOB reference only if available; errors never fall back silently. All quotes exclude provider fees and have settlementEnabled=false. No bank payment, crypto purchase, or real settlement occurs. Only BOB quoting is enabled. Other currency codes are recognized for future adapters. EMV is not assumed to be the native QR BCB format. Official QR BCB/Pago Simple samples and provider credentials are needed to validate and integrate actual banking interoperability. References: https://www.bcb.gob.bo/?q=node%2F232777 ; https://www.bnb.com.bo/PortalBNB/Api/Sandbox ; https://openhub.redenlace.com.bo/es/products/apis-de-cobro-mediante-qr/cobro-por-qr-simple ; https://docs.cdp.coinbase.com/coinbase-app/track-apis/exchange-rates .
+
