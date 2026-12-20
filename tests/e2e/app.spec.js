@@ -131,6 +131,32 @@ test.describe('AYNQORA E2E', () => {
       }, TEST_ADDRESS);
     });
 
+    test('Cobrar conserva título, selector y ancho al alternar de modalidad', async ({ page }) => {
+      for (const [width, height] of [[320,568],[375,812],[390,844],[430,932],[768,1024],[1024,768],[1440,900],[1920,1080]]) {
+        await page.setViewportSize({ width, height });
+        await page.goto('/#/explore/charge');
+        await page.locator('main[data-view="charge"]').waitFor();
+        await page.evaluate(() => document.fonts.ready);
+        const measure = () => page.evaluate(() => {
+          const rect = selector => {
+            const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect();
+            return { x, y, width, height };
+          };
+          const { x, width } = rect('.charge-workspace');
+          return { title:rect('.charge-heading h1'), navigation:rect('.charge-mode-nav'), frame:{x,width} };
+        });
+        const quick = await measure();
+        await page.locator('[data-charge-mode="requests"]').click();
+        await expect(page.locator('main')).toHaveAttribute('data-view', 'requests');
+        await expect(page.locator('[data-charge-mode="requests"]')).toHaveAttribute('aria-current','page');
+        expect(await measure()).toEqual(quick);
+        await expect(page.locator('#receive-address')).toHaveValue(TEST_ADDRESS);
+        await page.locator('[data-charge-mode="quick"]').click();
+        await expect(page.locator('main')).toHaveAttribute('data-view', 'charge');
+        expect(await measure()).toEqual(quick);
+      }
+    });
+
     test('el teclado en pantalla y el físico escriben el monto', async ({ page }) => {
       await page.goto('/#/explore/charge');
       const amount = page.locator('#pos-amount');
