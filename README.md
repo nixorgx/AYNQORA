@@ -1,230 +1,272 @@
-# AYNQORA
+<p align="center">
+  <img src="./assets/aynqora-original-mark.png" alt="AYNQORA logo" width="112">
+</p>
 
-**Cobros por enlace o QR y conciliación sobre Stellar Testnet para comercios y profesionales de Latinoamérica.** El comercio verifica cada pago contra la red. Para encargos, un contrato de garantía permite separar el depósito de la aceptación de la entrega. Cada parte conserva su billetera.
+<h1 align="center">AYNQORA</h1>
 
-## Demostración y evidencia · Build Your Bridge 2026
+<p align="center"><strong>Wallet-native payments and escrow for Latin American merchants.</strong></p>
 
-- [Aplicación pública](https://aynqora.vercel.app) y [diagnóstico de garantía](https://aynqora.vercel.app/api/escrow-health). Production sirve la web. Todos los pagos de la demo utilizan activos de Testnet sin valor económico.
-- [Pruebas de la corrección Business](https://github.com/nixorgx/AYNQORA/actions/runs/50643855351) en `3f68e90`. Pasaron 534 casos Node y 52 Playwright. Los escenarios de garantía usan dobles de prueba. [Fallo reproducido antes del cambio](https://github.com/nixorgx/AYNQORA/actions/runs/50643637348).
-- [Lectura real de Reflector y formulario en producción](https://github.com/nixorgx/AYNQORA/actions/runs/50643855352). El navegador consultó Soroban Testnet sin enviar transacciones. La equivalencia en BOB combina el precio XLM/USD con una referencia manual. No existe liquidación bancaria.
-- La lectura de la factory y la prueba de interfaz no prueban un depósito. Para declarar la garantía completada se necesitan el ID del contrato, hashes de las operaciones confirmadas y saldos conciliados. No hay evidencia de un ciclo firmado completo en esta revisión.
+<p align="center">
+  <a href="https://aynqora.vercel.app">Live application</a> ·
+  <a href="https://aynqora.vercel.app/#/explore/overview">Explore the demo</a> ·
+  <a href="https://aynqora.vercel.app/#/escrow/3c8145f7-0f11-4968-971a-e03fe7a60235">Verified Testnet escrow</a> ·
+  <a href="https://github.com/nixorgx/AYNQORA/actions/runs/50652218468">Test results</a>
+</p>
 
-### Recorrido de dos minutos
+**Build Your Bridge 2026** · Payments & Remittances · Release 0.9.0 · Stellar Testnet  
+**Submission snapshot:** December 20, 2026 · application commit [`473e499`](https://github.com/nixorgx/AYNQORA/commit/473e499e87f28abcdc5aa36a9ae82f6dbd6b8ebf)
 
-1. En dos perfiles con usuarios distintos, conecta las billeteras Testnet del comercio y del cliente. Verifica la comercial desde Business mediante SEP-53. Nunca uses los roles de plataforma, administración o arbitraje para pagar. Para USDC ambos necesitan una línea del emisor de Testnet y el cliente necesita saldo.
-2. En Cobrar crea una solicitud por 1 XLM y comparte el QR. Antes de autorizarla, el cliente comprueba destino, red, importe y memo. El comercio verifica el comprobante en Horizon y vuelve a abrir el historial.
-3. En Business crea un encargo de 1 USDC de prueba. Abre su enlace en el perfil del cliente. Revisa y firma por separado despliegue y depósito. Comprueba el contrato y espera a que el saldo esté retenido. El comercio marca la entrega. Espera a `delivered` y revisa el trabajo antes de aprobar, aunque la aplicación permita confirmar antes.
-4. El cliente libera el importe. Contrasta el abono al comercio, el saldo final del contrato, las comisiones de red y ambas sesiones tras recargar. Si algo tarda, consulta el hash y sincroniza antes de reintentar. Una disputa suspende la liberación ordinaria y requiere arbitraje manual.
+> AYNQORA is a working, non-custodial payment prototype. All supported transfers and escrow settlements use Stellar Testnet assets, which have no monetary value. Mainnet is read-only. This is not a bank, card issuer, fiat on/off-ramp, or production-ready financial service.
 
-### Configuración del servidor
+## Overview
 
-Vercel Production usa `AYNQORA_ESCROW_PLATFORM_ADDRESS`, `AYNQORA_ESCROW_ADMIN_ADDRESS` y `AYNQORA_ESCROW_RESOLVER_ADDRESS` para roles separados, `AYNQORA_ESCROW_FACTORY_CONTRACTS` y `AYNQORA_ESCROW_WASM_HASHES` para verificar el contrato. `TRUSTLESS_WORK_API_KEY` y `SUPABASE_SERVICE_ROLE_KEY` son secretos exclusivos del servidor. Consulta la configuración pública y la arquitectura más abajo. No descargues secretos de producción para pruebas.
+Small merchants, freelancers and independent professionals need a simple way to request payments, identify which customer paid, and reduce uncertainty when an order requires delivery before settlement. Wallet addresses and transaction hashes alone do not provide a familiar checkout or merchant reconciliation experience.
 
+AYNQORA brings these workflows together in a multilingual web application. Users keep control of their own Stellar wallets, merchants share payment requests or QR codes, and the application checks the ledger before treating payments as confirmed. For service-based transactions, Trustless Work escrow provides a separate on-chain deposit and release workflow.
 
-![AYNQORA original logomark](./assets/aynqora-original-mark.png)
+**En español:** AYNQORA facilita los cobros por QR o enlace, la conciliación de pagos y los cobros con garantía mediante Stellar. Está orientado a comercios y profesionales de Latinoamérica, con espacios Personal y Business separados y sin custodia de claves privadas.
 
-**Live:** https://aynqora.vercel.app  
-**Source:** https://github.com/nixorgx/AYNQORA  
-**Release:** v0.9 — six fully functional chip-free virtual-card designs (original + five new styles), persistent per-account preferences and QR-first Stellar Testnet payments. Mainnet remains read-only.
+## What you can do
 
-AYNQORA combines wallet connection, signed Stellar transactions, SEP-7 payment requests, QR scanning, blockchain receipts, a personal account and merchant payment records in a single responsive experience. The original AYNQORA logo, Sora/Inter typography and turquoise/navy/gold identity are retained. The website offers Spanish, English, Portuguese and French, with a compact hamburger navigation.
-
-## Available user journeys
-
-| Journey | Route | Network / trust model |
-| --- | --- | --- |
-| Public website | `#/` | Marketing and onboarding, no authentication needed |
-| Register / sign in / reset | `#/register`, `#/login`, `#/forgot` | Supabase Auth, verified server-side identity |
-| Google sign-in | `#/login`, `#/register` | Supabase OAuth; login correctly completed according to project owner's browser verification |
-| Private account | `#/app/overview` | Authenticated session and PostgreSQL RLS |
-| Linked wallet | `#/app/wallet` | Public address stored under user identity (watch-only), optional Varial extension authorization |
-| Activate a new Testnet account | `#/app/wallet` | A signed-in user links a G-address, then uses **Solicitar XLM gratis**. The same-origin API checks the session, wallet ownership and Horizon 404 before contacting Friendbot. |
-| Virtual AYNQORA Card | `#/app/card` | One card per authenticated account, issued once using a server-generated public ID, permanently attached to a linked Testnet address |
-| Card personalization | `#/app/card` | Six selectable HTML/CSS card faces (Original, Océano, Perla, Aurora, Ónix, Esmeralda) using the official original logo. The chosen theme persists per user in Supabase; existing card ID, linked address and QR are unchanged. |
-| Pay by card ID | `#/pay/AYN-...` or `#/app/send` | Public card-ID lookup resolves only a Stellar Testnet destination; users enter an amount and authorize with Varial |
-| Send XLM | `#/app/send` | Stellar **Testnet** only; Varial signs on user device; network success required |
-| Receive with QR | `#/app/receive` / `#/explore/receive` | Automatic permanent QR: registered card ID if issued; otherwise public wallet address, with payment amount entered by sender |
-| One-step amount-specific QR | `#/app/receive` / `#/explore/receive` | Generates a SEP-7 XLM request with unique memo, stored in Supabase for signed-in users or locally in guest mode |
-| Public wallet QR link | `#/pay-wallet/G...` | Public receiver address with sender-entered XLM amount; transfer still needs owner-controlled Varial signing |
-| Payment request + QR | `#/app/requests` | SEP-7/Testnet invoices, PostgreSQL owner-scoped storage |
-| Scan QR | `#/app/scan` | Camera, automatic image import decoding, pasted URLs and card IDs; supports SEP-7, virtual card and wallet pay links |
-| Transactions | `#/app/transactions` | Verified, public Stellar Testnet ledger history |
-| Business | `#/app/business` | Merchant identity and transaction reconciliation records |
-| Explore without signing in | `#/explore/overview` | Public Testnet tools; account/address/invoice preferences remain in current browser only |
-| Inspect an active Mainnet account | `#/app/wallet` or `#/explore/wallet` | **Read-only:** actual Mainnet account data from public Horizon, no signing or sending |
-
-A watch-only address is not proof of its owner's identity; authenticated payment requests and Friendbot funding require a wallet verified by signing a SEP-53 challenge (**Verificar propiedad** in `#/app/wallet`). The blockchain is the source of truth for confirmed transfers. Privately stored requests are verified through the Supabase Edge Function before marked paid.
-
-Issuing a virtual card requires a wallet verified by the same SEP-53 proof (`ayn_wallets.verified_at`, enforced by the insert policy of `ayn_virtual_cards` in `20261211050000_card_requires_verified_wallet.sql`; the UI sends unverified users to **Verificar propiedad**), because the destination is immutable. Cards already issued to unverified wallets before that migration stay valid for payments; only new issuance is blocked. Database `user_id` is the primary key, so a signed-in user can issue only one card. The owner may update **only** the `theme` column; there are no privileges to update or delete the card ID, wallet address or other card attributes.
-
-**Card clarification:** AYNQORA Card is a public payment identity, not a bank-issued debit/credit card, PAN or CVV. The identifier is a server-generated random alias, not encryption of a Stellar secret key. All six card designs are visual, chip-free representations of the same payment identity; they show neither fictitious card-account numbers nor CVVs or expiry dates. A card's QR opens a payment page; it cannot spend funds. An additional transfer PIN/secret code is not implemented; payments still require signing with a connected wallet.
-
-**Network clarification:** Transfers supported by the current release use Stellar Testnet, whose assets have **no monetary value**. Friendbot is a one-time activation faucet for **new** accounts on Testnet; it does not top up existing accounts or provide money. Actual Mainnet funds can be **viewed**, not transferred. This release does not provide fiat deposits/withdrawals, bank QR integration, custody, card processing or Mainnet settlement. Do not mistake the public exploration workspace for an authenticated bank account.
-
-## Try it in 2 minutes
-
-1. Open **https://aynqora.vercel.app/#/explore/overview** (no account needed; data stays in your browser, Stellar Testnet only).
-2. **Cobrar** (`#/explore/charge`): type an amount, generate the full-screen SEP-7 QR and wait for it to be detected on Horizon.
-3. **Recibir QR** (`#/explore/receive`): a reusable payment QR with a unique reference.
-4. Switch language (es / en / pt / fr) from the header.
-5. **Cobro con garantía (escrow)** needs a signed-in account (Supabase) and a Testnet wallet, so it is not available in explore mode. See below.
-
-## Trustless Work: "Cobro con garantía" (escrow)
-
-A merchant creates a charge held in a **Trustless Work escrow** (API v2 beta, single-release, USDC on Testnet). The customer funds it and only releases it when the goods or service arrive.
-
-**Flow:** `create (draft)` → payer opens `#/escrow/<id>` and **deploys + funds** (2 wallet signatures) → merchant marks **delivered** → payer **approves and releases** to the merchant. Either side can open a **dispute**, which freezes the funds.
-
-| Role in Trustless Work | Who |
+| Feature | Current implementation |
 | --- | --- |
-| serviceProvider / receiver | The merchant |
-| approver / releaseSigner | The payer |
-| disputeResolver | A dedicated resolver address (manual arbitration from the Trustless Work back office; there is no in-app resolve screen yet) |
-| platform / admin | Distinct server-configured addresses (platform fee 0 %) |
+| Wallet and payments | Connect a Stellar wallet, verify ownership, inspect balances, send or receive supported Testnet assets (XLM and Circle test USDC). |
+| Quick charge | Enter an amount, select an asset or supported display currency, generate a QR and check payment confirmation. |
+| Invoices and requests | Create a request with an amount and concept; share the link or QR; reconcile it against Stellar. |
+| Business | Separate merchant identity and verified Testnet wallet; requests, confirmed-payment totals, recent revenue, filters and CSV export. |
+| Escrow | Trustless Work single-release USDC escrow: deployment, funding, delivery workflow, approval/release and dispute initiation. |
+| Reflector | Read-only oracle pricing for supported XLM/USD conversions; an explicitly manual reference is used for BOB. |
+| Smart QR | Scan AYNQORA, SEP-7 and supported EMV QR formats; preview BOB reference or sandbox conversions. No bank settlement. |
+| Virtual payment card | A public AYNQORA payment ID and QR linked to a verified Testnet address; six selectable card designs. Not a debit/credit card. |
+| User experience | Responsive Personal and Business workspaces, Google/email sign-in, profile settings and four languages (ES, EN, PT, FR). |
+| Guest exploration | Inspect the public demo and explore Testnet tools without creating an account; guest data stays in the browser. |
 
-**Protocol fee:** the deployed Testnet contract charges Trustless Work 0.3% at settlement (separate from the 0% AYNQORA platform fee). A read-only Soroban simulation of the 1 USDC test escrow showed 0.997 USDC to the merchant and 0.003 USDC to the established Testnet fee recipient. This is not yet a completed payout.
+## Demo for judges
 
-**Why it is trustworthy**
-- AYNQORA never signs. Trustless Work returns an unsigned XDR; our server **inspects it** (a single `invokeHostFunction`, the expected contract, function, arguments, authorization tree, fee and time bounds) before the user's wallet is asked to sign, and again before submitting.
-- The escrow status shown in the app is **derived from the chain** (Soroban RPC balance, Horizon funding transaction, contract flags), not trusted from the API or the client.
-- Endpoints require the user's Supabase session; the payload sent to Trustless Work is built only from the database row and server configuration; row-level security and column grants stop clients from editing status, contract or payer fields.
+No special access to the production dashboard or private credentials is required to start exploring.
 
-**Honest status**
-- The escrow API checks the exact owner and address in either verified personal Testnet wallets or verified Business profiles. A matching address under a different owner does not qualify. The two records stay separate. Real signing and settlement require independent verification.
-- Testnet only. One milestone per escrow. No in-app dispute resolution, expiry or refund yet.
-- Details: [docs/TRUSTLESS_WORK_PLAN.md](docs/TRUSTLESS_WORK_PLAN.md) and [docs/SECURITY.md](docs/SECURITY.md).
+1. Open the [live app](https://aynqora.vercel.app) or [guest workspace](https://aynqora.vercel.app/#/explore/overview).
+2. Open [quick charge](https://aynqora.vercel.app/#/explore/charge), choose an asset, enter a positive amount, and generate a payment QR after connecting a suitable Testnet address.
+3. Inspect the [released escrow example](https://aynqora.vercel.app/#/escrow/3c8145f7-0f11-4968-971a-e03fe7a60235). This is the recorded public Testnet demonstration, not a simulated success screen.
+4. To reproduce the authenticated merchant experience, register/sign in and use two distinct, funded Testnet wallets: one merchant and one payer. Verify each relevant wallet before signing. Use the Business workspace for commercial collections.
+
+### Supported routes
+
+| View | Route |
+| --- | --- |
+| Landing | `#/` |
+| Register / sign in | `#/register`, `#/login` |
+| Guest / authenticated overview | `#/explore/overview`, `#/app/overview` |
+| Wallet | `#/app/wallet` |
+| Quick charge and requests | `#/app/charge`, `#/app/requests` |
+| Send / receive | `#/app/send`, `#/app/receive` |
+| Smart QR | `#/app/scan` |
+| Transaction history | `#/app/transactions` |
+| Virtual card | `#/app/card` |
+| Business | `#/app/business` |
+| My profile | `#/app/profile` |
+| Terms | `#/terms` |
+
+The guest equivalents of supported financial tools are available under `#/explore/`. Escrow requires authentication and a verified Testnet wallet.
+
+## On-chain evidence: Trustless Work escrow
+
+On December 20, 2026, the project exercised a 1 USDC Testnet escrow through actual deployment, deposit and release. The contract and transaction hashes below are publicly verifiable Testnet identifiers.
+
+**Contract:** [`CDPOB4CPYCJWUZEZC7PDS22EKBBOL5DNY5BPWKE7EHDWTK5FTBUOXDVG`](https://stellar.expert/explorer/testnet/contract/CDPOB4CPYCJWUZEZC7PDS22EKBBOL5DNY5BPWKE7EHDWTK5FTBUOXDVG)
+
+| Operation | Ledger | Transaction |
+| --- | ---: | --- |
+| Deploy escrow | 6,351,708 | [`b8aae225fe83e23fcdd02e21c000a09b4af0093733fcbe65cea713a0f812aa7e`](https://stellar.expert/explorer/testnet/tx/b8aae225fe83e23fcdd02e21c000a09b4af0093733fcbe65cea713a0f812aa7e) |
+| Deposit 1 USDC | 6,351,711 | [`a080079ec5d751f4643a764ad236ba864e3cdf00b1e657693ad236847d2255e7`](https://stellar.expert/explorer/testnet/tx/a080079ec5d751f4643a764ad236ba864e3cdf00b1e657693ad236847d2255e7) |
+| Approve and release | 6,351,810 | [`ed4731245988b1397ab70b439dad599f399c260558363aad4dd59f3d1c4812a4`](https://stellar.expert/explorer/testnet/tx/ed4731245988b1397ab70b439dad599f399c260558363aad4dd59f3d1c4812a4) |
+
+The settlement reconciliation recorded **0.997 USDC to the merchant** and **0.003 USDC to the Trustless Work protocol** (0.3%); the configured AYNQORA platform fee was 0%. The application stored the final status `released`, the on-chain snapshot recorded `released: true`, and the contract balance was zero. The production record and ledger references were rechecked while preparing this README.
+
+**Evidence boundary:** deployment, funding and release are evidenced by the above transaction hashes and synchronized states. The records inspected do not establish a separate confirmed delivery-marking transaction; the delivery milestone is not independently validated by this example. The demo does not establish the dispute resolution or refund path, Mainnet settlement, or a security audit. Testnet data may become unavailable after a network reset.
+
+- [Released example in AYNQORA](https://aynqora.vercel.app/#/escrow/3c8145f7-0f11-4968-971a-e03fe7a60235)
+- [Live escrow configuration health](https://aynqora.vercel.app/api/escrow-health)
+- [Release ABI correction and validation](https://github.com/nixorgx/AYNQORA/pull/11)
+
+### How the escrow workflow works
+
+`Create request → deploy escrow → fund → mark delivery → approve and release`
+
+1. The verified merchant creates a guaranteed request in USDC on Testnet.
+2. The payer opens its unique link and checks the merchant, asset, amount, network and contract.
+3. The payer signs the deployment and funding transactions separately in the connected wallet.
+4. The merchant marks delivery. The payer should review the actual service or goods and wait for the delivery status before approving.
+5. The payer approves release. The application synchronizes the contract state and records the settlement.
+6. Either party can initiate a dispute; resolution currently requires the dedicated resolver outside the application.
+
+| Trustless Work role | Responsibility |
+| --- | --- |
+| Service provider / receiver | Merchant receiving the payment |
+| Approver / release signer | Customer authorizing release |
+| Dispute resolver | Dedicated resolver, separate from the parties |
+| Platform / admin | Distinct configured public Testnet addresses |
+
+AYNQORA never asks for seed phrases or private keys. The server checks the returned XDR against the expected action, contract, signer, arguments, authorization, allowed fee recipient and transaction bounds before wallet signing and again before submission. If validation fails, the request is blocked; never sign an unexpected transaction.
+
+## Stellar ecosystem integrations
+
+| Integration | Purpose |
+| --- | --- |
+| [Stellar](https://developers.stellar.org/) — Horizon and SDK | Account data, Testnet transaction building, submission, payment verification and ledger receipts. The SDK is pinned in the project. |
+| SEP-7 | Standard payment requests encoded in payment links and QR codes. |
+| SEP-53 | Signed challenge to prove ownership of the linked public address; ownership must be verified for sensitive operations. |
+| Friendbot | Activation of eligible new Testnet accounts, after session and ownership checks. Not a source of real money. |
+| [Soroban](https://developers.stellar.org/docs/build/smart-contracts) | Smart-contract reads, escrow transaction validation and synchronization via RPC. |
+| [Trustless Work](https://www.trustlesswork.com/) | API v2 beta single-release escrow, using USDC on Stellar Testnet. |
+| [Reflector](https://reflector.network/) | Read-only oracle price feed on Soroban for supported reference conversions. |
+| Stellar Wallets Kit | Wallet selection, including Varial (formerly Freighter); the user authorizes transactions in the wallet. |
+| Circle test USDC | Testnet stablecoin; the configured issuer and destination trustline are checked before use. |
+
+The [Reflector production browser check](https://github.com/nixorgx/AYNQORA/actions/runs/50643855352) recorded live Testnet oracle reads. AYNQORA rejects unavailable or stale prices; BOB conversion is derived from a clearly labeled manual reference, not a BOB pair supplied by Reflector. Smart QR quotes are separate and do not execute fiat or bank transfers.
+
+**Track:** general Build Your Bridge — Payments & Remittances. The Fystack/Gaian sponsored track is not claimed.
 
 ## Architecture
 
-| Layer | Implementation |
+```mermaid
+flowchart LR
+    C[Customer wallet] <-->|Review and sign| A[AYNQORA web app]
+    M[Merchant wallet] <-->|Review and sign| A
+    A -->|Session and owner-scoped data| S[Supabase Auth and PostgreSQL]
+    A -->|Authenticated requests| V[Vercel Functions]
+    S -->|Payment verification| H[Stellar Horizon]
+    V -->|Escrow XDR and actions| T[Trustless Work API]
+    V -->|Validate and synchronize| R[Soroban RPC]
+    A -->|Balances and receipts| H
+    A -->|Read-only price calls| R
+    R --> F[Reflector oracle]
+    R --> E[Trustless Work Testnet contract]
+    T --> E
+```
+
+| Layer | Technology |
 | --- | --- |
-| Frontend | ES modules, modern CSS, accessible drawer and responsive layouts |
-| Identity | Supabase Auth: email/password; Google OAuth code with provider configuration pending |
-| Database | Supabase Free project `miekgftdsorknihtrnoa`; 8 PostgreSQL tables, explicit RLS and grants |
-| Confirmation API | `verify-payment` Edge Function (JWT authenticated), validates Testnet tx, memo, amount, destination, network and ledger status |
-| Wallet | Stellar Wallets Kit selector: Varial (former Freighter), xBull, Albedo, LOBSTR and optional WalletConnect (mobile; needs public `WALLETCONNECT_PROJECT_ID`); user reviews/signs without disclosing secret key |
-| Blockchain | Stellar Testnet Horizon; Mainnet Horizon only for read-only lookup |
-| QR | SEP-7 and AYNQORA card/wallet payment links; auto-generated permanent receive QR; one-step invoices; native BarcodeDetector or jsQR |
-| QR exports | PNG download using local canvas; native Web Share API for links with clipboard fallback. No new third-party services. |
-| Public virtual-card resolver | `resolve_ayn_virtual_card(text)` is a narrowly scoped read-only RPC returning public card ID, Testnet address and network, without exposing the owner's user ID |
-| Hosting | Vercel, GitHub `main` production deployments |
-| Testnet activation API | Vercel Function `POST /api/fund-testnet`; only for authenticated users and wallets whose ownership was verified; checks Horizon before calling official Friendbot |
-| Wallet ownership API | Vercel Functions `POST /api/wallet-challenge` and `POST /api/verify-wallet`; SEP-53 signed challenge (single use, 5 min) sets `ayn_wallets.verified_at` server-side. See [docs/SECURITY.md](./docs/SECURITY.md) |
+| Frontend | HTML, CSS and native ES modules; responsive layout and localized interface |
+| Wallet integration | Stellar SDK and Stellar Wallets Kit |
+| Identity and persistence | Supabase Auth, Google OAuth, PostgreSQL, row-level security |
+| Backend | Vercel Functions; Supabase Edge Functions for payment verification and controlled operations |
+| Network | Stellar Testnet Horizon and Soroban RPC; Mainnet Horizon for account lookup only |
+| Deployment | Vercel, connected to GitHub `main` |
+| Quality assurance | Node.js test runner, Playwright and GitHub Actions |
 
-## Stellar tools used
+### Security model
 
-All usage is on **Stellar Testnet** unless stated otherwise; nothing here moves real funds.
+- Non-custodial: users retain signing authority in their wallets; AYNQORA does not store wallet secrets.
+- Verified ownership: one-time, domain-bound SEP-53 challenges with server-side verification.
+- Ledger confirmation: payment destination, asset/issuer, amount, memo, network and success are checked rather than trusting the browser's displayed status.
+- Escrow: the server accepts only configured contract/factory targets and validated transaction intents. The contract state and balances are synchronized from the network.
+- User isolation: private records are scoped to their owner by Supabase RLS; Personal and Business are kept separate.
+- API credentials are server-side only. Never put service-role keys, Trustless Work secrets, Google OAuth secrets, private keys or recovery phrases into frontend files, GitHub, screenshots or demo recordings.
 
-| Tool | How AYNQORA uses it |
-| --- | --- |
-| Horizon (`horizon-testnet.stellar.org`) | Reads account balances and payments, loads accounts for transaction building, and submits signed Testnet transactions. Mainnet Horizon is used only for a read-only account lookup. |
-| SEP-7 | Payment requests are shared as `web+stellar:pay` links and QR codes; the QR scanner parses them back and rejects wrong networks. |
-| Friendbot | The `POST /api/fund-testnet` function calls the official Friendbot to activate **new** Testnet accounts, after checking the user session, wallet ownership and that the account does not exist yet. |
-| `@stellar/stellar-sdk` | Pinned in-browser build (v16.4.1, loaded from esm.sh) to build transactions, encode and decode XDR, and call Soroban RPC. |
-| Wallet: Varial (formerly Freighter) | The user reviews and signs transactions in the extension; the site never sees a secret key. Stellar Wallets Kit also offers xBull, Albedo, LOBSTR and WalletConnect (Albedo and xBull cannot sign messages, so they cannot prove wallet ownership). |
-| Trustless Work (escrow API v2 beta) | "Cobro con garantía": deploy, fund, deliver, approve and release, dispute. The XDR it returns is inspected before signing; status is derived on-chain. See the section above. |
-| Soroban RPC (`soroban-testnet.stellar.org`) + Reflector | Optional price conversion in the payment-request form. The browser **simulates** read-only `lastprice` and `decimals` calls on a Reflector oracle contract; nothing is signed or submitted. See below. |
-
-### Reflector price conversion
-
-[Reflector](https://reflector.network) is a price oracle deployed as Soroban contracts. The payment-request form can take an amount in USD or BOB and shows the equivalent in the request asset (XLM) before the request is created. The request is stored in the asset amount only, so the database and `verify-payment` are unchanged.
-
-- **Contract:** the Testnet "External CEXs & DEXs" feed, `CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63`, from the Stellar Developer Docs list of [oracle providers](https://developers.stellar.org/docs/data/oracles/oracle-providers). The same page lists a fiat feed (`CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W`) and a Stellar DEX feed. On Soroban Testnet RPC the crypto feed answered `decimals()` = 14, `resolution()` = 300 s and `lastprice` for XLM and USDC, quoted in USD. Testnet contracts can change after a network reset; override the address with `REFLECTOR_CONTRACT` at build time (emitted as `window.AYNQORA_CONFIG.reflectorContract`). If the oracle address is wrong or the oracle does not answer, the USD/BOB options are disabled with a message and the amount must be entered directly in the asset.
-- **Calls:** `lastprice(Asset::Other(Symbol))` returns `Option<{price: i128, timestamp: u64}>` and `decimals()` returns `u32`. The price is divided by `10^decimals`; AYNQORA keeps it as an integer and converts with BigInt arithmetic in 7-decimal units (round half up), never with floats.
-- **Safeguards:** 8 s timeout, 30 s in-memory cache, and prices older than 15 minutes are refused.
-- **BOB is not an oracle value.** The Reflector fiat feed has no BOB pair (checked on Testnet). BOB uses a manual reference constant, `USD_BOB_REFERENCE = 6.96` in `src/pricing.js` (Bolivia's official fixed rate). The market rate may differ; review it and override with `USD_BOB_RATE` at build time if needed. The form states that this rate does not come from the oracle.
-- **Limitations:** Testnet prices only; oracle values are informational and the conversion is not a quote or a guarantee. Not yet verified in a real browser session against the production CSP.
-
-The browser uses only public `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. The wallet ownership functions additionally need `SUPABASE_SERVICE_ROLE_KEY` (server-only, set exclusively in Vercel → Settings → Environment Variables, never in `.env.local` for the frontend build) and `AYNQORA_APP_DOMAIN` (e.g. `aynqora.vercel.app`), which pins the domain inside ownership challenges and is mandatory when `VERCEL_ENV=production` (the ownership endpoints answer 503 without it). Never commit the service-role key, database credentials, wallet secret keys or recovery phrases. Google OAuth Client Secret belongs only in Supabase dashboard, never in the website.
-
-### USDC on Testnet
-
-Merchants can request and send Testnet USDC instead of volatile XLM.
-
-- **Issuer:** `GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`, listed as "Stellar Testnet" in Circle's [USDC contract addresses](https://developers.circle.com/stablecoins/usdc-contract-addresses) page (also confirmed to exist on Horizon Testnet). It is the constant `USDC_TESTNET_ISSUER` in `src/utils.js`. Test USDC can be obtained from the [Circle faucet](https://faucet.circle.com) (choose Stellar Testnet).
-- **Override:** if Testnet is reset or Circle changes the issuer, set `USDC_ISSUER` at build time (emitted as `window.AYNQORA_CONFIG.usdcIssuer`, a public account id). An invalid value makes USDC fail with a clear message instead of falling back silently.
-- **Trustline:** the wallet page has an "Habilitar USDC" button that signs a `changeTrust` operation in Varial (Testnet only, wallet account must equal the linked account, signed hash must equal the reviewed hash). It reserves 0.5 XLM.
-- **Accepted assets:** only XLM and USDC from the configured issuer, in SEP-7 parsing, request creation, local proof verification and sending. Sending USDC checks the destination trustline before signing. The `verify-payment` Edge Function already compares asset code and issuer and was not changed.
-
-## Google sign-in configuration
-
-**Google sign-in is configured in Supabase; the project owner confirmed successful Google sign-in in the deployed site on December 9, 2026.** The following steps document configuration for maintainers: [docs/GOOGLE_OAUTH.md](./docs/GOOGLE_OAUTH.md).
-
-Create a Google Cloud OAuth 2.0 web client and allow:
-
-- **Authorized JavaScript origin:** `https://aynqora.vercel.app`
-- **Authorized redirect URI:** `https://miekgftdsorknihtrnoa.supabase.co/auth/v1/callback`
-
-Set Client ID/Secret in **Supabase Dashboard → Authentication → Sign In / Providers → Google**. Verify **Authentication → URL Configuration** site URL `https://aynqora.vercel.app` and redirect allowlist `https://aynqora.vercel.app/**`. Do not paste OAuth secrets in GitHub or ChatGPT.
+See [security notes](docs/SECURITY.md) for the implementation and limitations.
 
 ## Running locally
 
-Windows PowerShell with Node 22 and a separate development Supabase project. Stop on any nonzero exit code. Use only public settings in the local web build.
+### Prerequisites
+
+- Node.js 22.x and npm.
+- A separate development Supabase project and its browser-safe publishable key for authenticated flows; public guest exploration does not require production secrets.
+- A Stellar Testnet-compatible wallet for signed payment flows.
+- Internet access to load pinned browser libraries and public Testnet services.
+
+```bash
+git clone https://github.com/nixorgx/AYNQORA.git
+cd AYNQORA
+npm ci
+cp .env.example .env.local
+# Set SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY for your development project.
+npm run dev
+```
+
+On PowerShell, replace the copy command with:
 
 ```powershell
 if (!(Test-Path .env.local)) { Copy-Item .env.example .env.local }
-# Configure the public development URL and publishable key before building.
-npm.cmd ci
-npm.cmd run check
-npm.cmd test
-npm.cmd run build
-npx.cmd playwright install chromium
-npm.cmd run test:e2e
-# Optional live read-only check of Testnet and the production guest form
-node scripts/check-reflector.mjs
-npm.cmd run dev
 ```
 
-The local static server does not provide the Vercel wallet or escrow endpoints. Use an isolated Preview for those tests.
+Open **http://127.0.0.1:5173**. The local static server serves the frontend only and does not implement the hosted Vercel wallet or escrow endpoints. Use an isolated Vercel Preview or a properly configured Vercel development environment for those flows. Configure the development database using the existing migrations under `supabase/migrations/` and the relevant Edge Functions under `supabase/functions/`. Do not apply migrations to production for a local demo.
 
-### Unix-like shells
+### Configuration
 
-Node.js 22.x required. Frontend modules use pinned CDN packages; internet is required for auth SDK, QR libraries and wallet adapter.
+Use [.env.example](.env.example) as the source of available environment variables.
+
+| Setting | Scope / purpose |
+| --- | --- |
+| `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` | Browser-safe development project configuration |
+| `WALLETCONNECT_PROJECT_ID` | Optional public wallet-connect integration |
+| `REFLECTOR_CONTRACT`, `USD_BOB_RATE`, `USDC_ISSUER` | Optional public overrides for pricing and Testnet asset configuration |
+| `SUPABASE_SERVICE_ROLE_KEY` | **Server only**; privileged backend operations |
+| `AYNQORA_APP_DOMAIN` | Server-side wallet challenge domain; required for production |
+| `TRUSTLESS_WORK_API_KEY`, `TRUSTLESS_WORK_API_URL` | Escrow API key (secret) and approved Testnet endpoint |
+| `AYNQORA_ESCROW_PLATFORM_ADDRESS`, `AYNQORA_ESCROW_ADMIN_ADDRESS`, `AYNQORA_ESCROW_RESOLVER_ADDRESS` | Three distinct public Stellar Testnet role addresses |
+| `AYNQORA_ESCROW_FACTORY_CONTRACTS`, `AYNQORA_ESCROW_WASM_HASHES` | Verified Testnet factory allowlist and optional enforced WASM hash allowlist |
+
+Configure credentials in the appropriate service dashboards and use separate environment settings for Preview and Production. Do not download production secrets for local testing. If escrow configuration is absent or invalid, its API fails closed. Check the [health endpoint](https://aynqora.vercel.app/api/escrow-health).
+
+For Google sign-in, configure your own OAuth client and Supabase redirect allowlist following [docs/GOOGLE_OAUTH.md](docs/GOOGLE_OAUTH.md).
+
+### Tests
 
 ```bash
-cp .env.example .env.local
-# Set only SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY for your own Supabase project.
-npm run dev
 npm run check
 npm test
 npm run build
+npx playwright install chromium
+npm run test:e2e
 ```
 
-Open http://127.0.0.1:5173. Vercel builds `dist/` using `vercel.json` and Git integration. The standalone local dev server only serves static assets; test `/api/fund-testnet` through a Vercel deployment or a properly configured `vercel dev` environment.
+Optional live read-only Reflector check:
 
-## Deployment and technical verification
+```bash
+node scripts/check-reflector.mjs
+```
 
-- Supabase owner-scope migration was applied to project `miekgftdsorknihtrnoa` and all eight tables have RLS enabled.
-- `verify-payment` Edge Function is deployed with JWT checking; confirm-only RPC is restricted to `service_role`.
-- The Vercel project `aynqora` builds with a Supabase URL and browser-safe publishable key; secrets are never bundled.
-- Automated frontend tests check route isolation, permissions, QR parsing/scanning, validation, signed transfer success/failure behavior, Mainnet read-only lookup, internationalization and OAuth request construction.
-- **Owner-verified (not independently reproduced by CI):** Google login succeeded in the live site, as confirmed by the project owner on December 9, 2026.
-- **Not yet verified end-to-end:** multi-device persistence and visual QA of the six card themes with real signed-in accounts, live QR capture/download/share across real iOS/Android devices, one-step QR invoice and settlement with two funded Testnet wallets, one-time virtual-card issuance by a real account, sharing its QR with another real user, signed Testnet card payment, first-time Friendbot funding from an authenticated browser, signed funded-wallet transaction, receipts between two registered users, account persistence after sign-in, and cross-account isolation with live identities. Do not claim those tests passed without evidence.
+### Verification record
 
-**Team handoff and outstanding work:** [docs/HANDOFF_EQUIPO.md](./docs/HANDOFF_EQUIPO.md). Security considerations: [docs/SECURITY.md](./docs/SECURITY.md). Public workspace scope: [docs/TESTNET-DEMO.md](./docs/TESTNET-DEMO.md). Hackathon material: [docs/HACKATHON.md](./docs/HACKATHON.md).
+| Check | Result |
+| --- | --- |
+| Syntax and build | Passed |
+| Node tests | 535 passed |
+| Playwright | 53 passed |
+| Visual comparison | 372 fixture-based observations; eight screen sizes in Spanish, targeted checks in English, Portuguese and French |
+| Production deployment | READY on Vercel for application commit `473e499` |
+| Escrow health | HTTP 200, one verified factory, WASM check enabled |
+| Testnet settlement | Deployment, deposit and release recorded; evidence above |
 
-## License and branding
+Source: [final design CI](https://github.com/nixorgx/AYNQORA/actions/runs/50652218468), [visual audit](https://github.com/nixorgx/AYNQORA/actions/runs/50652243318), and [final design PR](https://github.com/nixorgx/AYNQORA/pull/15). The 588 automated cases are not 588 live on-chain payments; browser tests use controlled data and fixtures. The ledger evidence is tracked separately.
 
-See [LICENSE-NOTICE.txt](./LICENSE-NOTICE.txt). The original AYNQORA logomark is an owned project asset; no independent redistribution rights are granted.
+## Product direction and next milestones
 
-### AYNQORA Business
+AYNQORA's objective is to make wallet-native payments and order settlement more approachable for small businesses, particularly in Latin America. The proposed business model is merchant tools and optional paid services after further validation, not revenue already earned.
 
-The Commerce workspace (`#/app/business` or guest `#/explore/business`) now includes an editable business name/description, a quick XLM Testnet charge form, a unique SEP-7 QR, bounded automatic checking while the newly created QR remains open (two minutes, then manual verification), reconciled XLM totals and average, seven-day confirmed revenue, searchable/filtered request history and spreadsheet-safe CSV export. The dashboard uses existing requests (up to 200 recent authenticated records); guest data remains local. Confirmed counts require a stored paid status and transaction hash; the totals never include pending requests or mix assets. This is not a complete accounting ledger or real-money POS. No new database tables or permissions are required.
+The current prototype deliberately has a narrower scope than that long-term vision:
 
-Business is a distinct workspace reached from the bottom of the personal navigation. First use requires a name, category and separate active Testnet public wallet; description is optional. The address is fixed after setup. New invoices explicitly store `workspace=business`; pre-existing unclassified invoices are preserved as `personal`. Personal and merchant history and CSV reports are fetched separately, with per-owner RLS and business wallet restrictions. The same sign-in account is retained; no private keys are collected.
+- Testnet transfers/escrow only; no Mainnet sending, real-money settlement, bank QR payment, card-network processing or fiat on/off-ramp.
+- Smart QR supports recognized and validated formats; the BOB pilot is quote-only, and illustrative sandbox rates are not live exchange rates. Other currencies are not established settlement integrations.
+- Escrow currently supports a single milestone; there is no in-app dispute resolution or refund workflow. The demonstrated release does not prove every escrow path.
+- The virtual card is a public payment alias, not a bank-issued card or access credential. Its ID and destination remain immutable; changing its design does not change the linked wallet.
+- Multi-device, real-wallet, mobile scanning, live account isolation and broader signed transaction workflows require further end-to-end evidence. An automated test suite is not a substitute for independent financial security review.
+- Before any real-funds launch: independent security review, operational monitoring, dispute/refund workflows, compliance assessment and validation with actual merchants.
 
-### Recipient photo privacy
+## Project documentation
 
-Signed-in payers can see the recipient's current photo after resolving an exact AYNQORA card ID (including its QR). Account owners must enable “Mostrar mi foto al recibir pagos” in their profile. The private storage bucket stays non-versioned; the authenticated `recipient-photo` Edge Function checks the exact card and destination, owner consent and a bounded rate counter. It returns only the image, card ID and reviewed public address, not the account UUID or email. Raw Stellar addresses do not identify AYNQORA profiles, and the photo does not prove wallet ownership. A failed or absent photo never blocks a transfer.
+- [Security and trust boundaries](docs/SECURITY.md)
+- [Trustless Work integration notes](docs/TRUSTLESS_WORK_PLAN.md)
+- [Testnet demo and scope](docs/TESTNET-DEMO.md)
+- [Team handoff](docs/HANDOFF_EQUIPO.md)
+- [Hackathon planning notes](docs/HACKATHON.md)
+- [Official Build Your Bridge event](https://www.risein.com/programs/build-your-bridge-hackathon)
 
-### My profile
+Planning and handoff documents may describe earlier development snapshots; this README's dated evidence is the submission reference.
 
-Authenticated users manage their photo, optional public display name, photo-sharing preference, private sign-in email and card ID at `#/app/profile`. Financial overview no longer contains personal settings or the sign-in email. A nonempty name is shared only after exact card/address lookup by an authenticated payer; clearing it hides it. It is never inferred from email or account metadata. Existing avatar privacy and storage limits remain unchanged.
+## Team and ownership
 
-### Terms and quieter interface
+AYNQORA is developed by the project team for Build Your Bridge 2026. See the [GitHub contributors](https://github.com/nixorgx/AYNQORA/graphs/contributors) for repository contribution history.
 
-The public `#/terms` document consolidates recurring Testnet, non-custodial wallet, virtual card, guest data, privacy, QR and payment limitations in four languages. Links are available from the navigation, landing footer and authentication screens. Routine status banners were removed from the dashboard and tools; network identification, errors, pending/confirmed transfer states, irreversible card issuance confirmation and profile-sharing consent remain. The terms are a product-specific draft for this test prototype, not a legally reviewed commercial agreement.
-
-### Smart QR / BOB pilot
-
-Open `#/app/scan` (or `#/explore/scan`). Existing AYNQORA and SEP-7 routes are unchanged. EMV merchant-presented QR codes with a valid CRC, recognized currency and amount can populate the quote form; dynamic-amount QR codes require manual entry. Unsupported or proprietary QR formats are not treated as verified bank instructions; never open URLs embedded in unknown codes. The sample QR is synthetic, contains no usable bank account, and quotes 50 BOB. The initial API `GET /api/smart-quote?currency=BOB&amount=50&direction=pay&mode=sandbox` returns an illustrative quote at **2 BOB/XLM**, not a real FX rate. Direction `buy` estimates XLM received for a BOB amount. Mode `reference` queries Coinbase's public XLM exchange rates and returns a BOB reference only if available; errors never fall back silently. All quotes exclude provider fees and have settlementEnabled=false. No bank payment, crypto purchase, or real settlement occurs. Only BOB quoting is enabled. Other currency codes are recognized for future adapters. EMV is not assumed to be the native QR BCB format. Official QR BCB/Pago Simple samples and provider credentials are needed to validate and integrate actual banking interoperability. References: https://www.bcb.gob.bo/?q=node%2F232777 ; https://www.bnb.com.bo/PortalBNB/Api/Sandbox ; https://openhub.redenlace.com.bo/es/products/apis-de-cobro-mediante-qr/cobro-por-qr-simple ; https://docs.cdp.coinbase.com/coinbase-app/track-apis/exchange-rates .
+See [LICENSE-NOTICE.txt](LICENSE-NOTICE.txt) for licensing and branding. The original AYNQORA logo and identity are project assets; the public repository does not itself grant independent redistribution rights.
