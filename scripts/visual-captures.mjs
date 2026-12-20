@@ -5,6 +5,7 @@ import {mockPlatform,mockPayerAccount,escrowServer,ESCROW_ID} from '../tests/e2e
 import {makeTestPublicKey} from '../tests/e2e/helpers.js';
 
 const root='http://127.0.0.1:5173';
+const mainSelector=mode=>'main[data-view="'+(mode==='quick'?'charge':'requests')+'"]';
 const server=spawn(process.execPath,['scripts/dev-server.mjs'],{stdio:'inherit'});
 let browser;
 try {
@@ -22,6 +23,14 @@ try {
   const observed=[];
   const overrides=await readFile(new URL('./candidate-interface.css',import.meta.url),'utf8').catch(()=>null);
   const overridesApp=await readFile(new URL('./candidate-app.js',import.meta.url),'utf8').catch(()=>null);
+  const overridesPos=await readFile(new URL('./candidate-pos.js',import.meta.url),'utf8').catch(()=>null);
+  const baseStyle=await readFile(new URL('./candidate-styles.css',import.meta.url),'utf8').catch(()=>null);
+  const candidate=async page=>{
+    for(const [path,body,contentType] of [
+      ['interface.css',overrides,'text/css'],['styles.css',baseStyle,'text/css'],
+      ['app.js',overridesApp,'text/javascript'],['pos-view.js',overridesPos,'text/javascript'],
+    ])if(body)await page.route('**/src/'+path,r=>r.fulfill({contentType,body}));
+  };
   const modes=[];
   const evidence='visual-review';
   await mkdir(evidence,{recursive:true});
@@ -35,8 +44,7 @@ try {
     const address=makeTestPublicKey(),payer=makeTestPublicKey(2);
     const user={id:'visual-test-user',email:'visual@example.invalid',email_confirmed_at:'2026-12-20T00:00:00Z'};
     await mockPlatform(page,{user});
-    if(version==='despues')await page.route('**/src/interface.css',r=>r.fulfill({contentType:'text/css',body:overrides}));
-    if(version==='despues'&&overridesApp)await page.route('**/src/app.js',r=>r.fulfill({contentType:'text/javascript',body:overridesApp}));
+    if(version==='despues')await candidate(page);
     await page.unroute(/https:\/\/(cdn\.jsdelivr\.net|unpkg\.com)\/.*/);
     await page.route(/https:\/\/(cdn\.jsdelivr\.net|unpkg\.com)\/.*/,r=>/\/qrcodejs@/.test(r.request().url())?r.continue():r.abort());
     await page.route('**/config.js', route=>route.fulfill({contentType:'text/javascript',body:`
@@ -69,7 +77,7 @@ try {
     await mockPayerAccount(page,payer,{usdc:'100.0000000'});
     const authPage=await browser.newPage({viewport:{width,height},locale:'es-BO',reducedMotion:'reduce'});
     await mockPlatform(authPage);
-    if(version==='despues')await authPage.route('**/src/interface.css',r=>r.fulfill({contentType:'text/css',body:overrides}));
+    if(version==='despues')await candidate(authPage);
     await escrowServer(page,address,payer,{amount:'123456.1234567',concept:'Pedido comercial de impresión con entrega coordinada y aceptación explícita del cliente',status:'delivered',contract_id:'C'+'D'.repeat(55),payer_address:payer});
     for(const [name,hash] of cases){
       const view=['landing','terms','login','register','forgot','reset'].includes(name)?authPage:page;
@@ -113,7 +121,7 @@ try {
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
     await mockPlatform(page);
-    if(version==='despues')await page.route('**/src/interface.css',r=>r.fulfill({contentType:'text/css',body:overrides}));
+    if(version==='despues')await candidate(page);
     const address=makeTestPublicKey(),payer=makeTestPublicKey(2);
     await escrowServer(page,address,payer,{status:'disputed',concept:'Pedido comercial de impresión con entrega coordinada y aceptación explícita',contract_id:'C'+'D'.repeat(55),payer_address:payer});
     await page.goto(root+'/#/');
@@ -121,8 +129,9 @@ try {
     await page.locator('#language-select, #language, #lang').first().count().then(async count=>{
       if(count)await page.locator('#language-select, #language, #lang').first().selectOption(locale);
     });
-    for(const [name,hash] of cases.filter(([n])=>['landing','terms','login','escrow'].includes(n))){
+    for(const [name,hash] of [...cases.filter(([n])=>['landing','terms','login','escrow'].includes(n)),['quick','#/explore/charge'],['requests','#/explore/requests']]){
       await page.goto(root+'/'+hash);
+      if(['quick','requests'].includes(name))await page.locator(mainSelector(name)).waitFor();
       if(name==='escrow')await page.locator('.escrow-timeline').waitFor();
       await page.evaluate(async()=>{await document.fonts.ready;});
       const result=await page.evaluate(()=>({lang:document.documentElement.lang,overflow:document.documentElement.scrollWidth-innerWidth}));
