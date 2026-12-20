@@ -1,10 +1,11 @@
+import { networkPicker,renderPublic,connectPublicWallet,readPublicAccount,mainnetReceiveUri } from './mainnet.js';
 import { cardArtwork, weave } from './brand-art.js';
 import { icon } from './icons.js';
 import { BUSINESS_PERIODS, BUSINESS_STATUSES, businessRows, businessStatus, businessMetrics, businessWeek, formatUnits, businessCsv, BUSINESS_CATEGORIES, isBusinessConfigured, validateBusinessProfile } from './business.js';
 import { createAvatarService, prepareAvatar } from './avatar.js';
 import { createAuthService } from './auth.js';
 import { resolvePage, UUID_PATTERN } from './routes.js';
-import { fetchAccountSnapshot, fetchMainnetAccountSnapshot, verifyRequest as lookupConfirmedPayment } from './stellar.js';
+import { fetchAccountSnapshot, verifyRequest as lookupConfirmedPayment } from './stellar.js';
 import { readQrFromSource } from './qr-reader.js';
 import { getLanguage, setLanguage, applyLanguage, localeOptions, i18n, localeTag, errorMessage } from './locale.js';
 import { createDataService, REQUEST_AMOUNT_LIMIT_MESSAGE } from './data.js';
@@ -86,7 +87,7 @@ const state = {
   snapshot:null, isLoading:false, error:'', isVerifying:'', requests:[],
   sendUri:'', sendDestination:'', sendAmount:'', sendMemo:'', sendAssetCode:'XLM', trustlineBusy:false, trustlineMessage:'', trustlineError:'', sendConfirmed:null, sendError:'', sending:false, business:null, dataLoading:false, scanning:false,
   smart:{direction:'pay',mode:'sandbox',amount:'',merchant:null,quote:null,error:'',busy:false,sample:false},
-  locale:getLanguage(), publicLookup:'', publicSnapshot:null, publicLoading:false, publicError:'',
+  locale:getLanguage(),
   user:null, authStatus:auth.available?'checking':(auth.configured?'unavailable':'unconfigured'),
   authBusy:false, authError:'', authInfo:'', returnTo:'overview', recovering:false,
   fundingBusy:false, fundingMessage:'', fundingError:'',
@@ -102,7 +103,7 @@ const state = {
 };
 const WATCH_ROUTES=['overview','requests','charge'];
 // Values typed in these forms survive any re-render (polling, account refresh, watcher) until the form is submitted.
-const drafts=createDraftStore(['create-form','quick-receive-form','send-form','business-form','address-form','mainnet-lookup-form','qr-import-form']);
+const drafts=createDraftStore(['create-form','quick-receive-form','send-form','business-form','address-form','qr-import-form']);
 // Keep only a public transaction hash and its time bound, not signed XDR or keys.
 // Scoped by source wallet; survives a reload in the same tab.
 const pendingTransfers=new Map();
@@ -517,7 +518,7 @@ desktop?.addEventListener('change',()=>refreshNavigation());
 
 function footer() {
   return `<footer class="footer"><div class="container footer-inner">
-    ${state.route==='charge'?'':`<p class="network-note">${TESTNET_NOTICE}</p>`}
+    ${state.route==='charge'||publicView?'':`<p class="network-note">${TESTNET_NOTICE}</p>`}
     <div class="footer-links">
       ${state.route==='landing'?`<a href="https://developers.stellar.org/" target="_blank" rel="noopener noreferrer">Documentacion Stellar ${icon('external',14)}</a>`:''}
       <a href="#/terms?privacy">Privacidad</a>
@@ -1183,9 +1184,53 @@ function drawVirtualCardQr() {
     new window.QRCode(element,{text:virtualCardPayUrl(state.virtualCard.public_id,location.origin),width:172,height:172,colorDark:'#102d43',colorLight:'#ffffff',correctLevel:window.QRCode.CorrectLevel?.M});
   }catch{element.textContent='QR no disponible; utiliza el enlace de pago.';}
 }
+let publicView=null;
+const walletScope=()=>state.demo?'explore':activeUserId();
+async function loadPublic(address) {
+  if (!publicView || publicView.busy || state.route!=='wallet') return;
+  const view=publicView;
+  view.busy=true; view.snapshot=null; view.error=0; view.connected=!address; render();
+  try {
+    const key=address || await connectPublicWallet();
+    if(view!==publicView)return;
+    const snapshot=await readPublicAccount(key);
+    if(view!==publicView)return;
+    if(view.connected)await connectPublicWallet(undefined,key);
+    view.snapshot=snapshot;
+  } catch(error) {
+    view.error=['address','network','wallet'].includes(error.message)?11:16;
+  } finally {
+    if(view===publicView){view.busy=false;render();}
+  }
+}
+// Clear stale receiving instructions if the extension changes account or network.
+async function checkPublicConnection(){
+  const view=publicView;
+  if(!view?.connected || !view.snapshot || view.busy || view.checking || document.hidden)return;
+  view.checking=true;
+  const snapshot=view.snapshot;
+  try {await connectPublicWallet(undefined,snapshot.address);}
+  catch {
+    if(publicView===view && view.snapshot===snapshot){
+      publicView={scope:walletScope(),error:11};render();
+    }
+  } finally {view.checking=false;}
+}
+window.addEventListener('focus',checkPublicConnection);
+document.addEventListener('visibilitychange',checkPublicConnection);
+let publicTimer;
+function syncPublicTimer(){
+  if(publicView?.connected && publicView.snapshot){
+    publicTimer ??= window.setInterval(checkPublicConnection,15000);
+  } else if(publicTimer!=null){
+    window.clearInterval(publicTimer);
+    publicTimer=null;
+  }
+}
 function walletPage() {
+  if(publicView)return networkPicker(true,state.locale)+renderPublic(publicView,state.locale);
   const balances=state.snapshot?.balances||[];
-  return `${pageHeader('Billetera','Tu cuenta en Stellar','Vincula una dirección pública para consultar saldos y movimientos.')}
+  return `${networkPicker(false,state.locale)}${pageHeader('Billetera','Tu cuenta en Stellar','Vincula una dirección pública para consultar saldos y movimientos.')}
     
     <div class="dashboard-bottom" style="grid-template-columns:minmax(0,1.03fr) minmax(0,.97fr);align-items:start">
       <div class="card form-panel"><div class="card-head"><h3>Direcci&oacute;n de consulta</h3><span class="tag gold">Solo lectura</span></div>
@@ -1200,14 +1245,7 @@ function walletPage() {
     </div>
     ${usdcPanel()}
     ${ownershipPanel()}
-    ${fundingPanel()}
-    <section class="mainnet-section card panel">
-      <div class="card-head"><div><h3 role="heading" aria-level="2">Consultar cuenta de la red pública</h3></div><span class="tag gold">Solo lectura</span></div>
-      
-      <form id="mainnet-lookup-form" class="mainnet-lookup"><label class="sr-only" for="mainnet-address">Dirección pública Mainnet</label><input id="mainnet-address" name="address" value="${e(state.publicLookup)}" maxlength="56" spellcheck="false" autocapitalize="none" autocorrect="off" autocomplete="off" placeholder="Dirección Stellar G..." required /><button class="btn btn-outline" type="submit" ${state.publicLoading?'disabled':''}>${state.publicLoading?'<span class="loader"></span>':icon('search',16)} Consultar Mainnet</button></form>
-      ${state.publicError?`<p class="mainnet-error" role="alert">${e(state.publicError)}</p>`:''}
-      ${state.publicSnapshot?`<div class="mainnet-result"><div class="address-box">${e(state.publicSnapshot.address)}</div><div class="asset-grid">${state.publicSnapshot.balances.map(b=>`<div class="asset"><span>${e(b.code)}</span><strong>${e(formatAmount(b.amount,2,7,state.locale))}</strong></div>`).join('')}</div><a class="text-link" href="https://stellar.expert/explorer/public/account/${e(state.publicSnapshot.address)}" target="_blank" rel="noopener noreferrer">Ver cuenta en Stellar Expert ${icon('external',14)}</a></div>`:''}
-    </section>`;
+    ${fundingPanel()}`;
 }
 const businessLabels={all:'Todos',paid:'Pago verificado',pending:'Pendiente',expired:'Vencido',other:'Otro estado'};
 const periodLabels={all:'Todo el historial',today:'Hoy',week:'Últimos 7 días',month:'Este mes'};
@@ -1642,6 +1680,8 @@ function newPosCharge() {
 let lastRenderedRoute='';
 function render({discardInput=false}={}) {
   state.route=route();
+  if(state.route!=='wallet'||publicView?.scope!==walletScope())publicView=null;
+  syncPublicTimer();
   // A finished or abandoned sale must not come back when the merchant returns to Cobrar later.
   if(lastRenderedRoute==='charge'&&state.route!=='charge') {
     clearTimeout(posPreviewTimer);posPreviewSeq++;
@@ -1671,6 +1711,11 @@ function render({discardInput=false}={}) {
   const content=isPublic?page:`<main id="main-content" tabindex="-1" class="main ${mainClass}" data-view="${state.route}"><div class="container">${page}</div>${workspace?footer():''}</main>`;
   const overlay=isPublic||isAuth||isPay?'':modal()+posOverlay();
   app.innerHTML=header()+drawer()+workspaceNav()+content+(workspace?'':footer())+overlay;
+  const publicQr=document.querySelector('#mainnet-receive-qr');
+  if(publicQr && publicView?.snapshot && publicView.connected){
+    try {new window.QRCode(publicQr,{text:mainnetReceiveUri(publicView.snapshot.address),width:160,height:160,correctLevel:window.QRCode.CorrectLevel.M});}
+    catch {publicQr.textContent='QR ×';}
+  }
   if(scroll)document.querySelector('.app-main').scrollTop=scroll;
   if(!discardInput){drafts.apply(document,app);restoreActiveInput(document,app,typing);syncAmountLabel();}
   syncOverlays();
@@ -2102,6 +2147,16 @@ document.addEventListener('click',async event => {
   const button=event.target.closest('[data-action]');
   if (!button) return;
   const action=button.dataset.action;
+  if(state.route==='wallet'){
+    if(action==='network-testnet'){publicView=null;render();return;}
+    if(action==='network-mainnet'||action==='mainnet-disconnect'){
+      publicView={scope:walletScope()};render();return;
+    }
+    if(action==='mainnet-connect'){await loadPublic();return;}
+    if(action==='mainnet-refresh'&&publicView?.snapshot){
+      await loadPublic(publicView.connected?null:publicView.snapshot.address);return;
+    }
+  }
   if (action==='preview-design' && state.route==='landing') {
     const theme=CARD_THEMES.find(item=>item.id===button.dataset.design);
     if(!theme||theme.id===galleryTheme)return;
@@ -2361,12 +2416,9 @@ document.addEventListener('submit',async event => {
     if(posPhase()==='waiting')await checkRequest(state.pos.requestId,hash.toLowerCase());
     return;
   }
-  if(form.id==='mainnet-lookup-form') {
-    const addr=String(data.get('address')||'').trim().toUpperCase();
-    drafts.clear('mainnet-lookup-form');state.publicLoading=true;state.publicLookup=addr;state.publicError='';state.publicSnapshot=null;render();
-    try {state.publicSnapshot=await fetchMainnetAccountSnapshot(addr);}
-    catch(err){state.publicError=errorMessage(err,'No se pudo consultar Mainnet.');}
-    finally {state.publicLoading=false;render();}
+  if(form.id==='mainnet-lookup-form'){
+    const address=String(data.get('address')||'').trim();
+    if(address)await loadPublic(address);
     return;
   }
   if(form.id==='profile-name-form'){if(state.route==='profile'&&state.user&&!state.demo)await savePublicName(String(data.get('publicName')||''));return;}

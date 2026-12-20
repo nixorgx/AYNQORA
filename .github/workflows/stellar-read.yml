@@ -1,0 +1,58 @@
+name: Stellar read-only integration
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/stellar-read.yml'
+      - 'src/mainnet.js'
+      - 'src/stellar.js'
+permissions:
+  contents: read
+jobs:
+  horizon:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Verify public network identities and read issuer accounts
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {readPublicAccount,PUBLIC_HORIZON,PUBLIC_PASSPHRASE,CIRCLE_USDC_ISSUER} from './src/mainnet.js';
+          import {fetchAccountSnapshot} from './src/stellar.js';
+          import {HORIZON_ROOT,PASS_PHRASE} from './src/utils.js';
+          const testIssuer='GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5';
+          for(const [host,pass,key,read] of [[PUBLIC_HORIZON,PUBLIC_PASSPHRASE,CIRCLE_USDC_ISSUER,readPublicAccount],[HORIZON_ROOT,PASS_PHRASE,testIssuer,fetchAccountSnapshot]]){
+            const root=await fetch(host,{redirect:'error',signal:AbortSignal.timeout(15000)});
+            assert.equal((await root.json()).network_passphrase,pass);
+            const snapshot=await read(key,async(url,options)=>{
+              assert.equal(new URL(url).origin,host);
+              assert.equal(options.method??'GET','GET');
+              return fetch(url,{...options,redirect:'error'});
+            });
+            assert.equal(snapshot.address,key);
+            assert.ok(snapshot.balances.some(b=>b.code==='XLM'));
+            assert.ok(Array.isArray(snapshot.payments));
+            console.log(host,'account and payments OK');
+          }
+          NODE
+      - name: Verify pinned public wallet SDK integrity and browser entry point
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          import assert from 'node:assert/strict';
+          const [,url,sri]=readFileSync('index.html','utf8').match(/src="(https:\/\/unpkg.com\/@stellar\/varial-sdk@[^"]+)" integrity="sha384-([^"]+)"/);
+          const res=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(15000)});
+          assert.ok(res.ok);
+          const bytes=Buffer.from(await res.arrayBuffer());
+          assert.equal(createHash('sha384').update(bytes).digest('base64'),sri);
+          const src=bytes.toString();
+          assert.ok(src.includes('freighterApi'));
+          for(const method of ['requestAccess','getNetworkDetails','getAddress'])assert.ok(src.includes(method));
+          NODE
