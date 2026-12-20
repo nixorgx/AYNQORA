@@ -52,10 +52,24 @@ export default async function handler(req, res) {
     const walletResponse = await checkedFetch(walletQuery.toString(), { headers: userHeaders(config, authorization) });
     if (!walletResponse.ok) return reply(res, 502, { message: 'No se pudo comprobar la billetera vinculada.' });
     const wallets = await walletResponse.json();
-    if (!Array.isArray(wallets) || wallets.length === 0) {
-      return reply(res, 403, { message: 'Vincula esta direccion a tu cuenta antes de verificarla.' });
+    if (!Array.isArray(wallets)) return reply(res, 502, { message: 'No se pudo comprobar la billetera vinculada.' });
+    // A Business wallet is deliberately NOT an ayn_wallets personal row; its address is immutable
+    // and belongs to the logged-in merchant's ayn_businesses profile.
+    let linked = wallets[0] || null;
+    if (!linked) {
+      const businessQuery = new URL(config.url + '/rest/v1/ayn_businesses');
+      businessQuery.searchParams.set('select', 'id,verified_at');
+      businessQuery.searchParams.set('user_id', 'eq.' + user.id);
+      businessQuery.searchParams.set('wallet_address', 'eq.' + address);
+      businessQuery.searchParams.set('limit', '1');
+      const businessResponse = await checkedFetch(businessQuery.toString(), { headers: userHeaders(config, authorization) });
+      if (!businessResponse.ok) return reply(res, 502, { message: 'No se pudo comprobar la billetera comercial.' });
+      const businesses = await businessResponse.json();
+      if (!Array.isArray(businesses)) return reply(res, 502, { message: 'No se pudo comprobar la billetera comercial.' });
+      linked = businesses[0] || null;
     }
-    if (wallets[0].verified_at) return reply(res, 200, { status: 'verified', message: 'Esta billetera ya esta verificada.' });
+    if (!linked) return reply(res, 403, { message: 'Vincula esta direccion a tu cuenta o negocio antes de verificarla.' });
+    if (linked.verified_at) return reply(res, 200, { status: 'verified', message: 'Esta billetera ya esta verificada.' });
 
     // An address can be verified by one account only (partial unique index); fail early with a clear error.
     const claimQuery = new URL(config.url + '/rest/v1/ayn_wallets');
@@ -70,6 +84,17 @@ export default async function handler(req, res) {
     const claims = await claimResponse.json();
     if (!Array.isArray(claims)) return reply(res, 502, { message: 'No se pudo preparar la verificacion.' });
     if (claims.length > 0) return reply(res, 409, { message: 'Esta direccion ya esta verificada en otra cuenta.' });
+    const businessClaimQuery = new URL(config.url + '/rest/v1/ayn_businesses');
+    businessClaimQuery.searchParams.set('select', 'id');
+    businessClaimQuery.searchParams.set('wallet_address', 'eq.' + address);
+    businessClaimQuery.searchParams.set('verified_at', 'not.is.null');
+    businessClaimQuery.searchParams.set('user_id', 'neq.' + user.id);
+    businessClaimQuery.searchParams.set('limit', '1');
+    const businessClaimsResponse = await checkedFetch(businessClaimQuery.toString(), { headers: serviceHeaders(config) });
+    if (!businessClaimsResponse.ok) return reply(res, 502, { message: 'No se pudo preparar la verificacion.' });
+    const businessClaims = await businessClaimsResponse.json();
+    if (!Array.isArray(businessClaims)) return reply(res, 502, { message: 'No se pudo preparar la verificacion.' });
+    if (businessClaims.length > 0) return reply(res, 409, { message: 'Esta direccion ya esta verificada en otra cuenta.' });
 
     const challenge = createChallenge({ domain, account: accountLabel(user.email, user.id), userId: user.id, address });
     const id = randomUUID();
