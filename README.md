@@ -82,6 +82,8 @@ A merchant creates a charge held in a **Trustless Work escrow** (API v2 beta, si
 | disputeResolver | A dedicated resolver address (manual arbitration from the Trustless Work back office; there is no in-app resolve screen yet) |
 | platform / admin | Distinct server-configured addresses (platform fee 0 %) |
 
+**Protocol fee:** the deployed Testnet contract charges Trustless Work 0.3% at settlement (separate from the 0% AYNQORA platform fee). A read-only Soroban simulation of the 1 USDC test escrow showed 0.997 USDC to the merchant and 0.003 USDC to the established Testnet fee recipient. This is not yet a completed payout.
+
 **Why it is trustworthy**
 - AYNQORA never signs. Trustless Work returns an unsigned XDR; our server **inspects it** (a single `invokeHostFunction`, the expected contract, function, arguments, authorization tree, fee and time bounds) before the user's wallet is asked to sign, and again before submitting.
 - The escrow status shown in the app is **derived from the chain** (Soroban RPC balance, Horizon funding transaction, contract flags), not trusted from the API or the client.

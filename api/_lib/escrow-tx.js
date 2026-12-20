@@ -15,6 +15,12 @@ export const MAX_VALIDITY_SECONDS = 15 * 60;
 const CLOCK_SKEW_SECONDS = 60;
 const INIT_FN = 'initialize_escrow';
 const DEPLOY_FN = 'tw_new_single_release_escrow';
+// Testnet legacy v2 fee recipient. The deployed legacy WASM (20acea4875ad1fa39b538e922f2561b5df7685cafe871958e87693e6d259b9c3)
+// takes an explicit fee address, unlike current main-v2. Independently verified in successful Testnet
+// releases (44d9285d6e8476ddf2b52db4a7526b9ae4fff1f041827e421f31dd880c8d0039 and
+// f278b5b00677dafdaaac18ac8c1f0b53d21384899f3048ec869652213438ba28), and by read-only RPC simulation.
+// Never accept an arbitrary recipient from an upstream response.
+export const TW_TESTNET_LEGACY_FEE_ADDRESS = 'GDDL743M3SOW6GN4HOAKU5ACA7QN36ERFBXNHY5BS7HOR2DPOSGMRCYF';
 
 export const ACTION_FUNCTIONS = Object.freeze({
   deploy: DEPLOY_FN,
@@ -95,9 +101,22 @@ function checkArgs(action, inv, ctx) {
       if (inv.contract !== row.contract_id || args.length !== 3 || args[0] !== signer || args[2] !== amount) return 'bad_args';
       if (!escrowStructMatches(args[1], { row, roles: ctx.roles, payer: row.payer_address, usdcContract: ctx.config.usdcContract })) return 'escrow_mismatch';
       return null;
-    case 'approve_release':
-      if (inv.contract !== row.contract_id || args.length !== 2 || args[0] !== signer || !sameList(args[1], [0])) return 'bad_args';
+    case 'approve_release': {
+      if (inv.contract !== row.contract_id || args[0] !== signer ||
+          inv.args[0]?.switch().name !== 'scvAddress') return 'bad_args';
+      // Beta Testnet legacy ABI: signer, explicit protocol fee recipient, milestone indices.
+      // Current ABI: signer, milestone indices (fee recipient fixed by contract).
+      const legacy = args.length === 3;
+      if (legacy) {
+        if (row.network !== 'testnet' || inv.args[1].switch().name !== 'scvAddress' ||
+            args[1] !== TW_TESTNET_LEGACY_FEE_ADDRESS) return 'fee_recipient_mismatch';
+      } else if (args.length !== 2) return 'bad_args';
+      const indices = inv.args[legacy ? 2 : 1];
+      if (indices.switch().name !== 'scvVec' || !indices.vec() ||
+          indices.vec().length !== 1 || indices.vec()[0].switch().name !== 'scvU32' ||
+          indices.vec()[0].u32() !== 0) return 'bad_args';
       return null;
+    }
     case 'deliver': {
       if (inv.contract !== row.contract_id || args.length !== 2 || args[1] !== signer) return 'bad_args';
       const updates = args[0];
