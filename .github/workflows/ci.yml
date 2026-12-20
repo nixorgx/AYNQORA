@@ -38,3 +38,41 @@ jobs:
       - name: Playwright Chromium
         run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify payment rules in Deno
+        run: |
+          docker run --rm --network none -v "$PWD/supabase/functions/verify-payment:/tests:ro" -w /tests denoland/deno:2.2.12 test logic_test.ts
+      - name: Check policies in disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          db=$(docker run -d --rm --network none -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16)
+          trap 'docker stop "$db" >/dev/null' EXIT
+          for attempt in {1..60}; do
+            if docker exec "$db" pg_isready -U postgres -h 127.0.0.1; then break; fi
+            sleep 1
+          done
+          # Use the compatible migration subset documented in local_stubs.sql.
+          files=(supabase/tests/local_stubs.sql
+            supabase/migrations/20261210013000_aynqora_core.sql
+            supabase/migrations/20261210162511_aynqora_single_issue_virtual_cards.sql
+            supabase/migrations/20261210192500_aynqora_card_themes.sql
+            supabase/migrations/20261211000000_profiles_language.sql
+            supabase/migrations/20261211010000_wallet_ownership.sql
+            supabase/migrations/20261211020000_public_pay_page.sql
+            supabase/migrations/20261211030000_escrow.sql
+            supabase/migrations/20261211040000_payment_request_limits.sql
+            supabase/migrations/20261211050000_card_requires_verified_wallet.sql
+            supabase/tests/escrow_checks.sql
+            supabase/tests/payment_request_checks.sql
+            supabase/tests/card_verified_wallet_checks.sql)
+          for file in "${files[@]}"; do
+            echo "Checking $file"
+            docker exec -i "$db" psql -X -U postgres -v ON_ERROR_STOP=1 < "$file"
+          done
