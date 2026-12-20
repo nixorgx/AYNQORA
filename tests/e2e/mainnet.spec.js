@@ -7,7 +7,7 @@ async function setup(page,network=pass){
   await page.route('**/varial-sdk@*/**',route=>route.abort());
   await page.route('**/qrcodejs@*/**',route=>route.abort());
   await page.addInitScript(({address,network})=>{
-    window.freighterApi={requestAccess:async()=>({address}),getNetworkDetails:async()=>({networkPassphrase:network})};
+    window.freighterApi={getAddress:async()=>({address}),requestAccess:async()=>({address}),getNetworkDetails:async()=>({networkPassphrase:network})};
     window.QRCode=class {static CorrectLevel={M:0};constructor(el,opts){el.dataset.uri=opts.text;}};
   },{address,network});
   await page.route('https://horizon.stellar.org/**',route=>{
@@ -68,4 +68,16 @@ test('leaving Mainnet discards an outstanding lookup',async({page})=>{
   await page.locator('[data-action="network-mainnet"]').click();
   await expect(page.locator('[data-action="mainnet-connect"]')).toBeVisible();
   await expect(page.locator('main')).not.toContainText('42.1234567');
+});
+
+test('changing the extension account clears the old QR',async({page})=>{
+  await setup(page);
+  await page.locator('[data-action="mainnet-connect"]').click();
+  await expect(page.locator('#mainnet-receive-qr')).toHaveCount(1);
+  await page.evaluate(next=>{
+    window.freighterApi.getAddress=async()=>({address:next});
+    window.dispatchEvent(new Event('focus'));
+  },makeTestPublicKey(2));
+  await expect(page.locator('#mainnet-receive-qr')).toHaveCount(0);
+  await expect(page.locator('.mainnet-section')).toContainText('Revisa la dirección');
 });

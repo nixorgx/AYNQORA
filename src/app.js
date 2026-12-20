@@ -1193,13 +1193,32 @@ async function loadPublic(address) {
   try {
     const key=address || await connectPublicWallet();
     if(view!==publicView)return;
-    view.snapshot=await readPublicAccount(key);
+    const snapshot=await readPublicAccount(key);
+    if(view!==publicView)return;
+    if(view.connected)await connectPublicWallet(undefined,key);
+    view.snapshot=snapshot;
   } catch(error) {
     view.error=['address','network','wallet'].includes(error.message)?11:16;
   } finally {
     if(view===publicView){view.busy=false;render();}
   }
 }
+// Clear stale receiving instructions if the extension changes account or network.
+async function checkPublicConnection(){
+  const view=publicView;
+  if(!view?.connected || !view.snapshot || view.busy || view.checking || document.hidden)return;
+  view.checking=true;
+  const snapshot=view.snapshot;
+  try {await connectPublicWallet(undefined,snapshot.address);}
+  catch {
+    if(publicView===view && view.snapshot===snapshot){
+      publicView={scope:walletScope(),error:11};render();
+    }
+  } finally {view.checking=false;}
+}
+window.addEventListener('focus',checkPublicConnection);
+document.addEventListener('visibilitychange',checkPublicConnection);
+window.setInterval(checkPublicConnection,15000);
 function walletPage() {
   if(publicView)return networkPicker(true,state.locale)+renderPublic(publicView,state.locale);
   const balances=state.snapshot?.balances||[];

@@ -53,6 +53,6 @@ jobs:
           const bytes=Buffer.from(await res.arrayBuffer());
           assert.equal(createHash('sha384').update(bytes).digest('base64'),sri);
           const src=bytes.toString();
-          console.log('Wallet bundle',src.slice(0,360));
-          for(const method of ['requestAccess','getNetworkDetails'])assert.ok(src.includes(method));
+          assert.ok(src.includes('freighterApi'));
+          for(const method of ['requestAccess','getNetworkDetails','getAddress'])assert.ok(src.includes(method));
           NODE

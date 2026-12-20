@@ -27,13 +27,15 @@ export function mainnetReceiveUri(address) {
 }
 
 // This adapter exposes only a public address. Never use the shared Testnet signer.
-export async function connectPublicWallet(api=globalThis.freighterApi || globalThis.varialApi) {
+export async function connectPublicWallet(api=globalThis.freighterApi || globalThis.varialApi, expected=null) {
   if(!api?.requestAccess || !api.getNetworkDetails) throw Error('wallet');
-  const access=await api.requestAccess();
+  const access=expected ? await api.getAddress() : await api.requestAccess();
   if(access?.error) throw Error('wallet');
   const net=await api.getNetworkDetails();
   if(net?.error || net?.unverified || net?.networkPassphrase!==PUBLIC_PASSPHRASE) throw Error('network');
-  return account(access?.address);
+  const address=account(access?.address);
+  if(expected && address!==expected) throw Error('wallet');
+  return address;
 }
 
 async function json(path,fetcher) {
