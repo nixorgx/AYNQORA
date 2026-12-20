@@ -206,7 +206,7 @@ export function createDataService(auth) {
       return callEscrowApi('/api/escrow-sync',token,{escrowId},fetcher);
     },
     async getBusiness(userId) {
-      const c=requireClient();const rows=check(await c.from('ayn_businesses').select('business_name,description,category,wallet_address').eq('user_id',userId).limit(1));
+      const c=requireClient();const rows=check(await c.from('ayn_businesses').select('business_name,description,category,wallet_address,verified_at').eq('user_id',userId).limit(1));
       return rows?.[0] || null;
     },
     async saveBusiness(userId,profile) {
