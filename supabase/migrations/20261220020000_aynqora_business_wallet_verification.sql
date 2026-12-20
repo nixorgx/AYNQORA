@@ -10,7 +10,7 @@ grant insert (id, user_id, business_name, description, created_at, category, wal
 grant update (business_name, description, category, wallet_address)
   on public.ayn_businesses to authenticated;
 -- Fail the migration if any inherited privileges allow self-verification.
-do $
+do $guard$
 begin
   if has_column_privilege('authenticated','public.ayn_businesses','verified_at','INSERT')
      or has_column_privilege('authenticated','public.ayn_businesses','verified_at','UPDATE')
@@ -19,7 +19,7 @@ begin
     raise exception 'Business verification column must be server-only';
   end if;
 end;
-$;
+$guard$;
 create unique index if not exists ayn_business_verified_address_unique
   on public.ayn_businesses(wallet_address) where verified_at is not null;
 
