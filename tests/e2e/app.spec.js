@@ -342,8 +342,8 @@ test.describe('AYNQORA E2E', () => {
       expect(server.calls).toEqual([]);
     });
 
-    test('sin overflow horizontal a 375px en la página pública', async ({ page }) => {
-      await page.setViewportSize({ width: 375, height: 812 });
+    for (const width of [320, 375, 390, 768, 1280]) test(`sin overflow horizontal a ${width}px en la página pública`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 812 });
       await mockPlatform(page);
       await escrowServer(page, TEST_ADDRESS, PAYER_ADDRESS);
       await page.goto(ESCROW_URL);

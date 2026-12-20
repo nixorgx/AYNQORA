@@ -641,3 +641,49 @@ h1,h2,h3 { word-spacing:.04em; }
 @media (prefers-reduced-motion:reduce) {
   .loader { animation:loader-pulse 1.6s ease-in-out infinite!important; border-color:#009f93; }
 }
+
+/* Quotes and escrow: keep the amount prominent while preserving warning states. */
+.price-preview:not([hidden]):not(.warning):not(.error) {
+  align-items: flex-start;
+  background: linear-gradient(110deg, #edf9f7, #f7fbfd);
+  border: 1px solid #b9e1db;
+  border-inline-start: 4px solid #087d78;
+  border-radius: 14px;
+  padding: 16px;
+  color: #214958;
+}
+#price-preview-text { min-width: 0; line-height: 1.65; font-variant-numeric: tabular-nums; }
+#price-preview-text::first-line { font: 700 1rem/1.6 Sora, sans-serif; }
+.escrow-business-form {
+  display: grid;
+  gap: 14px;
+  margin-block-start: 20px;
+  padding: clamp(14px, 3vw, 24px);
+  background: linear-gradient(140deg, #f1faf9, #fff 75%);
+  border: 1px solid #c7e2e0;
+  border-radius: 18px;
+  min-width: 0;
+}
+.escrow-business-form :is(h3,p,.field) { margin: 0; min-width: 0; }
+.escrow-card .pay-amount { flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+.escrow-card .escrow-timeline { padding: 12px 16px; border-radius: 16px; background: #f5f9fb; }
+.escrow-step-label, .escrow-card .pay-head > div { min-width: 0; overflow-wrap: anywhere; }
+.escrow-card .escrow-step.is-current { color: #065e5b; }
+:is(.escrow-card,.escrow-business-form,.ownership-panel,.drawer-nav) :is(button,a,input,textarea):focus-visible,
+#menu-trigger:focus-visible { outline: 3px solid #086662; outline-offset: 3px; }
+@media (max-width: 480px) {
+  :is(.escrow-card,.escrow-business-form,.ownership-panel) .btn {
+    min-height: 46px; height: auto; white-space: normal; line-height: 1.35;
+    padding-block: 11px; overflow-wrap: anywhere;
+  }
+  .ownership-panel .form-buttons > .btn { width: 100%; }
+  .escrow-card .escrow-step { gap: 10px; }
+  .escrow-card .pay-head h1 { font-size: clamp(1.2rem,5vw,1.5rem); }
+}
+@media (prefers-reduced-motion:no-preference) and (hover:hover) {
+  .escrow-business-form .btn:enabled, .escrow-card .btn:enabled { transition: box-shadow .16s ease, transform .16s ease; }
+  .escrow-business-form .btn:enabled:hover, .escrow-card .btn:enabled:hover { transform: translateY(-1px); box-shadow: 0 5px 12px #102d431a; }
+}
+@media (prefers-reduced-motion:reduce) {
+  :is(.escrow-card,.escrow-business-form,.ownership-panel,.drawer-nav) .btn { transition: none; transform: none; }
+}
