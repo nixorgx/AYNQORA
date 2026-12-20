@@ -95,6 +95,20 @@ test('BOB uses the manual USD/BOB reference rate exactly', () => {
   assert.throws(() => parseRate('0'), e => e.code === 'rate');
 });
 
+test('CLP quotes use a dated manual reference and reject fractional pesos before oracle calls', async () => {
+  const { pricing, calls } = make({ last: fresh(10n ** 14n) });
+  await assert.rejects(pricing.quote({ amount: '1.5', currency: 'CLP' }), e => e.code === 'clp_amount');
+  assert.equal(calls.length, 0);
+  for (const asset of ['XLM', 'USDC']) {
+    const q = await pricing.quote({ amount: '101270', currency: 'CLP', asset });
+    assert.equal(q.amount, '100');
+    assert.equal(q.asset, asset);
+    assert.equal(q.usdToBob, null);
+    assert.equal(q.usdToClp, '1012.70');
+    assert.equal(q.usdToClpDate, '2026-12-18');
+  }
+});
+
 test('quote returns exact string, rate used, and caps invalid input', async () => {
   const { pricing } = make({ last: fresh(10n ** 13n) }); // 0.1 USD per XLM
   const q = await pricing.quote({ amount: '25.5', currency: 'USD', asset: 'XLM' });
@@ -187,7 +201,7 @@ test('every oracle message and pricing UI phrase is translated in en, pt and fr'
   const phrases = [
     ...Object.values(PRICING_MESSAGES),
     'Ingresar el monto en', 'Mismo activo de la solicitud', 'Equivale a', 'Precio del oráculo Reflector:',
-    'Referencia manual, no proviene del oráculo:', 'Consultando precio en Reflector...',
+    'Referencia manual, no proviene del oráculo:', 'Referencia fija del Banco Central de Chile:', 'Consultando precio en Reflector...',
     'Ingresa un monto para ver el equivalente.', 'La solicitud se guardará por este monto en el activo.',
   ];
   for (const phrase of phrases) {

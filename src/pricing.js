@@ -19,7 +19,13 @@ export const REFLECTOR_CONTRACT = REFLECTOR_TESTNET_FEEDS.externalCexDex;
 // window.AYNQORA_CONFIG.usdToBobRate.
 export const USD_BOB_REFERENCE = '6.96';
 
-export const FIAT_INPUTS = Object.freeze(['USD', 'BOB']);
+// Dated manual reference: Banco Central de Chile, observed USD/CLP (2026-12-18).
+// https://si3.bcentral.cl/indicadoressiete/secure/IndicadoresDiarios.aspx
+// Demo reference only; not a live FX rate or a CLP settlement asset.
+export const USD_CLP_REFERENCE = '1012.70';
+export const USD_CLP_REFERENCE_DATE = '2026-12-18';
+
+export const FIAT_INPUTS = Object.freeze(['USD', 'BOB', 'CLP']);
 export const ORACLE_ASSETS = Object.freeze(['XLM', 'USDC']);
 export const MAX_PRICE_AGE_SECONDS = 900; // Reflector resolution is 300 s; allow 3 missed rounds.
 export const PRICE_CACHE_MS = 30000;
@@ -40,6 +46,7 @@ export const PRICING_MESSAGES = Object.freeze({
   too_large: 'El monto equivalente es demasiado grande.',
   unsupported: 'Esta moneda o activo no admite conversión.',
   rate: 'El tipo de cambio de referencia USD/BOB no es válido.',
+  clp_amount: 'Ingresa un importe entero en CLP.',
 });
 export const ORACLE_FAILURE_CODES = Object.freeze(['unavailable', 'timeout', 'no_price', 'stale', 'invalid']);
 
@@ -101,7 +108,7 @@ function toBigInt(value) {
 
 /**
  * Pure conversion: fiat/USD amount (7-decimal units) -> asset units (7 decimals).
- * asset = usd / priceUsd; BOB is first divided by the manual USD->BOB rate.
+ * asset = usd / priceUsd; BOB and CLP are first divided by their manual USD rates.
  * Rounds half up; all BigInt.
  */
 export function convertToAssetUnits({ amountUnits, currency, price, localPerUsd }) {
@@ -109,8 +116,9 @@ export function convertToAssetUnits({ amountUnits, currency, price, localPerUsd 
   if (!(price?.price > 0n) || !Number.isInteger(price.decimals)) throw new PricingError('invalid');
   let numerator = amountUnits * 10n ** BigInt(price.decimals);
   let denominator = price.price;
-  if (currency === 'BOB') {
-    const rate = localPerUsd || parseRate(USD_BOB_REFERENCE);
+  if (currency === 'CLP' && amountUnits % 10000000n !== 0n) throw new PricingError('clp_amount');
+  if (currency === 'BOB' || currency === 'CLP') {
+    const rate = currency === 'CLP' ? parseRate(USD_CLP_REFERENCE) : localPerUsd || parseRate(USD_BOB_REFERENCE);
     numerator *= rate.den;
     denominator *= rate.num;
   } else if (currency !== 'USD') {
@@ -186,18 +194,22 @@ export function createPricing(options = {}) {
     return checkFresh(await promise);
   }
 
-  /** Convert a USD/BOB amount into asset units, returning an exact decimal string. */
+  /** Convert a USD/BOB/CLP amount into asset units, returning an exact decimal string. */
   async function quote({ amount, currency, asset = 'XLM' }) {
     const clean = cleanAmount(amount);
     if (!clean) throw new PricingError('amount');
     const code = String(currency || '').toUpperCase();
     if (!FIAT_INPUTS.includes(code)) throw new PricingError('unsupported');
+    const amountUnits = amountToUnits(clean);
+    if (code === 'CLP' && amountUnits % 10000000n !== 0n) throw new PricingError('clp_amount');
     const rate = code === 'BOB' ? localPerUsd() : null;
     const price = await getUsdPrice(asset);
-    const units = convertToAssetUnits({ amountUnits: amountToUnits(clean), currency: code, price, localPerUsd: rate });
+    const units = convertToAssetUnits({ amountUnits, currency: code, price, localPerUsd: rate });
     return {
       amount: unitsToAmount(units), units, asset: String(asset).toUpperCase(), currency: code,
       price, usdToBob: rate ? options.usdToBob || USD_BOB_REFERENCE : null,
+      usdToClp: code === 'CLP' ? USD_CLP_REFERENCE : null,
+      usdToClpDate: code === 'CLP' ? USD_CLP_REFERENCE_DATE : null,
     };
   }
 

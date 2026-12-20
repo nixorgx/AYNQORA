@@ -31,6 +31,8 @@ test('decimals are limited by mode: seven for assets, two for fiat, none when ze
   assert.equal(applyKey('5', '.', { maxDecimals: 0 }), '5');
   assert.equal(posDecimals(''), 7);
   assert.equal(posDecimals('BOB'), 2);
+  assert.equal(posDecimals('CLP'), 0);
+  assert.equal(type('10.25', { maxDecimals: posDecimals('CLP') }), '1025');
   assert.equal(clampDecimals('1.23456', 2), '1.23');
   assert.equal(clampDecimals('12', 2), '12');
   assert.equal(clampDecimals('3.5', 0), '3');

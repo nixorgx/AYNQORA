@@ -157,6 +157,19 @@ test.describe('AYNQORA E2E', () => {
       }
     });
 
+    test('CLP aparece en las dos modalidades y muestra la referencia fechada', async ({ page }) => {
+      await page.setViewportSize({width:320,height:568});
+      await page.goto('/#/explore/charge');
+      await page.locator('label.pos-chip').filter({has:page.locator('input[name="pos-currency"][value="CLP"]')}).click();
+      await expect(page.locator('#pos-unit')).toHaveText('CLP');
+      await expect(page.locator('#pos-equivalent')).toContainText('2026-12-18');
+      await expect(page.locator('#pos-equivalent')).toContainText('1012.70 CLP');
+      await page.locator('[data-charge-mode="requests"]').click();
+      await page.locator('#request-currency').selectOption('CLP');
+      await expect(page.locator('#request-amount')).toHaveAttribute('inputmode','numeric');
+      await expect(page.locator('#price-preview-text')).toContainText('1012.70 CLP');
+    });
+
     test('el teclado en pantalla y el físico escriben el monto', async ({ page }) => {
       await page.goto('/#/explore/charge');
       const amount = page.locator('#pos-amount');
