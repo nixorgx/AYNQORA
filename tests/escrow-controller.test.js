@@ -265,6 +265,16 @@ test('creating an escrow validates wallet, amount and limits and stores only a d
   assert.ok(h.notes.some(n => /Cobro con garantía creado/.test(n)));
 });
 
+test('Business may create escrow with independently verified merchant wallet', async () => {
+  const h = harness({ state: { route: 'business', escrowId: '', walletVerified: false } });
+  await h.open();
+  assert.equal(await h.controller.create({ address: MERCHANT, amount: '1', concept: 'Pedido', verified: false }), false);
+  assert.equal(h.log.filter(e => e[0] === 'create').length, 0);
+  assert.equal(await h.controller.create({ address: MERCHANT, amount: '1', concept: 'Pedido', verified: true }), true);
+  assert.equal(h.log.filter(e => e[0] === 'create').length, 1);
+  assert.equal(h.st.walletVerified, false, 'the personal wallet must remain unaffected');
+});
+
 test('explore mode cannot create escrows', async () => {
   const h = harness({ state: { route: 'requests', escrowId: '', demo: true, user: null } });
   assert.equal(await h.controller.create({ address: MERCHANT, amount: '5', concept: '' }), false);

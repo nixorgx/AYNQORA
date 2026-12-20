@@ -88,12 +88,12 @@ export function createEscrowController(deps) {
     deps.render();
   }
 
-  async function create({ address, amount, concept }) {
-    const { user, demo, walletVerified } = state();
+  async function create({ address, amount, concept, verified = state().walletVerified }) {
+    const { user, demo } = state();
     if (demo || !user) { deps.notify('El cobro con garantía necesita una cuenta. Inicia sesión para usarlo.'); return false; }
     if (lockedReason()) { deps.notify('El cobro con garantía no está disponible por ahora.'); return false; }
     if (!isPublicKey(address)) { deps.notify('Vincula una direccion publica antes de cobrar.'); return false; }
-    if (!walletVerified) { deps.notify('Verifica la propiedad de tu billetera antes de cobrar.'); return false; }
+    if (!verified) { deps.notify('Verifica la propiedad de tu billetera antes de cobrar.'); return false; }
     const clean = cleanAmount(amount);
     if (!clean) { deps.notify('Ingresa un monto positivo con hasta siete decimales.'); return false; }
     if (Number(clean) > MAX_ESCROW_AMOUNT) { deps.notify('El monto máximo de un cobro con garantía es 1.000.000 USDC.'); return false; }

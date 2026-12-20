@@ -252,6 +252,7 @@ test('wallet-challenge rejects an invalid JWT and unlinked wallets', async () =>
   const unlinked = await run(challengeHandler, { body: { address }, fetcher: async (url, options) => {
     if (url.includes('/auth/v1/user')) return response(200, { id: USER });
     if (url.includes('/rest/v1/ayn_wallets')) { assert.equal(options.headers.Authorization, 'Bearer ' + TOKEN); return response(200, []); }
+    if (url.includes('/rest/v1/ayn_businesses')) { assert.equal(options.headers.Authorization, 'Bearer ' + TOKEN); return response(200, []); }
     throw Error('should not create a challenge');
   }});
   assert.equal(unlinked.statusCode, 403);
@@ -266,6 +267,10 @@ function challengeFetcher({ claims = [], insert } = {}) {
       return response(200, claims);
     }
     if (url.includes('/rest/v1/ayn_wallets')) return response(200, [{ id: 'w', verified_at: null }]);
+    if (url.includes('/rest/v1/ayn_businesses')) {
+      assert.equal(options.headers.apikey, SERVICE_KEY);
+      return response(200, []);
+    }
     if (url.includes('/rest/v1/ayn_wallet_challenges') && options.method === 'POST') return insert(url, options);
     throw Error('Unexpected fetch ' + url);
   };
@@ -313,6 +318,29 @@ test('wallet-challenge refuses an address already verified by another account', 
   assert.match(res.body.message, /otra cuenta/);
 });
 
+
+test('wallet-challenge accepts a linked Business wallet without creating a personal wallet row', async () => {
+  const { address } = makeWallet();
+  const calls = [];
+  const fetcher = async (url, options = {}) => {
+    calls.push(url);
+    if (url.includes('/auth/v1/user')) return response(200, { id: USER, email: EMAIL });
+    if (url.includes('/rest/v1/ayn_wallets') && url.includes('user_id=eq.')) return response(200, []);
+    if (url.includes('/rest/v1/ayn_businesses') && url.includes('user_id=eq.')) {
+      assert.equal(options.headers.Authorization, 'Bearer ' + TOKEN);
+      return response(200, [{ id: 'merchant', verified_at: null }]);
+    }
+    if (url.includes('/rest/v1/ayn_wallets') && url.includes('user_id=neq.')) return response(200, []);
+    if (url.includes('/rest/v1/ayn_businesses') && url.includes('user_id=neq.')) return response(200, []);
+    if (url.includes('/rest/v1/ayn_wallet_challenges') && options.method === 'POST') return response(201);
+    throw Error('Unexpected fetch '+url);
+  };
+  const result = await run(challengeHandler, { body: { address }, fetcher });
+  assert.equal(result.statusCode, 201);
+  assert.equal(result.body.status, 'challenge');
+  assert.ok(calls.some(url => url.includes('/rest/v1/ayn_businesses')));
+});
+
 function verifyFixture({ used = false, expired = false, signWith, consumeRows = 1, markStatus = 200 } = {}) {
   const wallet = makeWallet();
   const now = Date.now();
@@ -332,13 +360,11 @@ function verifyFixture({ used = false, expired = false, signWith, consumeRows = 
       assert.equal(options.headers.apikey, SERVICE_KEY);
       return response(200, Array.from({ length: consumeRows }, () => row));
     }
-    if (url.includes('/rest/v1/ayn_wallets') && options.method === 'PATCH') {
+    if (url.includes('/rest/v1/rpc/ayn_record_wallet_ownership') && options.method === 'POST') {
       calls.mark++;
-      assert.ok(JSON.parse(options.body).verified_at);
-      if (markStatus === 409) {
-        return response(409, { code: '23505', message: 'duplicate key value violates unique constraint "ayn_wallets_verified_public_key"' });
-      }
-      return response(200, [{ id: 'w' }]);
+      assert.equal(options.headers.apikey, SERVICE_KEY);
+      assert.deepEqual(JSON.parse(options.body), { p_user_id: USER, p_address: wallet.address });
+      return response(200, markStatus === 409 ? 'claimed' : 'personal');
     }
     throw Error('Unexpected fetch ' + url);
   };
