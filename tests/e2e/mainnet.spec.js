@@ -40,7 +40,9 @@ for(const width of [320,390,768,1280])test('public wallet separation at '+width,
 test('a Testnet extension cannot connect to Mainnet',async({page})=>{
   await setup(page,'Test SDF Network ; September 2015');
   await page.locator('[data-action="mainnet-connect"]').click();
-  await expect(page.locator('.mainnet-section [role=alert]')).toBeVisible();
+  // announceRenderedAlerts relays the alert to the persistent live region.
+  await expect(page.locator('.mainnet-section')).toContainText('Revisa la dirección');
+  await expect(page.locator('.mainnet-section')).not.toContainText('42.1234567');
   await expect(page.locator('#mainnet-receive-qr')).toHaveCount(0);
 });
 test('watch-only does not expose receive QR',async({page})=>{
@@ -49,4 +51,21 @@ test('watch-only does not expose receive QR',async({page})=>{
   await page.locator('#mainnet-lookup-form button').click();
   await expect(page.locator('main')).toContainText('42.1234567');
   await expect(page.locator('#mainnet-receive-qr')).toHaveCount(0);
+});
+
+test('leaving Mainnet discards an outstanding lookup',async({page})=>{
+  await setup(page);
+  let release;
+  const gate=new Promise(resolve=>{release=resolve;});
+  await page.route('https://horizon.stellar.org/**',async route=>{await gate; await route.fallback();});
+  const started=page.waitForRequest(req=>req.url().startsWith('https://horizon.stellar.org/accounts/'));
+  await page.locator('[data-action="mainnet-connect"]').click();
+  await started;
+  await page.locator('[data-action="network-testnet"]').click();
+  const done=page.waitForResponse(res=>res.url().includes('horizon.stellar.org/accounts/'));
+  release();
+  await done;
+  await page.locator('[data-action="network-mainnet"]').click();
+  await expect(page.locator('[data-action="mainnet-connect"]')).toBeVisible();
+  await expect(page.locator('main')).not.toContainText('42.1234567');
 });
