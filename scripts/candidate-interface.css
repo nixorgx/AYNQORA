@@ -2,7 +2,6 @@
 body { background:var(--paper); }
 
 .container { max-width:var(--frame); }
-html { scrollbar-gutter:stable; }
 .logo-img,.ayn-card-brand-mark { object-fit:contain; }
 .btn, .icon-button, .lang-control, .field :is(input,textarea,select) { border-radius:11px; }
 .btn, .icon-button { min-height:44px; box-shadow:none; white-space:normal; transition:background-color .16s,transform .16s; }
@@ -732,8 +731,8 @@ h1,h2,h3 { word-spacing:.04em; }
 [data-view="transactions"] .ledger-tools { background:var(--paper); }
 [data-view="transactions"] .activity-ledger .transaction-row { min-height:64px; }
 
-.auth-layout { column-gap:var(--section-gap); align-items:start; }
-.auth-card.card { border-radius:var(--surface-radius); box-shadow:none; }
+.auth-layout { max-width:1000px; column-gap:var(--section-gap); align-items:start; }
+.auth-card.card { padding:clamp(20px,3.5vw,42px); border-radius:var(--surface-radius); box-shadow:none; }
 .auth-aside { min-height:100%; background:var(--surface-tint); }
 .terms-document { background:var(--paper); border:0; box-shadow:none; }
 .terms-document :is(h2,h3) { text-wrap:balance; }
@@ -831,6 +830,7 @@ h1,h2,h3 { word-spacing:.04em; }
 
 
 /* Cobrar shares one frame, one heading and one mode selector across both views. */
+.app-main:is([data-view="charge"],[data-view="requests"]) > .container { margin-block:0; }
 .charge-workspace {
   --charge-columns:minmax(0,1.08fr) minmax(0,.92fr);
   --charge-gap:clamp(16px,2.5vw,36px);
@@ -886,7 +886,7 @@ h1,h2,h3 { word-spacing:.04em; }
   align-self:stretch;
   display:flex;
   flex-direction:column;
-  justify-content:center;
+  justify-content:flex-start;
   padding:0 0 14px;
   border-block-end:1px solid var(--line);
 }
@@ -907,7 +907,7 @@ h1,h2,h3 { word-spacing:.04em; }
 .charge-workspace .pos-keypad { align-content:start; gap:8px; }
 .charge-workspace .pos-key { min-height:clamp(44px,5.5dvh,54px); border-radius:8px; font-size:1.23rem; }
 .charge-workspace .pos-generate { align-self:start; min-height:48px; }
-.charge-workspace .pos-network { text-align:start; }
+.charge-workspace .pos-network { margin-block-start:14px; text-align:start; }
 .charge-workspace .request-workspace {
   grid-template-columns:var(--charge-columns);
   align-items:start;
@@ -929,7 +929,8 @@ h1,h2,h3 { word-spacing:.04em; }
   padding:20px 0 6px;
   min-height:0;
   text-align:start;
-  justify-items:start;
+  align-items:flex-start;
+  gap:8px;
 }
 .charge-workspace #request-history .empty p { margin-inline:0; }
 .charge-workspace #receive-address {
@@ -941,7 +942,7 @@ h1,h2,h3 { word-spacing:.04em; }
   font:500 .78rem/1.42 ui-monospace,monospace;
   background:var(--surface-tint);
 }
-.charge-workspace .request-workspace .form-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.charge-workspace .request-workspace .form-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
 .charge-workspace .request-workspace .field :is(input,select) { min-height:44px; }
 .charge-workspace #request-history .request-item { min-inline-size:0; overflow-wrap:anywhere; }
 @media (max-width:760px) {
