@@ -128,7 +128,8 @@ try {
       await authPage.locator('[data-key="1"]').click();
       await authPage.locator('[data-action="pos-generate"]').click();
       await authPage.locator('#pos-overlay').waitFor();
-      await authPage.locator('#pos-qr :is(img,canvas)').first().waitFor({timeout:10000});
+      const qr = await authPage.locator('#pos-qr img:visible, #pos-qr canvas:visible').first().waitFor({timeout:6500}).then(()=>true,()=>false);
+      console.log('QR overlay',version,width,qr ? 'rendered' : 'fallback');
       await authPage.screenshot({path:folder+'/'+width+'-qr-overlay.png',animations:'disabled'});
     }
     await page.close();
