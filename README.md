@@ -35,7 +35,7 @@ AYNQORA brings these workflows together in a multilingual web application. Users
 | Invoices and requests | Create a request with an amount and concept; share the link or QR; reconcile it against Stellar. |
 | Business | Separate merchant identity and verified Testnet wallet; requests, confirmed-payment totals, recent revenue, filters and CSV export. |
 | Escrow | Trustless Work single-release USDC escrow: deployment, funding, delivery workflow, approval/release and dispute initiation. |
-| Reflector | Read-only oracle pricing for supported XLM/USD conversions; explicitly manual references are used for BOB and CLP. |
+| Pricing | Enter prices in [USD, BOB, CLP, CNY or KRW](#pricing-currencies-and-payment-assets). Reflector provides USD prices for XLM and test USDC. |
 | Smart QR | Scan AYNQORA, SEP-7 and supported EMV QR formats; preview BOB reference or sandbox conversions. No bank settlement. |
 | Virtual payment card | A public AYNQORA payment ID and QR linked to a verified Testnet address; six selectable card designs. Not a debit/credit card. |
 | User experience | Responsive Personal and Business workspaces, Google/email sign-in, profile settings and four languages (ES, EN, PT, FR). |
@@ -46,7 +46,7 @@ AYNQORA brings these workflows together in a multilingual web application. Users
 No special access to the production dashboard or private credentials is required to start exploring.
 
 1. Open the [live app](https://aynqora.vercel.app) or [guest workspace](https://aynqora.vercel.app/#/explore/overview).
-2. Open [quick charge](https://aynqora.vercel.app/#/explore/charge), choose an asset, enter a positive amount, and generate a payment QR after connecting a suitable Testnet address.
+2. Open [quick charge](https://aynqora.vercel.app/#/explore/charge) and connect a suitable Testnet address. Choose USDC to receive, select CLP for price entry, enter `5000` and review the USDC quote before generating the QR.
 3. Inspect the [released escrow example](https://aynqora.vercel.app/#/escrow/3c8145f7-0f11-4968-971a-e03fe7a60235). This is the recorded public Testnet demonstration, not a simulated success screen.
 4. To reproduce the authenticated merchant experience, register/sign in and use two distinct, funded Testnet wallets: one merchant and one payer. Verify each relevant wallet before signing. Use the Business workspace for commercial collections.
 
@@ -123,7 +123,23 @@ AYNQORA never asks for seed phrases or private keys. The server checks the retur
 | Stellar Wallets Kit | Wallet selection, including Varial (formerly Freighter); the user authorizes transactions in the wallet. |
 | Circle test USDC | Testnet stablecoin; the configured issuer and destination trustline are checked before use. |
 
-The [Reflector production browser check](https://github.com/nixorgx/AYNQORA/actions/runs/50643855352) recorded live Testnet oracle reads. AYNQORA rejects unavailable or stale prices; BOB conversion is derived from a clearly labeled manual reference, not a BOB pair supplied by Reflector. Quick charge and direct payment requests also accept whole Chilean pesos (CLP) using the dated Banco Central de Chile observed-dollar reference (1 USD = 1,012.70 CLP, 2026-12-18). This is a fixed demo reference, not live FX: the user receives XLM or test USDC, not CLP. Smart QR quotes are separate and do not execute fiat or bank transfers.
+### Pricing currencies and payment assets
+
+In **Quick charge** and **direct payment requests**, choose **XLM** or **test USDC** as the asset to receive. Enter the amount in that asset or use one of the five currencies below. AYNQORA converts the price to the selected Stellar asset before generating the payment request.
+
+| Price entry | Quick charge precision | USD reference used by the demo |
+| --- | --- | --- |
+| USD · US dollar | Up to 2 decimals | Base currency for the asset price |
+| BOB · Bolivian boliviano | Up to 2 decimals | 6.96 BOB per USD by default, configurable via `USD_BOB_RATE` |
+| CLP · Chilean peso | Whole pesos | 1,012.70 CLP per USD |
+| CNY · Chinese yuan | Up to 2 decimals | 6.7038 CNY per USD |
+| KRW · South Korean won | Whole won | 1,345.05 KRW per USD |
+
+**Example.** A shop can enter **5,000 CLP** and choose **USDC**. The QR requests the quoted amount in test USDC. The same workflow accepts **25.50 CNY** or **10,000 KRW**. Both charge forms require whole amounts for CLP and KRW.
+
+Reflector supplies the asset price in USD on Stellar Testnet, as shown in the [browser check](https://github.com/nixorgx/AYNQORA/actions/runs/50643855352). AYNQORA rejects stale or unavailable prices. The [local currency references](src/pricing.js) are fixed demo values. The CLP reference comes from Banco Central de Chile and the CNY and KRW references come from central bank data via Frankfurter, all dated December 18, 2026.
+
+**Scope.** Escrow uses test USDC only. Smart QR separately previews BOB/XLM quotes. Neither flow transfers fiat or settles through a bank.
 
 **Track:** general Build Your Bridge — Payments & Remittances. The Fystack/Gaian sponsored track is not claimed.
 
